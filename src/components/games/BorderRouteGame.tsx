@@ -13,6 +13,7 @@ import {
 import { getWorldFeatures } from '../../utils/worldGeo';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
+import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
 
 interface BorderRouteGameProps {
@@ -193,37 +194,70 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
             </span>
           </div>
 
-          <svg
-            viewBox="0 0 680 350"
-            className="h-[290px] w-full sm:h-[360px]"
-            role="img"
-            aria-label="Border route map"
+          <ZoomableSvgMap
+            width={680}
+            height={350}
+            svgClassName="h-[290px] w-full sm:h-[360px]"
+            ariaLabel="Border route map"
+            lang={lang}
+            maxScale={10}
+            resetKey={`${seed}-${region}`}
+            enableDoubleClickZoom
+            testId="borderroute-map"
           >
-            {mapPaths.map(({ feature, d, country }) => {
-              const iso = country?.iso2;
-              let fill = '#FFFFFF';
-              if (iso === puzzle.startIso2) fill = '#003082';
-              else if (iso === puzzle.endIso2) fill = colorblind ? '#E69F00' : '#F5B700';
-              else if (iso && guesses.includes(iso)) {
-                fill = connectedSet.has(iso)
-                  ? colorblind
-                    ? '#0072B2'
-                    : '#0D9488'
-                  : '#94A3B8';
-              } else if (done && iso && puzzle.optimalPath.includes(iso)) {
-                fill = '#93C5FD';
-              }
-              return (
-                <path
-                  key={feature.featureKey}
-                  d={d}
-                  fill={fill}
-                  stroke="#94A3B8"
-                  strokeWidth="0.8"
+            {({ scale }) =>
+              mapPaths.map(({ feature, d, country }) => {
+                const iso = country?.iso2;
+                let fill = '#FFFFFF';
+                if (iso === puzzle.startIso2) fill = '#003082';
+                else if (iso === puzzle.endIso2) fill = colorblind ? '#E69F00' : '#F5B700';
+                else if (iso && guesses.includes(iso)) {
+                  fill = connectedSet.has(iso)
+                    ? colorblind
+                      ? '#0072B2'
+                      : '#0D9488'
+                    : '#94A3B8';
+                } else if (done && iso && puzzle.optimalPath.includes(iso)) {
+                  fill = '#93C5FD';
+                }
+                return (
+                  <path
+                    key={feature.featureKey}
+                    d={d}
+                    fill={fill}
+                    stroke="#94A3B8"
+                    strokeWidth={0.8 / Math.pow(scale, 0.7)}
+                  />
+                );
+              })
+            }
+          </ZoomableSvgMap>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-4 py-2 text-xs text-[#526075]">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-[#003082]" />
+                <span>{lang === 'nl' ? 'Start' : 'Start'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 rounded-xs"
+                  style={{ backgroundColor: colorblind ? '#E69F00' : '#F5B700' }}
                 />
-              );
-            })}
-          </svg>
+                <span>{lang === 'nl' ? 'Bestemming' : 'Destination'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 rounded-xs"
+                  style={{ backgroundColor: colorblind ? '#0072B2' : '#0D9488' }}
+                />
+                <span>{lang === 'nl' ? 'Gekoppeld' : 'Linked'}</span>
+              </span>
+            </div>
+            <span className="text-[#003082]">
+              {lang === 'nl' ? 'Scroll of sleep om in te zoomen' : 'Scroll or drag to zoom'}
+            </span>
+          </div>
         </div>
 
         {/* Input & Guessed Chain */}

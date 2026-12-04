@@ -13,6 +13,7 @@ import {
 import { getWorldFeatures } from '../../utils/worldGeo';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
+import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
 
 interface HeatMapGameProps {
@@ -186,38 +187,45 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
       <div className="space-y-5">
         {/* Interactive Vector World Heat Map */}
         <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8]">
-          <svg
-            viewBox="0 0 860 440"
-            className="h-[300px] w-full sm:h-[410px]"
-            role="img"
-            aria-label="Interactive world heat map"
+          <ZoomableSvgMap
+            width={860}
+            height={440}
+            svgClassName="h-[300px] w-full sm:h-[410px]"
+            ariaLabel="Interactive world heat map"
+            lang={lang}
+            maxScale={12}
+            resetKey={`${seed}-${region}`}
+            testId="heatmap-map"
           >
-            {paths.map(({ feature, d, country }) => {
-              const fb = country ? guessMap.get(country.iso2) : undefined;
-              const fill = fb
-                ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind).fill
-                : '#F9FAFB';
-              return (
-                <path
-                  key={feature.featureKey}
-                  d={d}
-                  fill={fill}
-                  stroke="#94A3B8"
-                  strokeWidth={fb ? 1 : 0.65}
-                  className={country && !solved ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}
-                  onMouseEnter={() => {
-                    if (country) {
-                      setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
-                    }
-                  }}
-                  onMouseLeave={() => setHoveredName(null)}
-                  onClick={() => {
-                    if (country && !solved) submitCountry(country);
-                  }}
-                />
-              );
-            })}
-          </svg>
+            {({ scale, shouldSuppressClick }) =>
+              paths.map(({ feature, d, country }) => {
+                const fb = country ? guessMap.get(country.iso2) : undefined;
+                const fill = fb
+                  ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind).fill
+                  : '#F9FAFB';
+                return (
+                  <path
+                    key={feature.featureKey}
+                    d={d}
+                    fill={fill}
+                    stroke="#94A3B8"
+                    strokeWidth={(fb ? 1 : 0.65) / Math.pow(scale, 0.7)}
+                    className={country && !solved ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}
+                    onMouseEnter={() => {
+                      if (country) {
+                        setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+                      }
+                    }}
+                    onMouseLeave={() => setHoveredName(null)}
+                    onClick={() => {
+                      if (shouldSuppressClick()) return;
+                      if (country && !solved) submitCountry(country);
+                    }}
+                  />
+                );
+              })
+            }
+          </ZoomableSvgMap>
 
           {/* Subtle legend + hover readout */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE3EC] bg-white px-4 py-2.5 text-xs text-[#526075]">
@@ -246,8 +254,8 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
               {hoveredName
                 ? `${lang === 'nl' ? 'Klik om te raden' : 'Click to guess'}: ${hoveredName}`
                 : lang === 'nl'
-                  ? 'Typ een land of klik op de kaart'
-                  : 'Type a country or click directly on the map'}
+                  ? 'Scroll om te zoomen · klik een land of typ'
+                  : 'Scroll to zoom · click a country or type'}
             </span>
           </div>
         </div>

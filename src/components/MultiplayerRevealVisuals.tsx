@@ -5,6 +5,7 @@ import { generatePinpointerCities, generateSpoordleRounds, RegionFilter } from '
 import { cleanStationName, formatTime } from '../engine/spoordleLogic';
 import { RoundSubmission } from '../engine/multiplayerTypes';
 import { getWorldFeatures } from '../utils/worldGeo';
+import { ZoomableSvgMap } from './ZoomableSvgMap';
 
 interface SpoordleMultiRevealProps {
   roundSeed: string;
@@ -135,58 +136,94 @@ export const PinpointerMultiPinReveal: React.FC<PinpointerMultiRevealProps> = ({
           {submissions.length} {lang === 'nl' ? 'spelers gepind' : 'player pins'}
         </span>
       </div>
-      <svg viewBox="0 0 860 400" className="h-[260px] w-full sm:h-[320px]">
-        {paths.map((p) => (
-          <path key={p.id} d={p.d} fill="#FFFFFF" stroke="#B8C4D4" strokeWidth="0.6" />
-        ))}
-
-        {/* Geodesic arcs & pins for each player */}
-        {submissions.map((sub) => {
-          const lat = sub.guessPayload.pinLat;
-          const lon = sub.guessPayload.pinLon;
-          if (typeof lat !== 'number' || typeof lon !== 'number') return null;
-          const pt = projection([lon, lat]);
-          if (!pt || !targetPt) return null;
-
-          const interp = geoInterpolate([lon, lat], [city.lon, city.lat]);
-          const arcPts: string[] = [];
-          for (let i = 0; i <= 24; i++) {
-            const p = projection(interp(i / 24));
-            if (p) arcPts.push(`${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`);
-          }
-
+      <ZoomableSvgMap
+        width={860}
+        height={400}
+        svgClassName="h-[260px] w-full sm:h-[320px]"
+        ariaLabel="Multiplayer city pins reveal map"
+        lang={lang}
+        maxScale={10}
+        resetKey={roundSeed}
+        enableDoubleClickZoom
+        testId="multiplayer-pin-reveal-map"
+      >
+        {({ scale }) => {
+          const strokeFactor = 1 / Math.pow(scale, 0.7);
+          const markerFactor = 1 / Math.pow(scale, 0.75);
           return (
-            <g key={sub.userId}>
-              <path
-                d={arcPts.join(' ')}
-                fill="none"
-                stroke={sub.avatarColor}
-                strokeWidth="2"
-                strokeDasharray="5 3"
-              />
-              <circle cx={pt[0]} cy={pt[1]} r="6.5" fill={sub.avatarColor} stroke="#FFFFFF" strokeWidth="2" />
-              <text
-                x={pt[0]}
-                y={pt[1] - 10}
-                textAnchor="middle"
-                fill="#0F1B2D"
-                fontSize="10"
-                fontWeight="700"
-              >
-                {sub.displayName}
-              </text>
-            </g>
-          );
-        })}
+            <>
+              {paths.map((p) => (
+                <path
+                  key={p.id}
+                  d={p.d}
+                  fill="#FFFFFF"
+                  stroke="#B8C4D4"
+                  strokeWidth={0.6 * strokeFactor}
+                />
+              ))}
 
-        {/* True City Marker */}
-        {targetPt && (
-          <g transform={`translate(${targetPt[0]}, ${targetPt[1]})`}>
-            <circle r="11" fill="#0D9488" opacity="0.25" />
-            <circle r="6" fill="#0D9488" stroke="#FFFFFF" strokeWidth="2" />
-          </g>
-        )}
-      </svg>
+              {/* Geodesic arcs & pins for each player */}
+              {submissions.map((sub) => {
+                const lat = sub.guessPayload.pinLat;
+                const lon = sub.guessPayload.pinLon;
+                if (typeof lat !== 'number' || typeof lon !== 'number') return null;
+                const pt = projection([lon, lat]);
+                if (!pt || !targetPt) return null;
+
+                const interp = geoInterpolate([lon, lat], [city.lon, city.lat]);
+                const arcPts: string[] = [];
+                for (let i = 0; i <= 24; i++) {
+                  const p = projection(interp(i / 24));
+                  if (p) arcPts.push(`${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`);
+                }
+
+                return (
+                  <g key={sub.userId}>
+                    <path
+                      d={arcPts.join(' ')}
+                      fill="none"
+                      stroke={sub.avatarColor}
+                      strokeWidth={2 * markerFactor}
+                      strokeDasharray={`${5 * markerFactor} ${3 * markerFactor}`}
+                    />
+                    <circle
+                      cx={pt[0]}
+                      cy={pt[1]}
+                      r={6.5 * markerFactor}
+                      fill={sub.avatarColor}
+                      stroke="#FFFFFF"
+                      strokeWidth={2 * markerFactor}
+                    />
+                    <text
+                      x={pt[0]}
+                      y={pt[1] - 10 * markerFactor}
+                      textAnchor="middle"
+                      fill="#0F1B2D"
+                      fontSize={10 * markerFactor}
+                      fontWeight="700"
+                    >
+                      {sub.displayName}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* True City Marker */}
+              {targetPt && (
+                <g transform={`translate(${targetPt[0]}, ${targetPt[1]})`}>
+                  <circle r={11 * markerFactor} fill="#0D9488" opacity="0.25" />
+                  <circle
+                    r={6 * markerFactor}
+                    fill="#0D9488"
+                    stroke="#FFFFFF"
+                    strokeWidth={2 * markerFactor}
+                  />
+                </g>
+              )}
+            </>
+          );
+        }}
+      </ZoomableSvgMap>
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { geoInterpolate, geoNaturalEarth1, geoPath } from 'd3-geo';
 import { ArrowRight, MapPin } from 'lucide-react';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
@@ -11,6 +11,7 @@ import {
 import { haversineKm } from '../../engine/geoMath';
 import { getWorldFeatures } from '../../utils/worldGeo';
 import { GameResultSummary, GameShell } from '../GameShell';
+import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
 
 interface MapPinpointerGameProps {
@@ -72,7 +73,6 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
   const [revealed, setRevealed] = useState(false);
   const [results, setResults] = useState<PinRoundResult[]>([]);
   const [finished, setFinished] = useState(false);
-  const svgRef = useRef<SVGSVGElement>(null);
 
   const currentCity = cities[roundIdx];
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
@@ -92,12 +92,9 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
     }));
   }, [worldFeatures, projection]);
 
-  const handleMapClick = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (revealed || !svgRef.current) return;
-    const rect = svgRef.current.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * 860;
-    const y = ((e.clientY - rect.top) / rect.height) * 440;
-    const inverted = projection.invert?.([x, y]);
+  const handleMapClick = (mapX: number, mapY: number) => {
+    if (revealed) return;
+    const inverted = projection.invert?.([mapX, mapY]);
     if (inverted && Number.isFinite(inverted[0]) && Number.isFinite(inverted[1])) {
       setPinCoords([inverted[0], inverted[1]]);
     }
@@ -265,46 +262,73 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
 
       {/* Label-Free World Map Canvas */}
       <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5]">
-        <svg
-          ref={svgRef}
-          viewBox="0 0 860 440"
-          onClick={handleMapClick}
-          data-testid="pinpointer-map"
-          className={`h-[320px] w-full sm:h-[430px] ${revealed ? 'cursor-default' : 'cursor-crosshair'}`}
-          role="img"
-          aria-label="Label-free world map for dropping city pins"
+        <ZoomableSvgMap
+          width={860}
+          height={440}
+          svgClassName="h-[320px] w-full sm:h-[430px]"
+          ariaLabel="Label-free world map for dropping city pins"
+          lang={lang}
+          maxScale={12}
+          resetKey={`${seed}-${region}-${roundIdx}`}
+          cursorClass={revealed ? 'cursor-default' : 'cursor-crosshair'}
+          testId="pinpointer-map"
+          onMapClick={handleMapClick}
         >
-          {/* Country Polygons (Label-free) */}
-          {mapPaths.map((p) => (
-            <path key={p.id} d={p.d} fill="#F9FAFB" stroke="#B6C4D4" strokeWidth="0.7" />
-          ))}
+          {({ scale }) => {
+            const strokeFactor = 1 / Math.pow(scale, 0.7);
+            const markerFactor = 1 / Math.pow(scale, 0.75);
+            return (
+              <>
+                {/* Country Polygons (Label-free) */}
+                {mapPaths.map((p) => (
+                  <path
+                    key={p.id}
+                    d={p.d}
+                    fill="#F9FAFB"
+                    stroke="#B6C4D4"
+                    strokeWidth={0.7 * strokeFactor}
+                  />
+                ))}
 
-          {/* Geodesic Arc on Reveal */}
-          {revealed && geodesicPath && (
-            <path
-              d={geodesicPath}
-              fill="none"
-              stroke="#003082"
-              strokeWidth="2.5"
-              strokeDasharray="6 4"
-            />
-          )}
+                {/* Geodesic Arc on Reveal */}
+                {revealed && geodesicPath && (
+                  <path
+                    d={geodesicPath}
+                    fill="none"
+                    stroke="#003082"
+                    strokeWidth={2.5 * markerFactor}
+                    strokeDasharray={`${6 * markerFactor} ${4 * markerFactor}`}
+                  />
+                )}
 
-          {/* Player Pin */}
-          {projectedPin && (
-            <g transform={`translate(${projectedPin[0]}, ${projectedPin[1]})`}>
-              <circle r="7" fill={userPinColor} stroke="#FFFFFF" strokeWidth="2.5" />
-            </g>
-          )}
+                {/* Player Pin */}
+                {projectedPin && (
+                  <g transform={`translate(${projectedPin[0]}, ${projectedPin[1]})`}>
+                    <circle
+                      r={7 * markerFactor}
+                      fill={userPinColor}
+                      stroke="#FFFFFF"
+                      strokeWidth={2.5 * markerFactor}
+                    />
+                  </g>
+                )}
 
-          {/* True City Marker on Reveal */}
-          {revealed && projectedTarget && (
-            <g transform={`translate(${projectedTarget[0]}, ${projectedTarget[1]})`}>
-              <circle r="11" fill={targetPinColor} opacity="0.25" />
-              <circle r="6.5" fill={targetPinColor} stroke="#FFFFFF" strokeWidth="2.2" />
-            </g>
-          )}
-        </svg>
+                {/* True City Marker on Reveal */}
+                {revealed && projectedTarget && (
+                  <g transform={`translate(${projectedTarget[0]}, ${projectedTarget[1]})`}>
+                    <circle r={11 * markerFactor} fill={targetPinColor} opacity="0.25" />
+                    <circle
+                      r={6.5 * markerFactor}
+                      fill={targetPinColor}
+                      stroke="#FFFFFF"
+                      strokeWidth={2.2 * markerFactor}
+                    />
+                  </g>
+                )}
+              </>
+            );
+          }}
+        </ZoomableSvgMap>
 
         {revealed && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm">
