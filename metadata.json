@@ -1,0 +1,6 @@
+{
+  "name": "Atlas & Spoor",
+  "description": "Daily geography puzzle hub featuring Spoor-dle Dutch railway travel-time challenges, seven global map & country games, Daily Gauntlet, offline caching, and invite-only multiplayer with friends.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

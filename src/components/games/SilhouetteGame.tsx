@@ -1,0 +1,319 @@
+import React, { useMemo, useState } from 'react';
+import { geoMercator, geoPath } from 'd3-geo';
+import { RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
+import { COUNTRIES, CountryData } from '../../data/countries';
+import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
+import {
+  CountryGuessFeedback,
+  RegionFilter,
+  buildEmojiShareCard,
+  evaluateCountryGuess,
+  pickCountryForGame,
+} from '../../engine/gameLogic';
+import { getCountryFeatureByNumeric } from '../../utils/worldGeo';
+import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
+import { GameResultSummary, GameShell } from '../GameShell';
+import { playMiss, playSuccess } from '../../utils/sound';
+
+interface SilhouetteGameProps {
+  seed: string;
+  modeLabel: string;
+  region?: RegionFilter;
+  lang: Lang;
+  colorblind: boolean;
+  soundEnabled: boolean;
+  onBack: () => void;
+  onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
+  onPlayNewSeed?: () => void;
+  onNextGauntlet?: () => void;
+  gauntletProgress?: { current: number; total: number } | null;
+  statsSummary?: { played: number; avgScore: number; bestScore: number };
+  singleRoundMode?: boolean;
+  onMultiplayerSubmit?: (payload: { guessesCount: number; solved: boolean; score: number }) => void;
+}
+
+const MAX_GUESSES = 6;
+
+export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
+  seed,
+  modeLabel,
+  region = 'World',
+  lang,
+  colorblind,
+  soundEnabled,
+  onBack,
+  onComplete,
+  onPlayNewSeed,
+  onNextGauntlet,
+  gauntletProgress,
+  statsSummary,
+  singleRoundMode = false,
+  onMultiplayerSubmit,
+}) => {
+  const t = UI_TEXT[lang];
+  const meta = GAMES_CATALOG.find((g) => g.id === 'silhouette')!;
+
+  const target = useMemo(
+    () => pickCountryForGame('silhouette', seed, region),
+    [seed, region]
+  );
+
+  const [guesses, setGuesses] = useState<CountryGuessFeedback[]>([]);
+  const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
+
+  const solved = guesses.some((g) => g.isCorrect);
+  const failed = !solved && guesses.length >= MAX_GUESSES;
+  const done = solved || failed;
+
+  const countryFeature = useMemo(
+    () => getCountryFeatureByNumeric(target.isoNumeric),
+    [target.isoNumeric]
+  );
+
+  const silhouettePath = useMemo(() => {
+    if (!countryFeature) return '';
+    const proj = geoMercator().fitExtent(
+      [
+        [44, 44],
+        [356, 276],
+      ],
+      countryFeature
+    );
+    const pathGen = geoPath(proj);
+    return pathGen(countryFeature) ?? '';
+  }, [countryFeature]);
+
+  const options = useMemo<FuzzyOption<CountryData>[]>(
+    () =>
+      COUNTRIES.map((c) => ({
+        id: c.iso2,
+        label: lang === 'nl' ? c.nameNl : c.nameEn,
+        secondary: c.continent,
+        searchTerms: [c.nameEn, c.nameNl, c.iso2, ...c.aliases],
+        value: c,
+      })),
+    [lang]
+  );
+
+  const guessedIds = useMemo(() => new Set(guesses.map((g) => g.guess.iso2)), [guesses]);
+
+  const handleGuess = (opt: FuzzyOption<CountryData>) => {
+    if (done) return;
+    const fb = evaluateCountryGuess(opt.value, target);
+    const next = [...guesses, fb];
+    setGuesses(next);
+
+    if (fb.isCorrect) {
+      playSuccess(soundEnabled);
+    } else {
+      playMiss(soundEnabled);
+    }
+
+    const isFinishedNow = fb.isCorrect || next.length >= MAX_GUESSES;
+    if (isFinishedNow) {
+      const score = fb.isCorrect ? Math.max(300, 1000 - (next.length - 1) * 140) : 0;
+      const emojiRows = next.map((g) => {
+        const blocks = Math.round(g.proximity / 20);
+        const fill = colorblind ? '🟦' : '🟩';
+        return `${fill.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.bearing.arrow}`;
+      });
+      if (singleRoundMode && onMultiplayerSubmit) {
+        onMultiplayerSubmit({ guessesCount: next.length, solved: fb.isCorrect, score });
+      } else {
+        onComplete?.(score, 1000, emojiRows);
+      }
+    }
+  };
+
+  const finalScore = solved ? Math.max(300, 1000 - (guesses.length - 1) * 140) : 0;
+  const targetName = lang === 'nl' ? target.nameNl : target.nameEn;
+
+  const summary: GameResultSummary | null =
+    done && !singleRoundMode
+      ? {
+          score: finalScore,
+          maxScore: 1000,
+          headline: solved
+            ? `${targetName}!`
+            : lang === 'nl'
+              ? `Het was ${targetName}`
+              : `It was ${targetName}`,
+          subline: solved
+            ? lang === 'nl'
+              ? `Geraden in ${guesses.length} van ${MAX_GUESSES} pogingen.`
+              : `Identified in ${guesses.length} of ${MAX_GUESSES} guesses.`
+            : lang === 'nl'
+              ? `Hoofdstad: ${target.capitalNl} · Continent: ${target.continent}`
+              : `Capital: ${target.capitalEn} · Continent: ${target.continent}`,
+          emojiPreviewRows: guesses.map((g) => {
+            const blocks = Math.round(g.proximity / 20);
+            return `${'🟩'.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.bearing.arrow}`;
+          }),
+          shareText: buildEmojiShareCard({
+            gameName: lang === 'nl' ? 'Omtrek-Raadspel' : 'Silhouette Guesser',
+            dateLabel: modeLabel,
+            score: finalScore,
+            maxScore: 1000,
+            rows: guesses.map((g) => {
+              const blocks = Math.round(g.proximity / 20);
+              return `${'🟩'.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.bearing.arrow}`;
+            }),
+          }),
+        }
+      : null;
+
+  const body = (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {/* Silhouette Viewport */}
+      <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 lg:col-span-6">
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-xs font-medium text-[#526075]">
+            {lang === 'nl' ? 'Geïsoleerde Natural Earth omtrek' : 'Isolated Natural Earth outline'}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Zoom out"
+              onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.2).toFixed(2))))}
+              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8]"
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Zoom in"
+              onClick={() => setZoom((z) => Math.min(2.0, Number((z + 0.2).toFixed(2))))}
+              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8]"
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Rotate silhouette"
+              onClick={() => setRotation((r) => (r + 45) % 360)}
+              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8]"
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex h-[300px] items-center justify-center overflow-hidden rounded-xl border border-[#E2E7EE] bg-[#F7F8FA]">
+          <svg
+            viewBox="0 0 400 320"
+            className="h-full w-full"
+            role="img"
+            aria-label="Mystery country silhouette"
+          >
+            <g
+              style={{
+                transform: `translate(200px, 160px) scale(${zoom}) rotate(${rotation}deg) translate(-200px, -160px)`,
+                transition: 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1)',
+              }}
+            >
+              <path
+                d={silhouettePath}
+                fill={solved ? (colorblind ? '#0072B2' : '#0D9488') : '#0F1B2D'}
+                stroke="#FFFFFF"
+                strokeWidth="1"
+              />
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      {/* Input & Distance/Bearing History */}
+      <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 lg:col-span-6">
+        <div className="mb-3 flex items-center justify-between text-xs font-medium text-[#526075]">
+          <span>
+            {lang === 'nl' ? 'Pogingen' : 'Guesses'}: {guesses.length} / {MAX_GUESSES}
+          </span>
+          {done && <span className="font-semibold text-[#003082]">{targetName}</span>}
+        </div>
+
+        <FuzzySearchInput
+          options={options}
+          onSelect={handleGuess}
+          excludeIds={guessedIds}
+          disabled={done}
+          placeholder={t.guessPlaceholderCountry}
+          submitLabel={t.submitGuess}
+          ariaLabel="Guess country"
+        />
+
+        <div className="mt-5 space-y-2.5">
+          {Array.from({ length: MAX_GUESSES }).map((_, idx) => {
+            const g = guesses[idx];
+            if (!g) {
+              return (
+                <div
+                  key={idx}
+                  className="flex h-11 items-center rounded-lg border border-dashed border-[#DCE3EC] px-3.5 text-xs text-[#94A3B8]"
+                >
+                  {lang === 'nl' ? `Poging ${idx + 1}` : `Guess ${idx + 1}`}
+                </div>
+              );
+            }
+            const barColor = g.isCorrect
+              ? colorblind
+                ? 'bg-[#0072B2]'
+                : 'bg-[#0D9488]'
+              : g.proximity >= 75
+                ? colorblind
+                  ? 'bg-[#E69F00]'
+                  : 'bg-[#F59E0B]'
+                : 'bg-[#64748B]';
+            return (
+              <div
+                key={g.guess.iso2}
+                className="flex items-center justify-between gap-3 rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3.5 py-2.5 text-sm"
+              >
+                <span className="font-semibold text-[#0F1B2D]">
+                  {lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}
+                </span>
+                <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
+                  <span className="text-[#334155]">
+                    {g.isCorrect ? '0 km' : `${g.distanceKm.toLocaleString()} km`}
+                  </span>
+                  <span className="w-9 text-center font-semibold text-[#003082]">
+                    {g.isCorrect ? '✓' : `${g.bearing.arrow} ${g.bearing.cardinal}`}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <div className="h-2 w-14 overflow-hidden rounded-full bg-[#DCE3EC]">
+                      <div
+                        className={`h-full ${barColor}`}
+                        style={{ width: `${g.proximity}%` }}
+                      />
+                    </div>
+                    <span className="w-8 text-right font-semibold text-[#0F1B2D]">
+                      {g.proximity}%
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+
+  if (singleRoundMode) return body;
+
+  return (
+    <GameShell
+      meta={meta}
+      lang={lang}
+      modeLabel={modeLabel}
+      onBack={onBack}
+      result={summary}
+      onPlayNewSeed={onPlayNewSeed}
+      onNextGauntlet={onNextGauntlet}
+      gauntletProgress={gauntletProgress}
+      statsSummary={statsSummary}
+    >
+      {body}
+    </GameShell>
+  );
+};

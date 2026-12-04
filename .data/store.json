@@ -1,0 +1,114 @@
+{
+  "matches": {
+    "ELJ8XU": {
+      "id": "match_ELJ8XU",
+      "joinCode": "ELJ8XU",
+      "hostId": "u_m7saizdpmx8sq00z",
+      "mode": "live",
+      "seed": "ELJ8XU-mx8sqe1v",
+      "config": {
+        "gameSelection": "spoordle",
+        "roundCount": 3,
+        "timerSeconds": 30,
+        "region": "World"
+      },
+      "status": "waiting",
+      "currentRound": 0,
+      "roundPhase": "playing",
+      "roundStartedAt": null,
+      "createdAt": 1796377417123,
+      "expiresAt": 1796982217123,
+      "participants": [
+        {
+          "userId": "u_m7saizdpmx8sq00z",
+          "displayName": "Commuter",
+          "avatarColor": "#D97706",
+          "totalScore": 0,
+          "completedRounds": 0,
+          "online": true
+        }
+      ],
+      "submissions": [],
+      "rounds": [
+        {
+          "roundIndex": 0,
+          "gameId": "spoordle",
+          "roundSeed": "ELJ8XU-mx8sqe1v:r0"
+        },
+        {
+          "roundIndex": 1,
+          "gameId": "spoordle",
+          "roundSeed": "ELJ8XU-mx8sqe1v:r1"
+        },
+        {
+          "roundIndex": 2,
+          "gameId": "spoordle",
+          "roundSeed": "ELJ8XU-mx8sqe1v:r2"
+        }
+      ]
+    },
+    "LAYMHH": {
+      "id": "match_LAYMHH",
+      "joinCode": "LAYMHH",
+      "hostId": "u_juuh6hs7mx8svo8d",
+      "mode": "live",
+      "seed": "LAYMHH-mx8sw04r",
+      "config": {
+        "gameSelection": "spoordle",
+        "roundCount": 3,
+        "timerSeconds": 30,
+        "region": "World"
+      },
+      "status": "active",
+      "currentRound": 0,
+      "roundPhase": "reveal",
+      "roundStartedAt": 1796377679563,
+      "createdAt": 1796377679019,
+      "expiresAt": 1796982479019,
+      "participants": [
+        {
+          "userId": "u_juuh6hs7mx8svo8d",
+          "displayName": "Commuter",
+          "avatarColor": "#D97706",
+          "totalScore": 1000,
+          "completedRounds": 1,
+          "online": true
+        }
+      ],
+      "submissions": [
+        {
+          "roundIndex": 0,
+          "userId": "u_juuh6hs7mx8svo8d",
+          "displayName": "Commuter",
+          "avatarColor": "#D97706",
+          "guessPayload": {
+            "guessedMinutes": 60,
+            "transferStationId": null,
+            "transferBonus": 0,
+            "score": 1000
+          },
+          "score": 1000,
+          "timeTakenMs": 674
+        }
+      ],
+      "rounds": [
+        {
+          "roundIndex": 0,
+          "gameId": "spoordle",
+          "roundSeed": "LAYMHH-mx8sw04r:r0"
+        },
+        {
+          "roundIndex": 1,
+          "gameId": "spoordle",
+          "roundSeed": "LAYMHH-mx8sw04r:r1"
+        },
+        {
+          "roundIndex": 2,
+          "gameId": "spoordle",
+          "roundSeed": "LAYMHH-mx8sw04r:r2"
+        }
+      ]
+    }
+  },
+  "leagues": {}
+}

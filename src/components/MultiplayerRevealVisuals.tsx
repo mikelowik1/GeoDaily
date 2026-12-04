@@ -1,0 +1,192 @@
+import React, { useMemo } from 'react';
+import { geoInterpolate, geoNaturalEarth1, geoPath } from 'd3-geo';
+import { Lang } from '../data/i18n';
+import { generatePinpointerCities, generateSpoordleRounds, RegionFilter } from '../engine/gameLogic';
+import { cleanStationName, formatTime } from '../engine/spoordleLogic';
+import { RoundSubmission } from '../engine/multiplayerTypes';
+import { getWorldFeatures } from '../utils/worldGeo';
+
+interface SpoordleMultiRevealProps {
+  roundSeed: string;
+  submissions: RoundSubmission[];
+  lang: Lang;
+}
+
+export const SpoordleMultiAvatarReveal: React.FC<SpoordleMultiRevealProps> = ({
+  roundSeed,
+  submissions,
+  lang,
+}) => {
+  const route = useMemo(() => generateSpoordleRounds(roundSeed, 1)[0], [roundSeed]);
+  const startName = cleanStationName(route.vertrek);
+  const endName = cleanStationName(route.aankomst);
+
+  const maxMinutes = useMemo(() => {
+    const guesses = submissions.map((s) => s.guessPayload.guessedMinutes ?? 60);
+    return Math.max(240, route.reistijd + 30, ...guesses);
+  }, [route.reistijd, submissions]);
+
+  const toPercent = (min: number) => `${Math.max(2, Math.min(98, (min / maxMinutes) * 100))}%`;
+
+  return (
+    <div className="rounded-xl border border-[#DCE3EC] bg-[#F7F8FA] p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-xs font-medium text-[#526075]">
+            {lang === 'nl' ? 'Spoor-dle Vergelijking' : 'Spoor-dle Multi-Player Reveal'}
+          </div>
+          <div className="font-display text-base font-bold text-[#0F1B2D]">
+            {startName} ➔ {endName}
+          </div>
+        </div>
+        <div className="font-mono text-sm font-bold text-[#003082] tabular-nums">
+          NS: {formatTime(route.reistijd, lang)}
+        </div>
+      </div>
+
+      {/* Shared Time Slider with All Friends' Labeled Avatars */}
+      <div className="relative mb-6 mt-12 h-3 rounded-full bg-[#DCE3EC]">
+        {/* True NS Time Pin */}
+        <div
+          className="absolute -top-6 flex -translate-x-1/2 flex-col items-center"
+          style={{ left: toPercent(route.reistijd) }}
+        >
+          <span className="whitespace-nowrap rounded bg-[#003082] px-2 py-0.5 font-mono text-[10px] font-bold text-[#FFC917] tabular-nums">
+            NS {formatTime(route.reistijd, lang)}
+          </span>
+          <div className="h-8 w-1 rounded-full bg-[#003082]" />
+        </div>
+
+        {/* Friend Estimates */}
+        {submissions.map((sub, i) => {
+          const est = sub.guessPayload.guessedMinutes ?? 60;
+          const gotBonus = (sub.guessPayload.transferBonus ?? 0) > 0;
+          const verticalOffset = i % 2 === 0 ? 'top-5' : 'top-12';
+          return (
+            <div
+              key={sub.userId}
+              className={`absolute flex -translate-x-1/2 flex-col items-center ${verticalOffset}`}
+              style={{ left: toPercent(est) }}
+            >
+              <div
+                className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white shadow-sm"
+                style={{ backgroundColor: sub.avatarColor }}
+                title={`${sub.displayName}: ${formatTime(est, lang)}`}
+              >
+                {sub.displayName.slice(0, 2).toUpperCase()}
+              </div>
+              <span className="mt-0.5 whitespace-nowrap font-mono text-[10px] font-semibold text-[#0F1B2D] tabular-nums">
+                {sub.displayName} ({formatTime(est, lang)}
+                {gotBonus ? ' +🚆' : ''})
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-20 flex justify-between font-mono text-[11px] text-[#64748B] tabular-nums">
+        <span>0m</span>
+        <span>{Math.round(maxMinutes * 0.25)}m</span>
+        <span>{Math.round(maxMinutes * 0.5)}m</span>
+        <span>{Math.round(maxMinutes * 0.75)}m</span>
+        <span>{maxMinutes}m</span>
+      </div>
+    </div>
+  );
+};
+
+interface PinpointerMultiRevealProps {
+  roundSeed: string;
+  region: RegionFilter;
+  submissions: RoundSubmission[];
+  lang: Lang;
+}
+
+export const PinpointerMultiPinReveal: React.FC<PinpointerMultiRevealProps> = ({
+  roundSeed,
+  region,
+  submissions,
+  lang,
+}) => {
+  const city = useMemo(() => generatePinpointerCities(roundSeed, 1, region)[0], [roundSeed, region]);
+  const worldFeatures = useMemo(() => getWorldFeatures(), []);
+  const projection = useMemo(() => {
+    if (region === 'Europe') {
+      return geoNaturalEarth1().center([14, 53]).scale(680).translate([430, 220]);
+    }
+    return geoNaturalEarth1().scale(158).translate([430, 225]);
+  }, [region]);
+
+  const paths = useMemo(() => {
+    const pathGen = geoPath(projection);
+    return worldFeatures.map((f) => ({ id: f.featureKey, d: pathGen(f) ?? '' }));
+  }, [worldFeatures, projection]);
+
+  const targetPt = projection([city.lon, city.lat]);
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-[#DCE3EC] bg-[#DDE9F5]">
+      <div className="flex items-center justify-between border-b border-[#DCE3EC] bg-white px-4 py-2.5">
+        <span className="font-display text-sm font-bold text-[#0F1B2D]">
+          {lang === 'nl' ? city.nameNl : city.nameEn} ·{' '}
+          {lang === 'nl' ? city.countryNl : city.countryEn}
+        </span>
+        <span className="text-xs text-[#526075]">
+          {submissions.length} {lang === 'nl' ? 'spelers gepind' : 'player pins'}
+        </span>
+      </div>
+      <svg viewBox="0 0 860 400" className="h-[260px] w-full sm:h-[320px]">
+        {paths.map((p) => (
+          <path key={p.id} d={p.d} fill="#FFFFFF" stroke="#B8C4D4" strokeWidth="0.6" />
+        ))}
+
+        {/* Geodesic arcs & pins for each player */}
+        {submissions.map((sub) => {
+          const lat = sub.guessPayload.pinLat;
+          const lon = sub.guessPayload.pinLon;
+          if (typeof lat !== 'number' || typeof lon !== 'number') return null;
+          const pt = projection([lon, lat]);
+          if (!pt || !targetPt) return null;
+
+          const interp = geoInterpolate([lon, lat], [city.lon, city.lat]);
+          const arcPts: string[] = [];
+          for (let i = 0; i <= 24; i++) {
+            const p = projection(interp(i / 24));
+            if (p) arcPts.push(`${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`);
+          }
+
+          return (
+            <g key={sub.userId}>
+              <path
+                d={arcPts.join(' ')}
+                fill="none"
+                stroke={sub.avatarColor}
+                strokeWidth="2"
+                strokeDasharray="5 3"
+              />
+              <circle cx={pt[0]} cy={pt[1]} r="6.5" fill={sub.avatarColor} stroke="#FFFFFF" strokeWidth="2" />
+              <text
+                x={pt[0]}
+                y={pt[1] - 10}
+                textAnchor="middle"
+                fill="#0F1B2D"
+                fontSize="10"
+                fontWeight="700"
+              >
+                {sub.displayName}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* True City Marker */}
+        {targetPt && (
+          <g transform={`translate(${targetPt[0]}, ${targetPt[1]})`}>
+            <circle r="11" fill="#0D9488" opacity="0.25" />
+            <circle r="6" fill="#0D9488" stroke="#FFFFFF" strokeWidth="2" />
+          </g>
+        )}
+      </svg>
+    </div>
+  );
+};

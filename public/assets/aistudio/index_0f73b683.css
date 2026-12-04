@@ -1,0 +1,131 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --ns-yellow: #FFC917;
+    --ns-blue: #003082;
+    --ns-blue-hover: #002363;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom Range Slider */
+input[type="range"].spoor-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].spoor-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: #003082;
+  border: 3px solid #FFC917;
+  box-shadow: 0 2px 6px rgba(0, 48, 130, 0.3);
+  cursor: grab;
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].spoor-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+input[type="range"].spoor-slider::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.04);
+}
+
+.dark input[type="range"].spoor-slider::-webkit-slider-thumb {
+  background: #FFC917;
+  border: 3px solid #0D1526;
+}
+
+input[type="range"].spoor-slider::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: #003082;
+  border: 3px solid #FFC917;
+  box-shadow: 0 2px 6px rgba(0, 48, 130, 0.3);
+  cursor: grab;
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark input[type="range"].spoor-slider::-moz-range-thumb {
+  background: #FFC917;
+  border: 3px solid #0D1526;
+}
+
+/* Leaflet overrides for clean integration */
+.leaflet-container {
+  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  z-index: 1;
+  background: #E8EEF6 !important;
+}
+
+.dark .leaflet-container {
+  background: #111B30 !important;
+}
+
+.dark .leaflet-tile-pane {
+  filter: invert(92%) hue-rotate(190deg) brightness(88%) contrast(94%);
+}
+
+.spoor-station-tooltip {
+  background: #003082 !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  border-radius: 6px !important;
+  padding: 3px 8px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18) !important;
+  white-space: nowrap !important;
+}
+
+.spoor-station-tooltip::before {
+  border-top-color: #003082 !important;
+}
+
+.spoor-transfer-tooltip {
+  background: #FFC917 !important;
+  color: #003082 !important;
+  border: 1px solid #003082 !important;
+  border-radius: 6px !important;
+  padding: 3px 8px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18) !important;
+  white-space: nowrap !important;
+}
+
+.spoor-transfer-tooltip::before {
+  border-top-color: #FFC917 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
