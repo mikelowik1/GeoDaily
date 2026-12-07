@@ -48,37 +48,46 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ lang, onLaunchPracti
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {GAMES_CATALOG.map((g) => (
-          <div
-            key={g.id}
-            className="flex flex-col justify-between rounded-2xl border border-[#D4DCE6] bg-white p-5 transition-colors hover:border-[#003082]"
-          >
-            <div>
-              <p className="text-xs text-[#64748B]">
-                {g.id === 'spoordle'
-                  ? 'Netherlands · NS Rail'
-                  : `${region} · Max ${g.maxScore} pts`}
-              </p>
-              <h2 className="mt-1.5 font-display text-lg font-bold text-[#0F1B2D]">
-                {getGameName(g, lang)}
-              </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#526075]">
-                {lang === 'nl' ? g.subtitleNl : g.subtitleEn}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                onLaunchPractice(g.id, g.id === 'spoordle' ? 'Netherlands' : region)
-              }
-              className="mt-5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#EEF3FA] px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#003082] hover:text-white"
+        {GAMES_CATALOG.map((g) => {
+          const isNlRail = g.id === 'spoordle' || g.id === 'stationpinpointer';
+          const isGlobalOnly = g.id === 'antipode';
+          const resolvedRegion: RegionFilter = isNlRail
+            ? 'Netherlands'
+            : isGlobalOnly
+              ? 'World'
+              : region;
+          return (
+            <div
+              key={g.id}
+              className="flex flex-col justify-between rounded-2xl border border-[#D4DCE6] bg-white p-5 transition-colors hover:border-[#003082]"
             >
-              <span>{lang === 'nl' ? 'Start Oefenronde' : 'Start Practice'}</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        ))}
+              <div>
+                <p className="text-xs text-[#64748B]">
+                  {isNlRail
+                    ? `Netherlands · NS Rail · Max ${g.maxScore} pts`
+                    : isGlobalOnly
+                      ? `World · Global 3D · Max ${g.maxScore} pts`
+                      : `${region} · Max ${g.maxScore} pts`}
+                </p>
+                <h2 className="mt-1.5 font-display text-lg font-bold text-[#0F1B2D]">
+                  {getGameName(g, lang)}
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#526075]">
+                  {lang === 'nl' ? g.subtitleNl : g.subtitleEn}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onLaunchPractice(g.id, resolvedRegion)}
+                className="mt-5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#EEF3FA] px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#003082] hover:text-white"
+              >
+                <span>{lang === 'nl' ? 'Start Oefenronde' : 'Start Practice'}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

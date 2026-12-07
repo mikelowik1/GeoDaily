@@ -1,0 +1,359 @@
+import React, { useMemo, useState } from 'react';
+import { geoNaturalEarth1, geoPath } from 'd3-geo';
+import { CheckCircle2, Flag, XCircle } from 'lucide-react';
+import { COUNTRIES, COUNTRY_BY_ISO2, COUNTRY_BY_NUMERIC, CountryData } from '../../data/countries';
+import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
+import {
+  RegionFilter,
+  buildEmojiShareCard,
+  generateNeighborRushPuzzle,
+  scoreNeighborRush,
+} from '../../engine/gameLogic';
+import { getWorldFeatures } from '../../utils/worldGeo';
+import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
+import { GameResultSummary, GameShell } from '../GameShell';
+import { ZoomableSvgMap } from '../ZoomableSvgMap';
+import { playMiss, playSuccess } from '../../utils/sound';
+
+interface NeighborRushGameProps {
+  seed: string;
+  modeLabel: string;
+  region?: RegionFilter;
+  lang: Lang;
+  colorblind: boolean;
+  soundEnabled: boolean;
+  onBack: () => void;
+  onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
+  onPlayNewSeed?: () => void;
+  onNextGauntlet?: () => void;
+  gauntletProgress?: { current: number; total: number } | null;
+  statsSummary?: { played: number; avgScore: number; bestScore: number };
+}
+
+export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
+  seed,
+  modeLabel,
+  region = 'World',
+  lang,
+  colorblind,
+  soundEnabled,
+  onBack,
+  onComplete,
+  onPlayNewSeed,
+  onNextGauntlet,
+  gauntletProgress,
+  statsSummary,
+}) => {
+  const t = UI_TEXT[lang];
+  const meta = GAMES_CATALOG.find((g) => g.id === 'neighborrush')!;
+  const puzzle = useMemo(
+    () => generateNeighborRushPuzzle(seed, region),
+    [seed, region]
+  );
+
+  const [foundIso2s, setFoundIso2s] = useState<string[]>([]);
+  const [wrongIso2s, setWrongIso2s] = useState<string[]>([]);
+  const [gaveUp, setGaveUp] = useState(false);
+
+  const neighborSet = useMemo(() => new Set(puzzle.neighbors), [puzzle.neighbors]);
+  const allFound = foundIso2s.length === puzzle.neighbors.length;
+  const outOfLives = wrongIso2s.length >= puzzle.maxMistakes;
+  const done = allFound || outOfLives || gaveUp;
+
+  const worldFeatures = useMemo(() => getWorldFeatures(), []);
+
+  // Auto-frame map centered cleanly on the target country and its surrounding region
+  const mapPaths = useMemo(() => {
+    const scale = puzzle.target.continent === 'Europe' ? 760 : 460;
+    const proj = geoNaturalEarth1()
+      .center([puzzle.target.lon, puzzle.target.lat])
+      .scale(scale)
+      .translate([340, 185]);
+    const pathGen = geoPath(proj);
+    return worldFeatures.map((f) => ({
+      feature: f,
+      d: pathGen(f) ?? '',
+      country: COUNTRY_BY_NUMERIC.get(f.isoNumeric),
+    }));
+  }, [worldFeatures, puzzle.target]);
+
+  const guessedSet = useMemo(
+    () => new Set([puzzle.target.iso2, ...foundIso2s, ...wrongIso2s]),
+    [puzzle.target.iso2, foundIso2s, wrongIso2s]
+  );
+
+  const options = useMemo<FuzzyOption<CountryData>[]>(
+    () =>
+      COUNTRIES.filter((c) => c.iso2 !== puzzle.target.iso2).map((c) => ({
+        id: c.iso2,
+        label: lang === 'nl' ? c.nameNl : c.nameEn,
+        secondary: c.continent,
+        searchTerms: [c.nameEn, c.nameNl, c.iso2, ...c.aliases],
+        value: c,
+      })),
+    [lang, puzzle.target.iso2]
+  );
+
+  const finishAndEmit = (nextFound: string[], nextWrong: string[]) => {
+    const finalScore = scoreNeighborRush(
+      nextFound.length,
+      puzzle.neighbors.length,
+      nextWrong.length
+    );
+    const blocks = puzzle.neighbors
+      .map((iso) => (nextFound.includes(iso) ? (colorblind ? '🟦' : '🟩') : '⬜'))
+      .join('');
+    onComplete?.(finalScore, 1000, [
+      `${puzzle.target.iso2}: ${nextFound.length}/${puzzle.neighbors.length}`,
+      blocks,
+    ]);
+  };
+
+  const submitCountry = (country: CountryData) => {
+    if (done || guessedSet.has(country.iso2)) return;
+
+    if (neighborSet.has(country.iso2)) {
+      playSuccess(soundEnabled);
+      const nextFound = [...foundIso2s, country.iso2];
+      setFoundIso2s(nextFound);
+      if (nextFound.length === puzzle.neighbors.length) {
+        finishAndEmit(nextFound, wrongIso2s);
+      }
+    } else {
+      playMiss(soundEnabled);
+      const nextWrong = [...wrongIso2s, country.iso2];
+      setWrongIso2s(nextWrong);
+      if (nextWrong.length >= puzzle.maxMistakes) {
+        finishAndEmit(foundIso2s, nextWrong);
+      }
+    }
+  };
+
+  const handleGiveUp = () => {
+    if (done) return;
+    setGaveUp(true);
+    finishAndEmit(foundIso2s, wrongIso2s);
+  };
+
+  const targetName = lang === 'nl' ? puzzle.target.nameNl : puzzle.target.nameEn;
+  const finalScore = scoreNeighborRush(
+    foundIso2s.length,
+    puzzle.neighbors.length,
+    wrongIso2s.length
+  );
+
+  const summary: GameResultSummary | null = done
+    ? {
+        score: finalScore,
+        maxScore: 1000,
+        headline: allFound
+          ? lang === 'nl'
+            ? `Alle buurlanden van ${targetName} gevonden!`
+            : `All neighbors of ${targetName} found!`
+          : lang === 'nl'
+            ? `${foundIso2s.length} van ${puzzle.neighbors.length} buurlanden gevonden`
+            : `Found ${foundIso2s.length} of ${puzzle.neighbors.length} neighbors`,
+        subline: `${lang === 'nl' ? 'Buurlanden' : 'Borders'}: ${puzzle.neighbors
+          .map((iso) => {
+            const c = COUNTRY_BY_ISO2.get(iso);
+            return c ? (lang === 'nl' ? c.nameNl : c.nameEn) : iso;
+          })
+          .join(', ')}`,
+        emojiPreviewRows: [
+          `${targetName} (${foundIso2s.length}/${puzzle.neighbors.length})`,
+          puzzle.neighbors
+            .map((iso) => (foundIso2s.includes(iso) ? (colorblind ? '🟦' : '🟩') : '⬜'))
+            .join(''),
+        ],
+        shareText: buildEmojiShareCard({
+          gameName: lang === 'nl' ? 'Buurlanden Race' : 'Neighbor Rush',
+          dateLabel: modeLabel,
+          score: finalScore,
+          maxScore: 1000,
+          rows: [
+            `${targetName} (${foundIso2s.length}/${puzzle.neighbors.length})`,
+            puzzle.neighbors
+              .map((iso) => (foundIso2s.includes(iso) ? (colorblind ? '🟦' : '🟩') : '⬜'))
+              .join(''),
+          ],
+        }),
+      }
+    : null;
+
+  const foundColor = colorblind ? '#0072B2' : '#0D9488';
+  const wrongColor = colorblind ? '#E69F00' : '#FCA5A5';
+
+  return (
+    <GameShell
+      meta={meta}
+      lang={lang}
+      modeLabel={modeLabel}
+      onBack={onBack}
+      result={summary}
+      onPlayNewSeed={onPlayNewSeed}
+      onNextGauntlet={onNextGauntlet}
+      gauntletProgress={gauntletProgress}
+      statsSummary={statsSummary}
+    >
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Zoomable Border Region Map */}
+        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8] lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EC] bg-white px-5 py-3.5">
+            <div>
+              <div className="text-[11px] font-medium text-[#526075]">
+                {lang === 'nl' ? 'Noem alle buurlanden van' : 'Name every neighbor of'}
+              </div>
+              <h2 className="font-display text-xl font-bold text-[#003082]">{targetName}</h2>
+            </div>
+            <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
+              <span className="font-bold text-[#0F1B2D]">
+                {foundIso2s.length} / {puzzle.neighbors.length}
+              </span>
+              <span className="text-[#64748B]">·</span>
+              <span
+                className={`font-semibold ${
+                  wrongIso2s.length > 0 ? 'text-[#DC2626]' : 'text-[#526075]'
+                }`}
+              >
+                {lang === 'nl' ? 'Fouten' : 'Mistakes'}: {wrongIso2s.length}/{puzzle.maxMistakes}
+              </span>
+            </div>
+          </div>
+
+          <ZoomableSvgMap
+            width={680}
+            height={370}
+            svgClassName="h-[300px] w-full sm:h-[370px]"
+            ariaLabel={`Neighbor rush map centered on ${targetName}`}
+            lang={lang}
+            maxScale={10}
+            resetKey={`${seed}-${region}`}
+            testId="neighborrush-map"
+          >
+            {({ scale, shouldSuppressClick }) =>
+              mapPaths.map(({ feature, d, country }) => {
+                const iso = country?.iso2;
+                let fill = '#FFFFFF';
+                if (iso === puzzle.target.iso2) fill = '#003082';
+                else if (iso && foundIso2s.includes(iso)) fill = foundColor;
+                else if (iso && wrongIso2s.includes(iso)) fill = wrongColor;
+                else if (done && iso && neighborSet.has(iso)) fill = '#93C5FD';
+
+                const clickable = Boolean(country && !done && !guessedSet.has(country.iso2));
+                return (
+                  <path
+                    key={feature.featureKey}
+                    d={d}
+                    fill={fill}
+                    stroke="#94A3B8"
+                    strokeWidth={0.8 / Math.pow(scale, 0.7)}
+                    className={clickable ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}
+                    onClick={() => {
+                      if (shouldSuppressClick()) return;
+                      if (country && clickable) submitCountry(country);
+                    }}
+                  />
+                );
+              })
+            }
+          </ZoomableSvgMap>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-4 py-2 text-xs text-[#526075]">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-[#003082]" />
+                <span>{targetName}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs" style={{ backgroundColor: foundColor }} />
+                <span>{lang === 'nl' ? 'Gevonden' : 'Found'}</span>
+              </span>
+            </div>
+            <span className="text-[#003082]">
+              {lang === 'nl' ? 'Scroll om te zoomen · klik of typ' : 'Scroll to zoom · click or type'}
+            </span>
+          </div>
+        </div>
+
+        {/* Input + Neighbor Checklist */}
+        <div className="flex flex-col justify-between rounded-2xl border border-[#D4DCE6] bg-white p-5 lg:col-span-5">
+          <div>
+            <FuzzySearchInput
+              options={options}
+              onSelect={(opt) => submitCountry(opt.value)}
+              excludeIds={guessedSet}
+              disabled={done}
+              placeholder={t.guessPlaceholderCountry}
+              submitLabel={t.submitGuess}
+              ariaLabel="Guess bordering country"
+            />
+
+            <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {puzzle.neighbors.map((iso, idx) => {
+                const isFound = foundIso2s.includes(iso);
+                const c = COUNTRY_BY_ISO2.get(iso);
+                const label = c ? (lang === 'nl' ? c.nameNl : c.nameEn) : iso;
+                return (
+                  <div
+                    key={iso}
+                    className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${
+                      isFound
+                        ? 'border-[#0D9488]/40 bg-[#ECFDF5] font-semibold text-[#0F1B2D]'
+                        : done
+                          ? 'border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A]'
+                          : 'border-dashed border-[#DCE3EC] bg-[#F7F8FA] text-[#94A3B8]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      {isFound ? (
+                        <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: foundColor }} />
+                      ) : (
+                        <span className="font-mono text-xs">{idx + 1}.</span>
+                      )}
+                      <span className="truncate">{isFound || done ? label : '???'}</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {wrongIso2s.length > 0 && (
+              <div className="mt-4 border-t border-[#EDF1F6] pt-3">
+                <div className="mb-1.5 text-xs font-medium text-[#64748B]">
+                  {lang === 'nl' ? 'Geen buurland:' : 'Not a neighbor:'}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {wrongIso2s.map((iso) => {
+                    const c = COUNTRY_BY_ISO2.get(iso);
+                    return (
+                      <span
+                        key={iso}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-xs font-medium text-[#B91C1C]"
+                      >
+                        <XCircle className="h-3 w-3" aria-hidden="true" />
+                        {c ? (lang === 'nl' ? c.nameNl : c.nameEn) : iso}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {!done && (
+            <div className="mt-5 border-t border-[#EDF1F6] pt-3">
+              <button
+                type="button"
+                onClick={handleGiveUp}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B] hover:text-[#DC2626]"
+              >
+                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'nl' ? 'Opgeven & antwoorden tonen' : 'Give up & reveal borders'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </GameShell>
+  );
+};

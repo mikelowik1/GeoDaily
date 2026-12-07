@@ -3,10 +3,18 @@ import assert from 'node:assert/strict';
 import {
   buildDailyBundle,
   findShortestBorderPath,
+  generateCapitalSprintDeck,
+  generateDistanceDuelRounds,
+  generateDutchStationRounds,
   generateGeoGridPuzzle,
+  generateHigherLowerRounds,
+  generateNeighborRushPuzzle,
   generateSpoordleRounds,
   getValidCountriesForCell,
   isBorderRouteComplete,
+  scoreCapitalSprint,
+  scoreDutchStationDistance,
+  scoreNeighborRush,
   scoreSpoordleTime,
   scoreSpoordleTransfer,
 } from './gameLogic';
@@ -98,5 +106,61 @@ test('Daily bundle builds complete deterministic targets for all games', () => {
   const bundle = buildDailyBundle('2026-12-04');
   assert.equal(bundle.spoordle.length, 5);
   assert.equal(bundle.pinpointer.length, 5);
+  assert.equal(bundle.stationpinpointerIds.length, 5);
   assert.ok(bundle.borderroute.optimalSteps >= 2);
+  assert.ok(bundle.neighborrushIso2.length === 2);
+});
+
+test('Higher or Lower generates deterministic distinct country duels for population and area', () => {
+  const roundsA = generateHigherLowerRounds('2026-12-07', 10, 'World');
+  const roundsB = generateHigherLowerRounds('2026-12-07', 10, 'World');
+  assert.equal(roundsA.length, 10);
+  assert.deepEqual(roundsA, roundsB);
+  for (const r of roundsA) {
+    assert.notEqual(r.left.iso2, r.right.iso2);
+    assert.ok(r.leftValue > 0 && r.rightValue > 0);
+    assert.equal(r.correctAnswer, r.rightValue >= r.leftValue ? 'higher' : 'lower');
+  }
+});
+
+test('Neighbor Rush picks countries with 3 to 8 valid borders and scores penalties properly', () => {
+  const p = generateNeighborRushPuzzle('2026-12-07', 'World');
+  assert.ok(p.neighbors.length >= 3 && p.neighbors.length <= 8);
+  assert.equal(scoreNeighborRush(p.neighbors.length, p.neighbors.length, 0), 1000);
+  assert.equal(scoreNeighborRush(p.neighbors.length, p.neighbors.length, 2), 850);
+  assert.equal(scoreNeighborRush(0, p.neighbors.length, 3), 0);
+});
+
+test('Distance Duel generates deterministic 8 city triplets with clear closer city', () => {
+  const duels = generateDistanceDuelRounds('2026-12-07', 8, 'World');
+  assert.equal(duels.length, 8);
+  for (const d of duels) {
+    assert.notEqual(d.anchor.id, d.cityA.id);
+    assert.notEqual(d.anchor.id, d.cityB.id);
+    assert.notEqual(d.cityA.id, d.cityB.id);
+    assert.equal(d.closer, d.distanceAKm < d.distanceBKm ? 'A' : 'B');
+  }
+});
+
+test('Capital Sprint builds 4 unique capital options per question and caps score at 1000', () => {
+  const deck = generateCapitalSprintDeck('2026-12-07', 25, 'World');
+  assert.equal(deck.length, 25);
+  for (const q of deck) {
+    assert.equal(q.options.length, 4);
+    assert.ok(q.options.some((o) => o.iso2 === q.correctIso2));
+    const uniqueCaps = new Set(q.options.map((o) => o.capitalEn.toLowerCase()));
+    assert.equal(uniqueCaps.size, 4);
+  }
+  assert.equal(scoreCapitalSprint(10, 5), 550);
+  assert.equal(scoreCapitalSprint(25, 20), 1000);
+});
+
+test('NS Station Pinpointer picks 5 unique stations and scores Netherlands-scale distances', () => {
+  const stations = generateDutchStationRounds('2026-12-07', 5);
+  assert.equal(stations.length, 5);
+  assert.equal(new Set(stations.map((s) => s.id)).size, 5);
+  assert.equal(scoreDutchStationDistance(2, false), 1000);
+  assert.equal(scoreDutchStationDistance(2, true), 900);
+  assert.ok(scoreDutchStationDistance(20, false) > 650 && scoreDutchStationDistance(20, false) < 850);
+  assert.ok(scoreDutchStationDistance(120, false) < 150);
 });

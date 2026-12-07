@@ -8,7 +8,16 @@ export type GameId =
   | 'flagreveal'
   | 'pinpointer'
   | 'geogrid'
-  | 'capitaldeduction';
+  | 'capitaldeduction'
+  | 'higherlower'
+  | 'neighborrush'
+  | 'distanceduel'
+  | 'capitalsprint'
+  | 'stationpinpointer'
+  | 'coordduel'
+  | 'climatedetective'
+  | 'physicalatlas'
+  | 'antipode';
 
 export interface GameMeta {
   id: GameId;
@@ -119,6 +128,114 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     rulesNl:
       'Gebruik kenmerken na elke gok — continent, beginletter hoofdstad, valuta, taal, inwoners (hoger/lager) en kompasafstand — om het land binnen 7 pogingen te vinden.',
     maxScore: 1000,
+  },
+  {
+    id: 'higherlower',
+    nameEn: 'Higher or Lower',
+    nameNl: 'Hoger of Lager',
+    subtitleEn: 'Compare population and land area across 10 nation duels',
+    subtitleNl: 'Vergelijk inwoneraantal en oppervlakte in 10 landenduellen',
+    rulesEn:
+      'Compare two countries on population or land area (km²) across 10 rounds. Decide whether the second nation is higher or lower than the first. Each correct call earns 100 points.',
+    rulesNl:
+      'Vergelijk twee landen op inwoneraantal of oppervlakte (km²) in 10 rondes. Kies of het tweede land hoger of lager scoort dan het eerste. Elk goed antwoord levert 100 punten op.',
+    maxScore: 1000,
+  },
+  {
+    id: 'neighborrush',
+    nameEn: 'Neighbor Rush',
+    nameNl: 'Buurlanden Race',
+    subtitleEn: 'Name every bordering country of the highlighted nation',
+    subtitleNl: 'Noem alle buurlanden van het gemarkeerde land',
+    rulesEn:
+      'Identify all land-bordering neighbors of the highlighted country by typing or clicking directly on the zoomable map. Up to 3 wrong guesses are allowed before the round ends.',
+    rulesNl:
+      'Vind alle buurlanden van het gemarkeerde land door te typen of direct op de zoombare kaart te klikken. Je mag maximaal 3 fouten maken.',
+    maxScore: 1000,
+  },
+  {
+    id: 'distanceduel',
+    nameEn: 'Distance Duel',
+    nameNl: 'Afstandsduel',
+    subtitleEn: 'Decide which of two world cities is closer to the target',
+    subtitleNl: 'Kies welke van twee wereldsteden dichter bij het doel ligt',
+    rulesEn:
+      'Across 8 rounds, pick which of two cities is closer by great-circle distance to the target city. After each choice, both geodesic arcs and exact km distances are revealed on the map.',
+    rulesNl:
+      'Kies in 8 rondes welke van twee steden hemelsbreed het dichtst bij de doelstad ligt. Na elke keuze zie je beide grootcirkelbogen en exacte kilometers op de kaart.',
+    maxScore: 1000,
+  },
+  {
+    id: 'capitalsprint',
+    nameEn: 'Capital Sprint',
+    nameNl: 'Hoofdsteden Sprint',
+    subtitleEn: '60-second rapid-fire world capitals quiz with streak bonuses',
+    subtitleNl: '60 seconden snelle hoofdstedenquiz met reeksbonussen',
+    rulesEn:
+      'Match as many countries to their capitals as you can in 60 seconds using buttons or keys 1–4. Each correct answer scores 50 points plus streak bonuses up to 1,000 points.',
+    rulesNl:
+      'Koppel in 60 seconden zoveel mogelijk landen aan hun hoofdstad via knoppen of toetsen 1–4. Elk goed antwoord levert 50 punten plus reeksbonus op tot maximaal 1.000 punten.',
+    maxScore: 1000,
+  },
+  {
+    id: 'stationpinpointer',
+    nameEn: 'NS Station Pinpointer',
+    nameNl: 'NS Station Prikker',
+    subtitleEn: 'Locate 5 Dutch NS railway stations on a label-free NL map',
+    subtitleNl: 'Prik 5 Nederlandse NS-stations op een blinde kaart van NL',
+    rulesEn:
+      'Zoom and click on the label-free Netherlands rail map to pinpoint 5 Dutch NS stations. Within 4 km awards 1,000 points per station; optional province hints cost 100 points.',
+    rulesNl:
+      'Zoom in en klik op de blinde spoorkaart van Nederland om 5 NS-stations aan te wijzen. Binnen 4 km levert 1.000 punten op; een optionele provinciehint kost 100 punten.',
+    maxScore: 5000,
+  },
+  {
+    id: 'coordduel',
+    nameEn: 'Latitude & Meridian Showdown',
+    nameNl: 'Breedte- & Lengtegraad Duel',
+    subtitleEn: 'Which city is further north or east? Beat cartographic illusions',
+    subtitleNl: 'Welke stad ligt noordelijker of oostelijker? Doorzie kaartillusies',
+    rulesEn:
+      'Across 8 rounds alternating latitude (further North) and longitude (further East), compare deceptive world pairs like Rome vs. New York or Lima vs. Miami. Parallels and meridians appear on the map after each choice.',
+    rulesNl:
+      'Vergelijk in 8 rondes afwisselend breedtegraad (noordelijker) en lengtegraad (oostelijker) tussen verrassende paren zoals Rome en New York. Na elke keuze verschijnen de exacte parallellen of meridianen op de kaart.',
+    maxScore: 1000,
+  },
+  {
+    id: 'climatedetective',
+    nameEn: 'Climate Detective',
+    nameNl: 'Klimaatdetective',
+    subtitleEn: 'Identify world cities from Walter-Lieth climographs & Köppen clues',
+    subtitleNl: 'Herken wereldsteden aan klimaatdiagrammen en Köppen-codes',
+    rulesEn:
+      'Read monthly temperature curves (°C) and precipitation bars (mm) across 5 real climate stations to deduce the city. Use an optional Köppen code & elevation hint for -50 points.',
+    rulesNl:
+      'Lees maandelijkse temperatuurlijnen (°C) en neerslagstaven (mm) van 5 echte weerstations om de juiste stad te kiezen. Een optionele Köppen-code en hoogtehint kost 50 punten.',
+    maxScore: 1000,
+  },
+  {
+    id: 'physicalatlas',
+    nameEn: 'Physical Atlas',
+    nameNl: 'Fysische Atlas',
+    subtitleEn: 'Pinpoint iconic straits, mountain ranges, deserts, deltas & trenches',
+    subtitleNl: 'Prik beroemde zeestraten, gebergten, woestijnen, delta’s en troggen',
+    rulesEn:
+      'Drop pins on a label-free world map to locate 5 iconic physical geography landforms — from the Strait of Malacca to the Atacama Desert and Mariana Trench. Optional physical clues cost 100 points.',
+    rulesNl:
+      'Plaats pinnen op een blinde wereldkaart bij 5 beroemde fysisch-geografische verschijnselen — van Straat Malakka tot de Atacamawoestijn en Marianentrog. Een optionele hint kost 100 punten.',
+    maxScore: 5000,
+  },
+  {
+    id: 'antipode',
+    nameEn: 'Antipode Hunter',
+    nameNl: 'Tegenvoeter Jager',
+    subtitleEn: 'Tunnel through Earth’s center to pinpoint the opposite side of the globe',
+    subtitleNl: 'Graaf dwars door de aarde en prik de exacte tegenvoeter op de aardbol',
+    rulesEn:
+      'Given an origin city pinned on the globe, click where you would emerge if you tunneled straight through Earth’s center (-latitude, longitude ±180°). Up to 1,000 points per round across 5 cities.',
+    rulesNl:
+      'Vanaf een startstad op de wereldkaart prik je de plek aan de exact andere kant van de aarde (-breedtegraad, lengtegraad ±180°). Tot 1.000 punten per ronde over 5 steden.',
+    maxScore: 5000,
   },
 ];
 

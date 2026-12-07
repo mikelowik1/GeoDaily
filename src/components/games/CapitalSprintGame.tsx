@@ -1,0 +1,319 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Flame, Play, Timer } from 'lucide-react';
+import { GAMES_CATALOG, Lang } from '../../data/i18n';
+import {
+  RegionFilter,
+  buildEmojiShareCard,
+  generateCapitalSprintDeck,
+  scoreCapitalSprint,
+} from '../../engine/gameLogic';
+import { GameResultSummary, GameShell } from '../GameShell';
+import { SvgFlag } from '../SvgFlag';
+import { playMiss, playSuccess } from '../../utils/sound';
+
+interface CapitalSprintGameProps {
+  seed: string;
+  modeLabel: string;
+  region?: RegionFilter;
+  lang: Lang;
+  colorblind: boolean;
+  soundEnabled: boolean;
+  onBack: () => void;
+  onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
+  onPlayNewSeed?: () => void;
+  onNextGauntlet?: () => void;
+  gauntletProgress?: { current: number; total: number } | null;
+  statsSummary?: { played: number; avgScore: number; bestScore: number };
+}
+
+const SPRINT_SECONDS = 60;
+
+export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
+  seed,
+  modeLabel,
+  region = 'World',
+  lang,
+  colorblind,
+  soundEnabled,
+  onBack,
+  onComplete,
+  onPlayNewSeed,
+  onNextGauntlet,
+  gauntletProgress,
+  statsSummary,
+}) => {
+  const meta = GAMES_CATALOG.find((g) => g.id === 'capitalsprint')!;
+  const deck = useMemo(
+    () => generateCapitalSprintDeck(seed, 45, region),
+    [seed, region]
+  );
+
+  const [started, setStarted] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(SPRINT_SECONDS);
+  const [index, setIndex] = useState(0);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [answeredCount, setAnsweredCount] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+  const [flash, setFlash] = useState<{ iso2: string; ok: boolean } | null>(null);
+  const [finished, setFinished] = useState(false);
+
+  const completedRef = useRef(false);
+  const latestStatsRef = useRef({ correctCount: 0, answeredCount: 0, bestStreak: 0 });
+  latestStatsRef.current = { correctCount, answeredCount, bestStreak };
+
+  const finalizeSprint = useCallback(
+    (finalCorrect: number, finalAnswered: number, finalBestStreak: number) => {
+      if (completedRef.current) return;
+      completedRef.current = true;
+      setFinished(true);
+      const finalScore = scoreCapitalSprint(finalCorrect, finalBestStreak);
+      const accuracy = finalAnswered > 0 ? Math.round((finalCorrect / finalAnswered) * 100) : 0;
+      onComplete?.(finalScore, 1000, [
+        `⚡ ${finalCorrect}/${finalAnswered} (${accuracy}%) · Streak ${finalBestStreak}`,
+      ]);
+    },
+    [onComplete]
+  );
+
+  // Countdown timer
+  useEffect(() => {
+    if (!started || finished) return;
+    const id = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(id);
+          const s = latestStatsRef.current;
+          finalizeSprint(s.correctCount, s.answeredCount, s.bestStreak);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [started, finished, finalizeSprint]);
+
+  const currentQ = deck[index];
+
+  const handleSelectOption = useCallback(
+    (optionIso2: string) => {
+      if (!started || finished || flash !== null || !currentQ) return;
+      const ok = optionIso2 === currentQ.correctIso2;
+      if (ok) playSuccess(soundEnabled);
+      else playMiss(soundEnabled);
+
+      const nextCorrect = correctCount + (ok ? 1 : 0);
+      const nextAnswered = answeredCount + 1;
+      const nextStreak = ok ? streak + 1 : 0;
+      const nextBestStreak = Math.max(bestStreak, nextStreak);
+
+      setCorrectCount(nextCorrect);
+      setAnsweredCount(nextAnswered);
+      setStreak(nextStreak);
+      setBestStreak(nextBestStreak);
+      setFlash({ iso2: optionIso2, ok });
+
+      setTimeout(() => {
+        setFlash(null);
+        if (index + 1 >= deck.length) {
+          finalizeSprint(nextCorrect, nextAnswered, nextBestStreak);
+        } else {
+          setIndex((i) => i + 1);
+        }
+      }, 240);
+    },
+    [
+      started,
+      finished,
+      flash,
+      currentQ,
+      soundEnabled,
+      correctCount,
+      answeredCount,
+      streak,
+      bestStreak,
+      index,
+      deck.length,
+      finalizeSprint,
+    ]
+  );
+
+  // Keyboard shortcuts 1–4 for rapid play
+  useEffect(() => {
+    if (!started || finished || !currentQ) return;
+    const onKey = (e: KeyboardEvent) => {
+      const n = Number(e.key);
+      if (n >= 1 && n <= 4 && currentQ.options[n - 1]) {
+        e.preventDefault();
+        handleSelectOption(currentQ.options[n - 1].iso2);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [started, finished, currentQ, handleSelectOption]);
+
+  const liveScore = scoreCapitalSprint(correctCount, bestStreak);
+  const accuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0;
+
+  const summary: GameResultSummary | null = finished
+    ? {
+        score: liveScore,
+        maxScore: 1000,
+        headline:
+          lang === 'nl'
+            ? `${correctCount} hoofdsteden in 60s!`
+            : `${correctCount} capitals in 60s!`,
+        subline:
+          lang === 'nl'
+            ? `Nauwkeurigheid: ${accuracy}% · Langste reeks: ${bestStreak}`
+            : `Accuracy: ${accuracy}% · Best streak: ${bestStreak}`,
+        emojiPreviewRows: [
+          `⚡ ${correctCount} / ${answeredCount} (${accuracy}%)`,
+          `🔥 ${lang === 'nl' ? 'Beste reeks' : 'Best streak'}: ${bestStreak}`,
+        ],
+        shareText: buildEmojiShareCard({
+          gameName: lang === 'nl' ? 'Hoofdsteden Sprint' : 'Capital Sprint',
+          dateLabel: modeLabel,
+          score: liveScore,
+          maxScore: 1000,
+          rows: [`⚡ ${correctCount}/${answeredCount} (${accuracy}%) · 🔥 ${bestStreak}`],
+        }),
+      }
+    : null;
+
+  const goodBg = colorblind ? 'border-[#0072B2] bg-[#EBF5FB] text-[#0072B2]' : 'border-[#0D9488] bg-[#ECFDF5] text-[#065F46]';
+  const badBg = colorblind ? 'border-[#D55E00] bg-[#FFF4ED] text-[#9A3412]' : 'border-[#DC2626] bg-[#FEF2F2] text-[#991B1B]';
+
+  return (
+    <GameShell
+      meta={meta}
+      lang={lang}
+      modeLabel={modeLabel}
+      onBack={onBack}
+      result={summary}
+      onPlayNewSeed={onPlayNewSeed}
+      onNextGauntlet={onNextGauntlet}
+      gauntletProgress={gauntletProgress}
+      statsSummary={statsSummary}
+    >
+      {!started ? (
+        <div className="mx-auto max-w-xl rounded-2xl border border-[#D4DCE6] bg-white p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF3FA] text-[#003082]">
+            <Timer className="h-7 w-7" aria-hidden="true" />
+          </div>
+          <h2 className="mt-4 font-display text-2xl font-bold text-[#0F1B2D]">
+            {lang === 'nl' ? '60 Seconden Hoofdsteden Sprint' : '60-Second Capital Sprint'}
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-[#526075]">
+            {lang === 'nl'
+              ? 'Kies zo snel mogelijk de juiste hoofdstad bij elk land. Gebruik je muis of toetsen 1 t/m 4 voor extra snelheid.'
+              : 'Match each country to its capital as quickly as you can. Click options or press keys 1–4 for rapid answers.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setStarted(true)}
+            className="mt-6 inline-flex h-12 items-center gap-2 rounded-xl bg-[#003082] px-7 text-sm font-bold text-white transition-colors hover:bg-[#002366]"
+          >
+            <Play className="h-4 w-4 text-[#FFC917]" aria-hidden="true" />
+            <span>{lang === 'nl' ? 'Start Sprint (60s)' : 'Start 60s Sprint'}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="mx-auto max-w-2xl space-y-5">
+          {/* Live Timer & Combo HUD */}
+          <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5">
+            <div className="flex items-center justify-between text-sm">
+              <div className="flex items-center gap-2 font-mono font-bold tabular-nums">
+                <Timer
+                  className={`h-4 w-4 ${secondsLeft <= 10 ? 'text-[#DC2626]' : 'text-[#003082]'}`}
+                  aria-hidden="true"
+                />
+                <span className={secondsLeft <= 10 ? 'text-[#DC2626]' : 'text-[#0F1B2D]'}>
+                  {secondsLeft}s
+                </span>
+              </div>
+
+              <div className="flex items-center gap-4 font-mono text-xs tabular-nums">
+                <span className="inline-flex items-center gap-1 font-semibold text-[#D97706]">
+                  <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                  {streak}
+                </span>
+                <span className="font-bold text-[#003082]">
+                  {correctCount} {lang === 'nl' ? 'goed' : 'correct'}
+                </span>
+                <span className="font-bold text-[#0F1B2D]">{liveScore} pts</span>
+              </div>
+            </div>
+
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+              <div
+                className={`h-full transition-all duration-500 ${
+                  secondsLeft <= 10 ? 'bg-[#DC2626]' : 'bg-[#003082]'
+                }`}
+                style={{ width: `${(secondsLeft / SPRINT_SECONDS) * 100}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Active Question Card */}
+          {currentQ && (
+            <div className="rounded-2xl border border-[#D4DCE6] bg-white p-6">
+              <div className="flex flex-col items-center text-center">
+                <div className="h-16 w-24 overflow-hidden rounded-xl border border-[#DCE3EC] shadow-xs">
+                  <SvgFlag iso2={currentQ.country.iso2} />
+                </div>
+                <p className="mt-3 text-xs font-medium text-[#526075]">
+                  {lang === 'nl' ? 'Wat is de hoofdstad van' : 'What is the capital of'}
+                </p>
+                <h2 className="mt-1 font-display text-3xl font-bold text-[#0F1B2D]">
+                  {lang === 'nl' ? currentQ.country.nameNl : currentQ.country.nameEn}
+                </h2>
+              </div>
+
+              <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {currentQ.options.map((opt, idx) => {
+                  const isPicked = flash?.iso2 === opt.iso2;
+                  const isCorrectOpt = flash !== null && opt.iso2 === currentQ.correctIso2;
+                  let stateStyle =
+                    'border-[#D4DCE6] bg-white text-[#0F1B2D] hover:border-[#003082] hover:bg-[#F8FAFC]';
+                  if (isPicked) {
+                    stateStyle = flash.ok ? goodBg : badBg;
+                  } else if (isCorrectOpt) {
+                    stateStyle = goodBg;
+                  }
+
+                  return (
+                    <button
+                      key={opt.iso2}
+                      type="button"
+                      disabled={finished}
+                      onClick={() => handleSelectOption(opt.iso2)}
+                      className={`flex items-center justify-between rounded-xl border-2 px-4 py-3.5 text-left font-semibold transition-colors ${stateStyle}`}
+                    >
+                      <span>{lang === 'nl' ? opt.capitalNl : opt.capitalEn}</span>
+                      <kbd className="rounded border border-[#CBD5E1] bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[11px] text-[#64748B]">
+                        {idx + 1}
+                      </kbd>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {!finished && (
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => finalizeSprint(correctCount, answeredCount, bestStreak)}
+                    className="text-xs font-medium text-[#64748B] hover:text-[#0F1B2D]"
+                  >
+                    {lang === 'nl' ? 'Sprint vroegtijdig afronden' : 'Finish sprint early'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </GameShell>
+  );
+};

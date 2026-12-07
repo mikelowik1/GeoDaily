@@ -15,6 +15,15 @@ import {
   MapPin,
   Grid3X3,
   Landmark,
+  ArrowUpDown,
+  Network,
+  Ruler,
+  Zap,
+  LocateFixed,
+  Navigation,
+  CloudSun,
+  Mountain,
+  Orbit,
   X,
 } from 'lucide-react';
 import { GAMES_CATALOG, GameId, UI_TEXT, getGameName } from './data/i18n';
@@ -48,6 +57,15 @@ import { FlagRevealGame } from './components/games/FlagRevealGame';
 import { MapPinpointerGame } from './components/games/MapPinpointerGame';
 import { GeoGridGame } from './components/games/GeoGridGame';
 import { CapitalDeductionGame } from './components/games/CapitalDeductionGame';
+import { HigherLowerGame } from './components/games/HigherLowerGame';
+import { NeighborRushGame } from './components/games/NeighborRushGame';
+import { DistanceDuelGame } from './components/games/DistanceDuelGame';
+import { CapitalSprintGame } from './components/games/CapitalSprintGame';
+import { StationPinpointerGame } from './components/games/StationPinpointerGame';
+import { CoordDuelGame } from './components/games/CoordDuelGame';
+import { ClimateDetectiveGame } from './components/games/ClimateDetectiveGame';
+import { PhysicalAtlasGame } from './components/games/PhysicalAtlasGame';
+import { AntipodeGame } from './components/games/AntipodeGame';
 import { ArchiveView } from './components/ArchiveView';
 import { PracticeView } from './components/PracticeView';
 import { MultiplayerHub } from './components/MultiplayerHub';
@@ -72,7 +90,20 @@ const GAME_ICONS: Record<GameId, React.ComponentType<{ className?: string }>> = 
   pinpointer: MapPin,
   geogrid: Grid3X3,
   capitaldeduction: Landmark,
+  higherlower: ArrowUpDown,
+  neighborrush: Network,
+  distanceduel: Ruler,
+  capitalsprint: Zap,
+  stationpinpointer: LocateFixed,
+  coordduel: Navigation,
+  climatedetective: CloudSun,
+  physicalatlas: Mountain,
+  antipode: Orbit,
 };
+
+function isDutchRailGame(gameId: GameId): boolean {
+  return gameId === 'spoordle' || gameId === 'stationpinpointer';
+}
 
 function getTimeToMidnight(): string {
   const now = new Date();
@@ -148,7 +179,7 @@ export default function App() {
       mode: 'daily',
       seed: today,
       dateKey: today,
-      region: gameId === 'spoordle' ? 'Netherlands' : 'World',
+      region: isDutchRailGame(gameId) ? 'Netherlands' : 'World',
       modeLabel: `${prefs.lang === 'nl' ? 'Dagelijks' : 'Daily'} · ${today}`,
     });
   };
@@ -160,7 +191,7 @@ export default function App() {
       mode: 'archive',
       seed: dateStr,
       dateKey: dateStr,
-      region: gameId === 'spoordle' ? 'Netherlands' : 'World',
+      region: isDutchRailGame(gameId) ? 'Netherlands' : 'World',
       modeLabel: `${prefs.lang === 'nl' ? 'Archief' : 'Archive'} · ${dateStr}`,
     });
   };
@@ -191,7 +222,7 @@ export default function App() {
       mode: 'gauntlet',
       seed: today,
       dateKey: today,
-      region: first === 'spoordle' ? 'Netherlands' : 'World',
+      region: isDutchRailGame(first) ? 'Netherlands' : 'World',
       modeLabel: `${t.dailyGauntlet} · ${today}`,
     });
   };
@@ -212,7 +243,7 @@ export default function App() {
       mode: 'gauntlet',
       seed: today,
       dateKey: today,
-      region: nextGame === 'spoordle' ? 'Netherlands' : 'World',
+      region: isDutchRailGame(nextGame) ? 'Netherlands' : 'World',
       modeLabel: `${t.dailyGauntlet} · ${today}`,
     });
   };
@@ -327,12 +358,50 @@ export default function App() {
         return <GeoGridGame key={sessionKey} {...commonProps} />;
       case 'capitaldeduction':
         return <CapitalDeductionGame key={sessionKey} {...commonProps} />;
+      case 'higherlower':
+        return <HigherLowerGame key={sessionKey} {...commonProps} />;
+      case 'neighborrush':
+        return <NeighborRushGame key={sessionKey} {...commonProps} />;
+      case 'distanceduel':
+        return <DistanceDuelGame key={sessionKey} {...commonProps} />;
+      case 'capitalsprint':
+        return <CapitalSprintGame key={sessionKey} {...commonProps} />;
+      case 'stationpinpointer':
+        return <StationPinpointerGame key={sessionKey} {...commonProps} />;
+      case 'coordduel':
+        return <CoordDuelGame key={sessionKey} {...commonProps} />;
+      case 'climatedetective':
+        return <ClimateDetectiveGame key={sessionKey} {...commonProps} />;
+      case 'physicalatlas':
+        return <PhysicalAtlasGame key={sessionKey} {...commonProps} />;
+      case 'antipode':
+        return <AntipodeGame key={sessionKey} {...commonProps} />;
     }
   };
 
   const featuredMeta = GAMES_CATALOG[0];
   const globalGames = GAMES_CATALOG.slice(1);
+  const unplayedGlobalGames = globalGames.filter((g) => todayMap[g.id]?.status !== 'completed');
+  const completedGlobalGames = globalGames.filter((g) => todayMap[g.id]?.status === 'completed');
   const spoordleToday = todayMap['spoordle'];
+  const spoordleDone = spoordleToday?.status === 'completed';
+  const spoordlePct =
+    spoordleDone && spoordleToday.maxScore > 0
+      ? Math.min(100, Math.round((spoordleToday.score / spoordleToday.maxScore) * 100))
+      : 0;
+  const dailyCompletionPct = Math.round((completedTodayCount / GAMES_CATALOG.length) * 100);
+  const doneSurfaceClass = prefs.colorblind
+    ? 'border-[#0072B2]/45 bg-[#EFF6FF] hover:border-[#0072B2]'
+    : 'border-[#0D9488]/45 bg-[#F2FBF7] hover:border-[#0D9488]';
+  const doneBadgeClass = prefs.colorblind
+    ? 'bg-[#0072B2] text-white'
+    : 'bg-[#0D9488] text-white';
+  const doneIconClass = prefs.colorblind
+    ? 'bg-[#DBEAFE] text-[#0072B2] group-hover:bg-[#0072B2] group-hover:text-white'
+    : 'bg-[#D1FAE5] text-[#047857] group-hover:bg-[#0D9488] group-hover:text-white';
+  const doneBarTrackClass = prefs.colorblind ? 'bg-[#BFDBFE]' : 'bg-[#D1FAE5]';
+  const doneBarFillClass = prefs.colorblind ? 'bg-[#0072B2]' : 'bg-[#0D9488]';
+  const doneTextClass = prefs.colorblind ? 'text-[#0072B2]' : 'text-[#047857]';
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] text-[#0F1B2D]">
@@ -540,12 +609,30 @@ export default function App() {
             </div>
 
             {/* Featured Flagship Spotlight: SPOOR-DLE */}
-            <section className="mb-10 grid grid-cols-1 items-stretch gap-6 rounded-2xl border border-[#D4DCE6] bg-white p-6 shadow-xs lg:grid-cols-12 lg:p-8">
+            <section
+              className={`mb-10 grid grid-cols-1 items-stretch gap-6 rounded-2xl border p-6 shadow-xs transition-colors lg:grid-cols-12 lg:p-8 ${
+                spoordleDone
+                  ? prefs.colorblind
+                    ? 'border-[#0072B2]/45 bg-[#EFF6FF]'
+                    : 'border-[#0D9488]/45 bg-[#F2FBF7]'
+                  : 'border-[#D4DCE6] bg-white'
+              }`}
+            >
               <div className="flex flex-col justify-between lg:col-span-7">
                 <div>
-                  <p className="text-xs font-semibold text-[#003082]">
-                    {t.featuredDaily} · {today}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <p className="text-xs font-semibold text-[#003082]">
+                      {t.featuredDaily} · {today}
+                    </p>
+                    {spoordleDone && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${doneBadgeClass}`}
+                      >
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                        {t.completed}
+                      </span>
+                    )}
+                  </div>
                   <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#0F1B2D] sm:text-4xl">
                     {getGameName(featuredMeta, prefs.lang)}
                   </h1>
@@ -556,21 +643,39 @@ export default function App() {
                       : 'Estimate NS train travel times across 5 daily routes from 2,500 real Dutch journeys, earn up to 1,000 points per route, and score +250 bonus points for the transfer station.'}
                   </p>
 
-                  <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#526075]">
-                    <span>
-                      {spoordleToday?.status === 'completed'
-                        ? `${t.completed} · ${spoordleToday.score.toLocaleString('nl-NL')} / ${spoordleToday.maxScore.toLocaleString('nl-NL')} pt`
-                        : t.notPlayed}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      {prefs.lang ? (prefs.lang === 'nl' ? '5 NS-trajecten' : '5 NS routes') : '5 NS routes'}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      {prefs.lang === 'nl' ? '±5m = 1.000 pt · Overstap +250 pt' : '±5m = 1,000 pts · Transfer +250 pts'}
-                    </span>
-                  </div>
+                  {spoordleDone && spoordleToday ? (
+                    <div className="mt-5 max-w-md rounded-xl border border-black/5 bg-white/80 p-3.5">
+                      <div className="flex items-center justify-between font-mono text-xs font-semibold tabular-nums">
+                        <span className={doneTextClass}>
+                          {spoordleToday.score.toLocaleString('nl-NL')} /{' '}
+                          {spoordleToday.maxScore.toLocaleString('nl-NL')} pts
+                        </span>
+                        <span className="text-[#526075]">{spoordlePct}%</span>
+                      </div>
+                      <div
+                        className={`mt-2 h-2 w-full overflow-hidden rounded-full ${doneBarTrackClass}`}
+                      >
+                        <div
+                          className={`h-full rounded-full transition-all ${doneBarFillClass}`}
+                          style={{ width: `${spoordlePct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#526075]">
+                      <span>{t.notPlayed}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {prefs.lang === 'nl' ? '5 NS-trajecten' : '5 NS routes'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {prefs.lang === 'nl'
+                          ? '±5m = 1.000 pt · Overstap +250 pt'
+                          : '±5m = 1,000 pts · Transfer +250 pts'}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -581,7 +686,7 @@ export default function App() {
                   >
                     <TrainFront className="h-4 w-4 text-[#FFC917]" aria-hidden="true" />
                     <span>
-                      {spoordleToday?.status === 'completed'
+                      {spoordleDone
                         ? prefs.lang === 'nl'
                           ? 'Speel Spoor-dle opnieuw'
                           : 'Replay Spoor-dle'
@@ -618,13 +723,19 @@ export default function App() {
 
             {/* Global Geography Games Grid */}
             <section aria-labelledby="global-games-heading">
-              <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-                <h2
-                  id="global-games-heading"
-                  className="font-display text-2xl font-bold tracking-tight text-[#0F1B2D]"
-                >
-                  {t.globalSuite}
-                </h2>
+              <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                <div className="flex flex-wrap items-baseline gap-3">
+                  <h2
+                    id="global-games-heading"
+                    className="font-display text-2xl font-bold tracking-tight text-[#0F1B2D]"
+                  >
+                    {t.globalSuite}
+                  </h2>
+                  <span className="font-mono text-xs font-semibold text-[#526075] tabular-nums">
+                    {completedTodayCount} / {GAMES_CATALOG.length}{' '}
+                    {prefs.lang === 'nl' ? 'voltooid' : 'completed'} ({dailyCompletionPct}%)
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={startDailyGauntlet}
@@ -636,52 +747,176 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {globalGames.map((game) => {
-                  const Icon = GAME_ICONS[game.id];
-                  const progress = todayMap[game.id];
-                  const isDone = progress?.status === 'completed';
+              {/* Overall Daily Completion Progress Bar */}
+              <div className="mb-6 h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${doneBarFillClass}`}
+                  style={{ width: `${dailyCompletionPct}%` }}
+                />
+              </div>
 
-                  return (
-                    <button
-                      key={game.id}
-                      type="button"
-                      onClick={() => launchDailyGame(game.id)}
-                      className="group flex flex-col justify-between rounded-2xl border border-[#D4DCE6] bg-white p-5 text-left transition-all hover:border-[#003082] hover:shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003082]"
-                    >
-                      <div>
-                        <div className="mb-3 flex items-center justify-between">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF3FA] text-[#003082] transition-colors group-hover:bg-[#003082] group-hover:text-white">
-                            <Icon className="h-5 w-5" aria-hidden="true" />
+              {/* Unplayed Dailies First */}
+              {unplayedGlobalGames.length > 0 ? (
+                <div
+                  className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                  data-testid="unplayed-games-grid"
+                >
+                  {unplayedGlobalGames.map((game) => {
+                    const Icon = GAME_ICONS[game.id];
+                    return (
+                      <button
+                        key={game.id}
+                        type="button"
+                        onClick={() => launchDailyGame(game.id)}
+                        className="group flex flex-col justify-between rounded-2xl border border-[#D4DCE6] bg-white p-5 text-left transition-all hover:border-[#003082] hover:shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003082]"
+                      >
+                        <div>
+                          <div className="mb-3 flex items-center justify-between">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF3FA] text-[#003082] transition-colors group-hover:bg-[#003082] group-hover:text-white">
+                              <Icon className="h-5 w-5" aria-hidden="true" />
+                            </div>
+                            <span className="font-mono text-xs font-semibold text-[#64748B] tabular-nums">
+                              {t.notPlayed}
+                            </span>
                           </div>
-                          <span
-                            className={`font-mono text-xs font-semibold tabular-nums ${
-                              isDone ? 'text-[#0D9488]' : 'text-[#64748B]'
-                            }`}
-                          >
-                            {isDone ? `${t.completed} · ${progress.score}` : t.notPlayed}
-                          </span>
+
+                          <h3 className="font-display text-lg font-bold text-[#0F1B2D]">
+                            {getGameName(game, prefs.lang)}
+                          </h3>
+                          <p className="mt-1 text-sm leading-relaxed text-[#526075]">
+                            {prefs.lang === 'nl' ? game.subtitleNl : game.subtitleEn}
+                          </p>
                         </div>
 
-                        <h3 className="font-display text-lg font-bold text-[#0F1B2D]">
-                          {getGameName(game, prefs.lang)}
-                        </h3>
-                        <p className="mt-1 text-sm leading-relaxed text-[#526075]">
-                          {prefs.lang === 'nl' ? game.subtitleNl : game.subtitleEn}
-                        </p>
-                      </div>
+                        <div className="mt-5 flex items-center justify-between border-t border-[#EDF1F6] pt-3 text-xs font-semibold text-[#003082]">
+                          <span>{t.playDaily}</span>
+                          <ArrowRight
+                            className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div
+                  className={`mb-6 flex items-center gap-3 rounded-2xl border p-5 ${
+                    prefs.colorblind
+                      ? 'border-[#0072B2]/45 bg-[#EFF6FF] text-[#0072B2]'
+                      : 'border-[#0D9488]/45 bg-[#F2FBF7] text-[#047857]'
+                  }`}
+                >
+                  <span
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${doneBadgeClass}`}
+                  >
+                    <Check className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="font-display text-base font-bold text-[#0F1B2D]">
+                      {prefs.lang === 'nl'
+                        ? 'Alle dagelijkse spellen voltooid!'
+                        : 'All daily geography games completed!'}
+                    </p>
+                    <p className="text-xs text-[#526075]">
+                      {prefs.lang === 'nl'
+                        ? 'Speel het Archief of Oefenen om door te gaan, of bekijk je scores hieronder.'
+                        : 'Head to Archive or Practice for more, or revisit today’s completed puzzles below.'}
+                    </p>
+                  </div>
+                </div>
+              )}
 
-                      <div className="mt-5 flex items-center justify-between border-t border-[#EDF1F6] pt-3 text-xs font-semibold text-[#003082]">
-                        <span>{isDone ? t.replayView : t.playDaily}</span>
-                        <ArrowRight
-                          className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-                          aria-hidden="true"
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Completed Today Section (Automatically Moved to Bottom) */}
+              {completedGlobalGames.length > 0 && (
+                <div className="mt-8" data-testid="completed-games-section">
+                  <div className="mb-4 flex items-center gap-2.5 border-t border-[#DCE3EC] pt-6">
+                    <span
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded-md ${doneBadgeClass}`}
+                    >
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
+                    <h3 className="font-display text-lg font-bold text-[#0F1B2D]">
+                      {prefs.lang === 'nl'
+                        ? `Vandaag voltooid (${completedGlobalGames.length})`
+                        : `Completed Today (${completedGlobalGames.length})`}
+                    </h3>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {completedGlobalGames.map((game) => {
+                      const Icon = GAME_ICONS[game.id];
+                      const progress = todayMap[game.id]!;
+                      const maxPts = progress.maxScore || game.maxScore;
+                      const pct =
+                        maxPts > 0
+                          ? Math.min(100, Math.round((progress.score / maxPts) * 100))
+                          : 100;
+
+                      return (
+                        <button
+                          key={game.id}
+                          type="button"
+                          onClick={() => launchDailyGame(game.id)}
+                          data-completed="true"
+                          className={`group flex flex-col justify-between rounded-2xl border p-5 text-left transition-all hover:shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003082] ${doneSurfaceClass}`}
+                        >
+                          <div>
+                            <div className="mb-3 flex items-center justify-between gap-2">
+                              <div
+                                className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${doneIconClass}`}
+                              >
+                                <Icon className="h-5 w-5" aria-hidden="true" />
+                              </div>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${doneBadgeClass}`}
+                              >
+                                <Check className="h-3 w-3" aria-hidden="true" />
+                                <span>{t.completed}</span>
+                              </span>
+                            </div>
+
+                            <h3 className="font-display text-lg font-bold text-[#0F1B2D]">
+                              {getGameName(game, prefs.lang)}
+                            </h3>
+                            <p className="mt-1 text-sm leading-relaxed text-[#526075]">
+                              {prefs.lang === 'nl' ? game.subtitleNl : game.subtitleEn}
+                            </p>
+
+                            {/* Score Progress Bar */}
+                            <div className="mt-4">
+                              <div className="flex items-center justify-between font-mono text-xs font-semibold tabular-nums">
+                                <span className={doneTextClass}>
+                                  {progress.score.toLocaleString()} / {maxPts.toLocaleString()} pts
+                                </span>
+                                <span className="text-[#526075]">{pct}%</span>
+                              </div>
+                              <div
+                                className={`mt-1.5 h-2 w-full overflow-hidden rounded-full ${doneBarTrackClass}`}
+                              >
+                                <div
+                                  className={`h-full rounded-full transition-all ${doneBarFillClass}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          <div
+                            className={`mt-4 flex items-center justify-between border-t border-black/10 pt-3 text-xs font-semibold ${doneTextClass}`}
+                          >
+                            <span>{t.replayView}</span>
+                            <ArrowRight
+                              className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </section>
           </div>
         )}

@@ -176,6 +176,34 @@ export const COUNTRY_BY_NUMERIC: ReadonlyMap<string, CountryData> = new Map(
   COUNTRIES.map((c) => [c.isoNumeric, c])
 );
 
+// Official land & total areas (km²) for all bundled countries (for Higher or Lower duels)
+export const COUNTRY_AREA_KM2: Readonly<Record<string, number>> = {
+  NL: 41543, BE: 30528, LU: 2586, DE: 357588, FR: 551695, GB: 243610, IE: 70273,
+  ES: 505990, PT: 92212, IT: 301340, CH: 41285, AT: 83879, PL: 312696, CZ: 78866,
+  SK: 49035, HU: 93030, SI: 20273, HR: 56594, BA: 51197, RS: 77474, RO: 238397,
+  MD: 33846, BG: 110994, MK: 25713, AL: 28748, GR: 131957, DK: 42951, SE: 450295,
+  NO: 385207, FI: 338455, IS: 103000, EE: 45339, LV: 64589, LT: 65300, BY: 207600,
+  UA: 603550, RU: 17098242,
+  TR: 783562, GE: 69700, SY: 185180, IQ: 438317, IR: 1648195, JO: 89342, IL: 22072,
+  SA: 2149690, AE: 83600, OM: 309500, YE: 527968, KZ: 2724900, UZ: 447400, AF: 652230,
+  PK: 881913, IN: 3287263, NP: 147181, BD: 148460, MN: 1564116, CN: 9596961, MM: 676578,
+  LA: 236800, TH: 513120, KH: 181035, VN: 331212, MY: 330803, ID: 1904569, PH: 300000,
+  KR: 100210, JP: 377975,
+  MA: 446550, DZ: 2381741, TN: 163610, LY: 1759540, EG: 1002450, SD: 1886068, ET: 1104300,
+  KE: 580367, UG: 241038, TZ: 945087, ML: 1240192, SN: 196722, CI: 322463, GH: 238533,
+  NE: 1267000, TD: 1284000, NG: 923768, CM: 475442, CD: 2344858, AO: 1246700, ZM: 752618,
+  ZW: 390757, MZ: 801590, NA: 825615, BW: 581730, ZA: 1221037, MG: 587041,
+  CA: 9984670, US: 9833517, MX: 1964375, GT: 108889, HN: 112492, NI: 130373, CR: 51100,
+  PA: 75417, CU: 109884, JM: 10991,
+  CO: 1141748, VE: 916445, EC: 283561, PE: 1285216, BR: 8515767, SR: 163820, BO: 1098581,
+  PY: 406752, CL: 756102, AR: 2780400, UY: 176215,
+  AU: 7692024, NZ: 268838,
+};
+
+export function getCountryAreaKm2(iso2: string): number {
+  return COUNTRY_AREA_KM2[iso2] ?? 100000;
+}
+
 export const WORLD_CITIES: readonly CityTarget[] = [
   // World iconic cities & landmarks
   { id: 'tokyo', nameEn: 'Tokyo', nameNl: 'Tokio', countryEn: 'Japan', countryNl: 'Japan', region: 'World', lat: 35.6762, lon: 139.6503 },

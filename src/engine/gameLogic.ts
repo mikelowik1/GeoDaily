@@ -4,7 +4,9 @@ import {
   CountryData,
   WORLD_CITIES,
   CityTarget,
+  getCountryAreaKm2,
 } from '../data/countries';
+import { DUTCH_STATIONS, DutchStation } from '../data/dutchStations';
 import { FLAG_COUNTRY_ISO2S } from '../data/flags';
 import {
   BearingResult,
@@ -24,6 +26,10 @@ import {
   checkTransferGuess,
   generateSpoordleRoutes,
 } from './spoordleLogic';
+import {
+  generateAntipodeRounds,
+  generatePhysicalAtlasRounds,
+} from './realGeoLogic';
 
 export type RegionFilter = 'World' | 'Europe' | 'Netherlands';
 
@@ -445,7 +451,256 @@ export function getHeatMapColor(
 }
 
 // ---------------------------------------------------------------------------
-// 5. DAILY PAYLOAD BUNDLE & EMOJI SHARE CARDS
+// 5. NEW GAMES: HIGHER/LOWER, NEIGHBOR RUSH, DISTANCE DUEL, CAPITAL SPRINT, NS PINPOINTER
+// ---------------------------------------------------------------------------
+
+export type HigherLowerMetric = 'population' | 'area';
+
+export interface HigherLowerRound {
+  left: CountryData;
+  right: CountryData;
+  metric: HigherLowerMetric;
+  leftValue: number;
+  rightValue: number;
+  correctAnswer: 'higher' | 'lower';
+}
+
+export function generateHigherLowerRounds(
+  seed: string,
+  count = 10,
+  region: RegionFilter = 'World'
+): HigherLowerRound[] {
+  const rng = createSeededRng(`higherlower:${seed}:${region}`);
+  const pool =
+    region === 'Europe'
+      ? COUNTRIES.filter((c) => c.continent === 'Europe')
+      : [...COUNTRIES];
+  const shuffled = shuffleSeeded(pool, rng);
+  const rounds: HigherLowerRound[] = [];
+  let cursor = 0;
+
+  for (let i = 0; i < count; i++) {
+    const metric: HigherLowerMetric = i % 2 === 0 ? 'population' : 'area';
+    let left = shuffled[cursor % shuffled.length];
+    let right = shuffled[(cursor + 1) % shuffled.length];
+    cursor += 1;
+
+    // Ensure distinct countries and meaningfully distinct values
+    for (let tries = 0; tries < 25; tries++) {
+      const candidate = shuffled[(cursor + tries) % shuffled.length];
+      if (candidate.iso2 === left.iso2) continue;
+      const lv = metric === 'population' ? left.populationM : getCountryAreaKm2(left.iso2);
+      const rv = metric === 'population' ? candidate.populationM : getCountryAreaKm2(candidate.iso2);
+      if (lv === rv) continue;
+      const ratio = Math.max(lv, rv) / Math.max(0.01, Math.min(lv, rv));
+      // Prefer intriguing pairs (ratio between 1.08x and 18x) when possible
+      if (ratio >= 1.08 && ratio <= 18) {
+        right = candidate;
+        cursor += tries + 1;
+        break;
+      }
+      right = candidate;
+    }
+
+    const leftValue = metric === 'population' ? left.populationM : getCountryAreaKm2(left.iso2);
+    const rightValue = metric === 'population' ? right.populationM : getCountryAreaKm2(right.iso2);
+
+    rounds.push({
+      left,
+      right,
+      metric,
+      leftValue,
+      rightValue,
+      correctAnswer: rightValue >= leftValue ? 'higher' : 'lower',
+    });
+  }
+
+  return rounds;
+}
+
+export interface NeighborRushPuzzle {
+  target: CountryData;
+  neighbors: string[]; // Valid ISO2 neighbor codes that exist in COUNTRY_BY_ISO2
+  maxMistakes: number;
+}
+
+export function generateNeighborRushPuzzle(
+  seed: string,
+  region: RegionFilter = 'World'
+): NeighborRushPuzzle {
+  const rng = createSeededRng(`neighborrush:${seed}:${region}`);
+  const pool = COUNTRIES.filter((c) => {
+    if (region === 'Europe' && c.continent !== 'Europe') return false;
+    const validNeighbors = c.borders.filter((iso) => COUNTRY_BY_ISO2.has(iso));
+    return validNeighbors.length >= 3 && validNeighbors.length <= 8;
+  });
+
+  const target = pickSeeded(pool.length > 0 ? pool : [COUNTRY_BY_ISO2.get('FR')!], rng);
+  const neighbors = Array.from(
+    new Set(target.borders.filter((iso) => COUNTRY_BY_ISO2.has(iso)))
+  );
+
+  return {
+    target,
+    neighbors,
+    maxMistakes: 3,
+  };
+}
+
+export function scoreNeighborRush(
+  foundCount: number,
+  totalNeighbors: number,
+  mistakes: number
+): number {
+  if (totalNeighbors <= 0) return 0;
+  const base = Math.round((foundCount / totalNeighbors) * 1000);
+  const penalty = mistakes * 75;
+  return Math.max(0, Math.min(1000, base - penalty));
+}
+
+export interface DistanceDuelRound {
+  anchor: CityTarget;
+  cityA: CityTarget;
+  cityB: CityTarget;
+  distanceAKm: number;
+  distanceBKm: number;
+  closer: 'A' | 'B';
+}
+
+export function generateDistanceDuelRounds(
+  seed: string,
+  count = 8,
+  region: RegionFilter = 'World'
+): DistanceDuelRound[] {
+  const rng = createSeededRng(`distanceduel:${seed}:${region}`);
+  const pool =
+    region === 'Europe'
+      ? WORLD_CITIES.filter((c) => c.region === 'Europe')
+      : [...WORLD_CITIES];
+
+  const rounds: DistanceDuelRound[] = [];
+  const usedAnchors = new Set<string>();
+
+  for (let i = 0; i < count; i++) {
+    let bestRound: DistanceDuelRound | null = null;
+    for (let attempt = 0; attempt < 80; attempt++) {
+      const anchor = pickSeeded(pool, rng);
+      if (usedAnchors.has(anchor.id) && attempt < 40) continue;
+      const cityA = pickSeeded(pool, rng);
+      const cityB = pickSeeded(pool, rng);
+      if (anchor.id === cityA.id || anchor.id === cityB.id || cityA.id === cityB.id) continue;
+
+      const dA = haversineKm(anchor.lat, anchor.lon, cityA.lat, cityA.lon);
+      const dB = haversineKm(anchor.lat, anchor.lon, cityB.lat, cityB.lon);
+      if (dA === dB) continue;
+
+      const maxD = Math.max(dA, dB);
+      const diffRatio = Math.abs(dA - dB) / Math.max(1, maxD);
+      const candidate: DistanceDuelRound = {
+        anchor,
+        cityA,
+        cityB,
+        distanceAKm: dA,
+        distanceBKm: dB,
+        closer: dA < dB ? 'A' : 'B',
+      };
+      bestRound = candidate;
+      // Sweet spot: close enough to be a genuinely interesting spatial intuition test
+      if (diffRatio >= 0.06 && diffRatio <= 0.45) {
+        break;
+      }
+    }
+    if (bestRound) {
+      usedAnchors.add(bestRound.anchor.id);
+      rounds.push(bestRound);
+    }
+  }
+
+  return rounds;
+}
+
+export interface CapitalSprintQuestion {
+  country: CountryData;
+  options: Array<{ iso2: string; capitalEn: string; capitalNl: string }>;
+  correctIso2: string;
+}
+
+export function generateCapitalSprintDeck(
+  seed: string,
+  count = 40,
+  region: RegionFilter = 'World'
+): CapitalSprintQuestion[] {
+  const rng = createSeededRng(`capitalsprint:${seed}:${region}`);
+  const pool =
+    region === 'Europe'
+      ? COUNTRIES.filter((c) => c.continent === 'Europe')
+      : [...COUNTRIES];
+
+  const deckCountries: CountryData[] = [];
+  while (deckCountries.length < count) {
+    deckCountries.push(...shuffleSeeded(pool, rng));
+  }
+
+  return deckCountries.slice(0, count).map((country) => {
+    const sameContinent = pool.filter(
+      (c) => c.iso2 !== country.iso2 && c.continent === country.continent
+    );
+    const otherCountries = pool.filter(
+      (c) => c.iso2 !== country.iso2 && c.continent !== country.continent
+    );
+
+    const distractorSource = [
+      ...shuffleSeeded(sameContinent, rng).slice(0, 2),
+      ...shuffleSeeded(otherCountries, rng),
+      ...shuffleSeeded(sameContinent, rng),
+    ];
+
+    const seenCapitals = new Set<string>([country.capitalEn.toLowerCase()]);
+    const distractors: CountryData[] = [];
+    for (const c of distractorSource) {
+      const capKey = c.capitalEn.toLowerCase();
+      if (!seenCapitals.has(capKey) && c.iso2 !== country.iso2) {
+        seenCapitals.add(capKey);
+        distractors.push(c);
+      }
+      if (distractors.length === 3) break;
+    }
+
+    const options = shuffleSeeded([country, ...distractors], rng).map((c) => ({
+      iso2: c.iso2,
+      capitalEn: c.capitalEn,
+      capitalNl: c.capitalNl,
+    }));
+
+    return {
+      country,
+      options,
+      correctIso2: country.iso2,
+    };
+  });
+}
+
+export function scoreCapitalSprint(correctCount: number, bestStreak: number): number {
+  return Math.min(1000, correctCount * 50 + Math.min(150, bestStreak * 10));
+}
+
+export function generateDutchStationRounds(seed: string, count = 5): DutchStation[] {
+  const rng = createSeededRng(`stationpinpointer:${seed}`);
+  return shuffleSeeded(DUTCH_STATIONS, rng).slice(0, count);
+}
+
+export function scoreDutchStationDistance(distanceKm: number, hintUsed = false): number {
+  let raw: number;
+  if (distanceKm <= 4) {
+    raw = 1000;
+  } else {
+    raw = Math.max(0, Math.round(1000 * Math.exp(-(distanceKm - 4) / 48)));
+  }
+  return hintUsed ? Math.max(0, raw - 100) : raw;
+}
+
+// ---------------------------------------------------------------------------
+// 6. DAILY PAYLOAD BUNDLE & EMOJI SHARE CARDS
 // ---------------------------------------------------------------------------
 
 export interface DailyBundlePayload {
@@ -458,6 +713,15 @@ export interface DailyBundlePayload {
   pinpointer: CityTarget[];
   geogridSeed: string;
   capitaldeductionIso2: string;
+  higherlowerSeed: string;
+  neighborrushIso2: string;
+  distanceduelSeed: string;
+  capitalsprintSeed: string;
+  stationpinpointerIds: string[];
+  coordduelSeed: string;
+  climatedetectiveSeed: string;
+  physicalatlasIds: string[];
+  antipodeIds: string[];
 }
 
 export function buildDailyBundle(dateStr: string): DailyBundlePayload {
@@ -471,6 +735,15 @@ export function buildDailyBundle(dateStr: string): DailyBundlePayload {
     pinpointer: generatePinpointerCities(dateStr, 5),
     geogridSeed: dateStr,
     capitaldeductionIso2: pickCountryForGame('capitaldeduction', dateStr).iso2,
+    higherlowerSeed: dateStr,
+    neighborrushIso2: generateNeighborRushPuzzle(dateStr).target.iso2,
+    distanceduelSeed: dateStr,
+    capitalsprintSeed: dateStr,
+    stationpinpointerIds: generateDutchStationRounds(dateStr, 5).map((s) => s.id),
+    coordduelSeed: dateStr,
+    climatedetectiveSeed: dateStr,
+    physicalatlasIds: generatePhysicalAtlasRounds(dateStr, 5).map((f) => f.id),
+    antipodeIds: generateAntipodeRounds(dateStr, 5).map((r) => r.origin.id),
   };
 }
 
