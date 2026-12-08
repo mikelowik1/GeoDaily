@@ -146,8 +146,9 @@ test('AI agent rules, robots.txt, llms.txt, llms-full.txt, _redirects, and sitem
   assert.ok(llmsFull.includes('2026-08-14T00:00:00'));
   assert.ok(llmsFull.includes('`nlwater`'));
 
-  const redirects = fs.readFileSync(path.join(ROOT, 'public/_redirects'), 'utf-8');
-  assert.ok(redirects.includes('/* /index.html 200'));
+  const wranglerConfig = fs.readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf-8');
+  assert.ok(wranglerConfig.includes('"not_found_handling": "single-page-application"'));
+  assert.equal(fs.existsSync(path.join(ROOT, 'public/_redirects')), false);
 
   const agentRulesRaw = fs.readFileSync(
     path.join(ROOT, 'public/.well-known/agent-rules.json'),
