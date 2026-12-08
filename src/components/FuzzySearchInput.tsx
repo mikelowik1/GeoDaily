@@ -99,7 +99,7 @@ export function FuzzySearchInput<T>({
       <form onSubmit={handleSubmit} className="flex items-stretch gap-2">
         <div className="relative flex-1">
           <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B] dark:text-[#94A3B8]"
             aria-hidden="true"
           />
           <input
@@ -118,13 +118,13 @@ export function FuzzySearchInput<T>({
               setOpen(true);
             }}
             onKeyDown={handleKeyDown}
-            className="h-11 w-full rounded-lg border border-[#D4DCE6] bg-white pl-10 pr-4 text-sm text-[#0F1B2D] placeholder:text-[#7C8BA1] focus:border-[#003082] focus:outline-none focus:ring-2 focus:ring-[#003082]/15 disabled:cursor-not-allowed disabled:bg-[#F1F4F8]"
+            className="h-11 w-full rounded-lg border border-[#D4DCE6] bg-white pl-10 pr-4 text-sm text-[#0F1B2D] placeholder:text-[#7C8BA1] focus:border-[#003082] focus:outline-none focus:ring-2 focus:ring-[#003082]/15 disabled:cursor-not-allowed disabled:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#0B1220] dark:text-[#F1F5F9] dark:placeholder:text-[#64748B] dark:focus:border-[#60A5FA] dark:focus:ring-[#60A5FA]/20 dark:disabled:bg-[#151F32]"
           />
         </div>
         <button
           type="submit"
           disabled={disabled || filteredOptions.length === 0}
-          className="h-11 shrink-0 whitespace-nowrap rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003082] disabled:cursor-not-allowed disabled:opacity-45"
+          className="h-11 shrink-0 whitespace-nowrap rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003082] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
         >
           {submitLabel}
         </button>
@@ -133,7 +133,7 @@ export function FuzzySearchInput<T>({
       {open && filteredOptions.length > 0 && (
         <ul
           role="listbox"
-          className="absolute left-0 right-0 z-30 mt-1.5 max-h-64 overflow-y-auto rounded-lg border border-[#D4DCE6] bg-white py-1 shadow-lg"
+          className="absolute left-0 right-0 z-30 mt-1.5 max-h-64 overflow-y-auto rounded-lg border border-[#D4DCE6] bg-white py-1 shadow-lg dark:border-[#334155] dark:bg-[#111B2E]"
         >
           {filteredOptions.map((opt, idx) => {
             const isActive = idx === activeIndex;
@@ -144,12 +144,16 @@ export function FuzzySearchInput<T>({
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => commitSelection(opt)}
                   className={`flex w-full items-center justify-between px-3.5 py-2.5 text-left text-sm transition-colors ${
-                    isActive ? 'bg-[#EEF3FA] text-[#003082]' : 'text-[#0F1B2D] hover:bg-[#F7F8FA]'
+                    isActive
+                      ? 'bg-[#EEF3FA] text-[#003082] dark:bg-[#1E3A5F] dark:text-[#93C5FD]'
+                      : 'text-[#0F1B2D] hover:bg-[#F7F8FA] dark:text-[#E2E8F0] dark:hover:bg-[#151F32]'
                   }`}
                 >
                   <span className="font-medium">{opt.label}</span>
                   {opt.secondary && (
-                    <span className="ml-3 text-xs text-[#64748B]">{opt.secondary}</span>
+                    <span className="ml-3 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      {opt.secondary}
+                    </span>
                   )}
                 </button>
               </li>

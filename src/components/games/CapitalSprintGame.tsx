@@ -181,8 +181,12 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
       }
     : null;
 
-  const goodBg = colorblind ? 'border-[#0072B2] bg-[#EBF5FB] text-[#0072B2]' : 'border-[#0D9488] bg-[#ECFDF5] text-[#065F46]';
-  const badBg = colorblind ? 'border-[#D55E00] bg-[#FFF4ED] text-[#9A3412]' : 'border-[#DC2626] bg-[#FEF2F2] text-[#991B1B]';
+  const goodBg = colorblind
+    ? 'border-[#0072B2] bg-[#EBF5FB] text-[#0072B2] dark:border-[#38BDF8] dark:bg-[#0C2540] dark:text-[#7DD3FC]'
+    : 'border-[#0D9488] bg-[#ECFDF5] text-[#065F46] dark:border-[#14B8A6] dark:bg-[#0D2A29] dark:text-[#5EEAD4]';
+  const badBg = colorblind
+    ? 'border-[#D55E00] bg-[#FFF4ED] text-[#9A3412] dark:border-[#FB923C] dark:bg-[#3A1E0C] dark:text-[#FDBA74]'
+    : 'border-[#DC2626] bg-[#FEF2F2] text-[#991B1B] dark:border-[#F87171] dark:bg-[#2A1215] dark:text-[#FCA5A5]';
 
   return (
     <GameShell
@@ -197,14 +201,14 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
       statsSummary={statsSummary}
     >
       {!started ? (
-        <div className="mx-auto max-w-xl rounded-2xl border border-[#D4DCE6] bg-white p-8 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF3FA] text-[#003082]">
+        <div className="mx-auto max-w-xl rounded-2xl border border-[#D4DCE6] bg-white p-8 text-center dark:border-[#243247] dark:bg-[#111B2E]">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF3FA] text-[#003082] dark:bg-[#1E3A5F] dark:text-[#93C5FD]">
             <Timer className="h-7 w-7" aria-hidden="true" />
           </div>
-          <h2 className="mt-4 font-display text-2xl font-bold text-[#0F1B2D]">
+          <h2 className="mt-4 font-display text-2xl font-bold text-[#0F1B2D] dark:text-white">
             {lang === 'nl' ? '60 Seconden Hoofdsteden Sprint' : '60-Second Capital Sprint'}
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#526075]">
+          <p className="mt-2 text-sm leading-relaxed text-[#526075] dark:text-[#CBD5E1]">
             {lang === 'nl'
               ? 'Kies zo snel mogelijk de juiste hoofdstad bij elk land. Gebruik je muis of toetsen 1 t/m 4 voor extra snelheid.'
               : 'Match each country to its capital as quickly as you can. Click options or press keys 1–4 for rapid answers.'}
@@ -212,7 +216,7 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
           <button
             type="button"
             onClick={() => setStarted(true)}
-            className="mt-6 inline-flex h-12 items-center gap-2 rounded-xl bg-[#003082] px-7 text-sm font-bold text-white transition-colors hover:bg-[#002366]"
+            className="mt-6 inline-flex h-12 items-center gap-2 rounded-xl bg-[#003082] px-7 text-sm font-bold text-white transition-colors hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
           >
             <Play className="h-4 w-4 text-[#FFC917]" aria-hidden="true" />
             <span>{lang === 'nl' ? 'Start Sprint (60s)' : 'Start 60s Sprint'}</span>
@@ -221,34 +225,34 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
       ) : (
         <div className="mx-auto max-w-2xl space-y-5">
           {/* Live Timer & Combo HUD */}
-          <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5">
+          <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E]">
             <div className="flex items-center justify-between text-sm">
               <div className="flex items-center gap-2 font-mono font-bold tabular-nums">
                 <Timer
-                  className={`h-4 w-4 ${secondsLeft <= 10 ? 'text-[#DC2626]' : 'text-[#003082]'}`}
+                  className={`h-4 w-4 ${secondsLeft <= 10 ? 'text-[#DC2626]' : 'text-[#003082] dark:text-[#93C5FD]'}`}
                   aria-hidden="true"
                 />
-                <span className={secondsLeft <= 10 ? 'text-[#DC2626]' : 'text-[#0F1B2D]'}>
+                <span className={secondsLeft <= 10 ? 'text-[#DC2626]' : 'text-[#0F1B2D] dark:text-white'}>
                   {secondsLeft}s
                 </span>
               </div>
 
               <div className="flex items-center gap-4 font-mono text-xs tabular-nums">
-                <span className="inline-flex items-center gap-1 font-semibold text-[#D97706]">
+                <span className="inline-flex items-center gap-1 font-semibold text-[#D97706] dark:text-[#FBBF24]">
                   <Flame className="h-3.5 w-3.5" aria-hidden="true" />
                   {streak}
                 </span>
-                <span className="font-bold text-[#003082]">
+                <span className="font-bold text-[#003082] dark:text-[#93C5FD]">
                   {correctCount} {lang === 'nl' ? 'goed' : 'correct'}
                 </span>
-                <span className="font-bold text-[#0F1B2D]">{liveScore} pts</span>
+                <span className="font-bold text-[#0F1B2D] dark:text-white">{liveScore} pts</span>
               </div>
             </div>
 
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0] dark:bg-[#1E293B]">
               <div
                 className={`h-full transition-all duration-500 ${
-                  secondsLeft <= 10 ? 'bg-[#DC2626]' : 'bg-[#003082]'
+                  secondsLeft <= 10 ? 'bg-[#DC2626]' : 'bg-[#003082] dark:bg-[#3B82F6]'
                 }`}
                 style={{ width: `${(secondsLeft / SPRINT_SECONDS) * 100}%` }}
               />
@@ -257,15 +261,15 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
 
           {/* Active Question Card */}
           {currentQ && (
-            <div className="rounded-2xl border border-[#D4DCE6] bg-white p-6">
+            <div className="rounded-2xl border border-[#D4DCE6] bg-white p-6 dark:border-[#243247] dark:bg-[#111B2E]">
               <div className="flex flex-col items-center text-center">
-                <div className="h-16 w-24 overflow-hidden rounded-xl border border-[#DCE3EC] shadow-xs">
+                <div className="h-16 w-24 overflow-hidden rounded-xl border border-[#DCE3EC] shadow-xs dark:border-[#243247]">
                   <SvgFlag iso2={currentQ.country.iso2} />
                 </div>
-                <p className="mt-3 text-xs font-medium text-[#526075]">
+                <p className="mt-3 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
                   {lang === 'nl' ? 'Wat is de hoofdstad van' : 'What is the capital of'}
                 </p>
-                <h2 className="mt-1 font-display text-3xl font-bold text-[#0F1B2D]">
+                <h2 className="mt-1 font-display text-3xl font-bold text-[#0F1B2D] dark:text-white">
                   {lang === 'nl' ? currentQ.country.nameNl : currentQ.country.nameEn}
                 </h2>
               </div>
@@ -275,7 +279,7 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
                   const isPicked = flash?.iso2 === opt.iso2;
                   const isCorrectOpt = flash !== null && opt.iso2 === currentQ.correctIso2;
                   let stateStyle =
-                    'border-[#D4DCE6] bg-white text-[#0F1B2D] hover:border-[#003082] hover:bg-[#F8FAFC]';
+                    'border-[#D4DCE6] bg-white text-[#0F1B2D] hover:border-[#003082] hover:bg-[#F8FAFC] dark:border-[#243247] dark:bg-[#151F32] dark:text-[#F1F5F9] dark:hover:border-[#60A5FA] dark:hover:bg-[#1E293B]';
                   if (isPicked) {
                     stateStyle = flash.ok ? goodBg : badBg;
                   } else if (isCorrectOpt) {
@@ -291,7 +295,7 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
                       className={`flex items-center justify-between rounded-xl border-2 px-4 py-3.5 text-left font-semibold transition-colors ${stateStyle}`}
                     >
                       <span>{lang === 'nl' ? opt.capitalNl : opt.capitalEn}</span>
-                      <kbd className="rounded border border-[#CBD5E1] bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[11px] text-[#64748B]">
+                      <kbd className="rounded border border-[#CBD5E1] bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[11px] text-[#64748B] dark:border-[#334155] dark:bg-[#0B1220] dark:text-[#94A3B8]">
                         {idx + 1}
                       </kbd>
                     </button>
@@ -304,7 +308,7 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
                   <button
                     type="button"
                     onClick={() => finalizeSprint(correctCount, answeredCount, bestStreak)}
-                    className="text-xs font-medium text-[#64748B] hover:text-[#0F1B2D]"
+                    className="text-xs font-medium text-[#64748B] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-white"
                   >
                     {lang === 'nl' ? 'Sprint vroegtijdig afronden' : 'Finish sprint early'}
                   </button>

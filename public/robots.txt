@@ -1,0 +1,97 @@
+# robots.txt — dailyglobe.nl
+# Search Engine & AI Agent Crawling Policy
+
+# Default Search Engines & Crawlers
+User-agent: *
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /sitemap.xml
+Allow: /.well-known/agent-rules.json
+Disallow: /api/v1/matches/
+Disallow: /api/v1/leagues/
+Disallow: /ws
+Disallow: /*?join=
+Disallow: /*?spoordleChallenge=
+
+# AI Search, Retrieval & Citation Agents (Allowed for discovery & accurate answers)
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/v1/matches/
+Disallow: /api/v1/leagues/
+Disallow: /ws
+
+User-agent: ChatGPT-User
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/v1/matches/
+Disallow: /api/v1/leagues/
+Disallow: /ws
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/v1/matches/
+Disallow: /api/v1/leagues/
+Disallow: /ws
+
+User-agent: Claude-SearchBot
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/v1/matches/
+Disallow: /api/v1/leagues/
+Disallow: /ws
+
+User-agent: Claude-User
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/v1/matches/
+Disallow: /api/v1/leagues/
+Disallow: /ws
+
+User-agent: DuckAssistBot
+Allow: /
+Allow: /llms.txt
+Disallow: /api/v1/matches/
+Disallow: /api/v1/leagues/
+
+# Bulk Model Training Scrapers (Restrict API & bulk dataset scraping; allow llms.txt overview)
+User-agent: GPTBot
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /ws
+
+User-agent: ClaudeBot
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /ws
+
+User-agent: Google-Extended
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /ws
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+User-agent: Meta-ExternalAgent
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /ws
+
+User-agent: Amazonbot
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /ws
+
+# Sitemap & LLM Discovery
+Sitemap: https://dailyglobe.nl/sitemap.xml

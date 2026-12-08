@@ -97,7 +97,7 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
   const partialClass = colorblind
     ? 'bg-[#E69F00] text-[#0F1B2D]'
     : 'bg-[#F59E0B] text-[#0F1B2D]';
-  const missClass = 'bg-[#EDF1F6] text-[#334155]';
+  const missClass = 'bg-[#EDF1F6] text-[#334155] dark:bg-[#1E293B] dark:text-[#CBD5E1]';
 
   const summary: GameResultSummary | null = done
     ? {
@@ -135,8 +135,8 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
       statsSummary={statsSummary}
     >
       <div className="space-y-5">
-        <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5">
-          <div className="mb-3 flex items-center justify-between text-xs font-medium text-[#526075]">
+        <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E]">
+          <div className="mb-3 flex items-center justify-between text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             <span>
               {lang === 'nl'
                 ? 'Zoek op land of hoofdstad'
@@ -145,7 +145,7 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
               {guesses.length} / {MAX_GUESSES}
             </span>
             {done && (
-              <span className="font-semibold text-[#003082]">
+              <span className="font-semibold text-[#003082] dark:text-[#93C5FD]">
                 {targetName} ({targetCap})
               </span>
             )}
@@ -166,10 +166,10 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
         </div>
 
         {/* Attribute Deduction Table */}
-        <div className="overflow-x-auto rounded-2xl border border-[#D4DCE6] bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-[#D4DCE6] bg-white dark:border-[#243247] dark:bg-[#111B2E]">
           <table className="w-full min-w-[720px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-[#E2E7EE] bg-[#F7F8FA] text-[#526075]">
+              <tr className="border-b border-[#E2E7EE] bg-[#F7F8FA] text-[#526075] dark:border-[#243247] dark:bg-[#151F32] dark:text-[#94A3B8]">
                 <th className="px-4 py-3 font-semibold">
                   {lang === 'nl' ? 'Land & Hoofdstad' : 'Country & Capital'}
                 </th>
@@ -193,10 +193,10 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E7EE]">
+            <tbody className="divide-y divide-[#E2E7EE] dark:divide-[#243247]">
               {guesses.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-sm text-[#7C8BA1]">
+                  <td colSpan={7} className="px-4 py-8 text-center text-sm text-[#7C8BA1] dark:text-[#94A3B8]">
                     {lang === 'nl'
                       ? 'Doe je eerste gok om aanwijzingen voor valuta, taal, bevolking en afstand te ontvangen.'
                       : 'Submit your first guess to reveal currency, language, population, and compass distance clues.'}
@@ -205,9 +205,9 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
               ) : (
                 guesses.map((g) => (
                   <tr key={g.guess.iso2}>
-                    <td className="px-4 py-3 font-semibold text-[#0F1B2D]">
+                    <td className="px-4 py-3 font-semibold text-[#0F1B2D] dark:text-white">
                       <div>{lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}</div>
-                      <div className="text-[11px] font-normal text-[#64748B]">
+                      <div className="text-[11px] font-normal text-[#64748B] dark:text-[#94A3B8]">
                         {lang === 'nl' ? g.guess.capitalNl : g.guess.capitalEn}
                       </div>
                     </td>
@@ -273,7 +273,7 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
                             : '✓'}
                       </div>
                     </td>
-                    <td className="px-4 py-2.5 font-mono font-semibold text-[#0F1B2D] tabular-nums">
+                    <td className="px-4 py-2.5 font-mono font-semibold text-[#0F1B2D] tabular-nums dark:text-white">
                       {g.isCorrect
                         ? '0 km ✓'
                         : `${g.distanceKm.toLocaleString()} km ${g.bearing.arrow}`}

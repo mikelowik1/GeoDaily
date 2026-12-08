@@ -166,9 +166,9 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
   const body = (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Silhouette Viewport */}
-      <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 lg:col-span-6">
+      <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-6">
         <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs font-medium text-[#526075]">
+          <span className="text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             {lang === 'nl' ? 'Geïsoleerde Natural Earth omtrek' : 'Isolated Natural Earth outline'}
           </span>
           <div className="flex items-center gap-1.5">
@@ -176,7 +176,7 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
               type="button"
               aria-label="Zoom out"
               onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.2).toFixed(2))))}
-              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8]"
+              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8] dark:border-[#334155] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]"
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
@@ -184,7 +184,7 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
               type="button"
               aria-label="Zoom in"
               onClick={() => setZoom((z) => Math.min(2.0, Number((z + 0.2).toFixed(2))))}
-              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8]"
+              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8] dark:border-[#334155] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]"
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
@@ -192,14 +192,14 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
               type="button"
               aria-label="Rotate silhouette"
               onClick={() => setRotation((r) => (r + 45) % 360)}
-              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8]"
+              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8] dark:border-[#334155] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]"
             >
               <RotateCw className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        <div className="flex h-[300px] items-center justify-center overflow-hidden rounded-xl border border-[#E2E7EE] bg-[#F7F8FA]">
+        <div className="flex h-[300px] items-center justify-center overflow-hidden rounded-xl border border-[#E2E7EE] bg-[#F7F8FA] dark:border-[#243247] dark:bg-[#0F1E33]">
           <svg
             viewBox="0 0 400 320"
             className="h-full w-full"
@@ -214,9 +214,14 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
             >
               <path
                 d={silhouettePath}
-                fill={solved ? (colorblind ? '#0072B2' : '#0D9488') : '#0F1B2D'}
-                stroke="#FFFFFF"
                 strokeWidth="1"
+                className={
+                  solved
+                    ? colorblind
+                      ? 'fill-[#0072B2] stroke-white dark:fill-[#38BDF8] dark:stroke-[#0F1E33]'
+                      : 'fill-[#0D9488] stroke-white dark:fill-[#14B8A6] dark:stroke-[#0F1E33]'
+                    : 'fill-[#0F1B2D] stroke-white dark:fill-[#E2E8F0] dark:stroke-[#0F1E33]'
+                }
               />
             </g>
           </svg>
@@ -224,12 +229,12 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
       </div>
 
       {/* Input & Distance/Bearing History */}
-      <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 lg:col-span-6">
-        <div className="mb-3 flex items-center justify-between text-xs font-medium text-[#526075]">
+      <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-6">
+        <div className="mb-3 flex items-center justify-between text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
           <span>
             {lang === 'nl' ? 'Pogingen' : 'Guesses'}: {guesses.length} / {MAX_GUESSES}
           </span>
-          {done && <span className="font-semibold text-[#003082]">{targetName}</span>}
+          {done && <span className="font-semibold text-[#003082] dark:text-[#93C5FD]">{targetName}</span>}
         </div>
 
         <FuzzySearchInput
@@ -249,7 +254,7 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
               return (
                 <div
                   key={idx}
-                  className="flex h-11 items-center rounded-lg border border-dashed border-[#DCE3EC] px-3.5 text-xs text-[#94A3B8]"
+                  className="flex h-11 items-center rounded-lg border border-dashed border-[#DCE3EC] px-3.5 text-xs text-[#94A3B8] dark:border-[#243247] dark:text-[#64748B]"
                 >
                   {lang === 'nl' ? `Poging ${idx + 1}` : `Guess ${idx + 1}`}
                 </div>
@@ -257,8 +262,8 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
             }
             const barColor = g.isCorrect
               ? colorblind
-                ? 'bg-[#0072B2]'
-                : 'bg-[#0D9488]'
+                ? 'bg-[#0072B2] dark:bg-[#38BDF8]'
+                : 'bg-[#0D9488] dark:bg-[#14B8A6]'
               : g.proximity >= 75
                 ? colorblind
                   ? 'bg-[#E69F00]'
@@ -267,26 +272,26 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
             return (
               <div
                 key={g.guess.iso2}
-                className="flex items-center justify-between gap-3 rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3.5 py-2.5 text-sm"
+                className="flex items-center justify-between gap-3 rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3.5 py-2.5 text-sm dark:border-[#243247] dark:bg-[#151F32]"
               >
-                <span className="font-semibold text-[#0F1B2D]">
+                <span className="font-semibold text-[#0F1B2D] dark:text-white">
                   {lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}
                 </span>
                 <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
-                  <span className="text-[#334155]">
+                  <span className="text-[#334155] dark:text-[#CBD5E1]">
                     {g.isCorrect ? '0 km' : `${g.distanceKm.toLocaleString()} km`}
                   </span>
-                  <span className="w-9 text-center font-semibold text-[#003082]">
+                  <span className="w-9 text-center font-semibold text-[#003082] dark:text-[#93C5FD]">
                     {g.isCorrect ? '✓' : `${g.bearing.arrow} ${g.bearing.cardinal}`}
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <div className="h-2 w-14 overflow-hidden rounded-full bg-[#DCE3EC]">
+                    <div className="h-2 w-14 overflow-hidden rounded-full bg-[#DCE3EC] dark:bg-[#243247]">
                       <div
                         className={`h-full ${barColor}`}
                         style={{ width: `${g.proximity}%` }}
                       />
                     </div>
-                    <span className="w-8 text-right font-semibold text-[#0F1B2D]">
+                    <span className="w-8 text-right font-semibold text-[#0F1B2D] dark:text-white">
                       {g.proximity}%
                     </span>
                   </div>

@@ -121,6 +121,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
 
     return () => {
       window.clearTimeout(timer);
+      map.stop();
       map.remove();
       mapRef.current = null;
       featureGroupRef.current = null;
@@ -226,7 +227,11 @@ export const RouteMap: React.FC<RouteMapProps> = ({
 
     const bounds = group.getBounds();
     if (bounds.isValid()) {
-      map.fitBounds(bounds, { padding: compact ? [28, 28] : [46, 46], maxZoom: compact ? 9 : 11 });
+      map.fitBounds(bounds, {
+        padding: compact ? [28, 28] : [46, 46],
+        maxZoom: compact ? 9 : 11,
+        animate: false,
+      });
     }
     const timer = window.setTimeout(() => map.invalidateSize(), 150);
     return () => window.clearTimeout(timer);
@@ -246,7 +251,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-xl border border-[#DDE4EE] bg-[#E8EEF6] ${className}`}
+      className={`relative w-full overflow-hidden rounded-xl border border-[#DDE4EE] bg-[#E8EEF6] dark:border-[#243247] dark:bg-[#0F1E33] ${className}`}
     >
       <div ref={containerRef} className="h-full w-full" />
 
@@ -256,7 +261,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
           onClick={handleRecenter}
           title={lang === 'nl' ? 'Kaart centreren' : 'Recenter map'}
           aria-label={lang === 'nl' ? 'Kaart centreren op traject' : 'Recenter map on route'}
-          className="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-lg border border-[#DDE4EE] bg-white/95 text-[#003082] shadow-sm transition-colors hover:bg-[#F4F6F9]"
+          className="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-lg border border-[#DDE4EE] bg-white/95 text-[#003082] shadow-sm transition-colors hover:bg-[#F4F6F9] dark:border-[#334155] dark:bg-[#111B2E]/95 dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
         >
           <RotateCcw className="h-4 w-4" />
         </button>

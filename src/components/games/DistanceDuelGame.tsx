@@ -11,6 +11,7 @@ import { getWorldFeatures } from '../../utils/worldGeo';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 
 interface DistanceDuelGameProps {
   seed: string;
@@ -128,6 +129,22 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
     setPicked(null);
   };
 
+  useGameHotkeys({
+    enabled: !finished,
+    onAB: (choice) => {
+      if (picked === null) handlePick(choice);
+    },
+    onOption: (idx) => {
+      if (picked === null) {
+        if (idx === 0) handlePick('A');
+        else if (idx === 1) handlePick('B');
+      }
+    },
+    onEnter: () => {
+      if (picked !== null && !finished) handleNext();
+    },
+  });
+
   const goodColor = colorblind ? '#0072B2' : '#0D9488';
   const badColor = colorblind ? '#D55E00' : '#DC2626';
 
@@ -185,33 +202,33 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
     >
       <div className="space-y-4">
         {/* Prompt Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCE6] bg-white px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCE6] bg-white px-5 py-4 dark:border-[#243247] dark:bg-[#111B2E]">
           <div>
-            <div className="flex items-center gap-1.5 text-xs font-medium text-[#526075]">
-              <Compass className="h-3.5 w-3.5 text-[#003082]" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+              <Compass className="h-3.5 w-3.5 text-[#003082] dark:text-[#93C5FD]" aria-hidden="true" />
               <span>
                 {t.roundOf} {roundIdx + 1} / {rounds.length} ·{' '}
                 {lang === 'nl' ? 'Welke stad ligt het dichtst bij:' : 'Which city is closer to:'}
               </span>
             </div>
             <div className="mt-1 flex items-baseline gap-2">
-              <h2 className="font-display text-2xl font-bold text-[#003082]">{anchorName}</h2>
-              <span className="text-sm text-[#64748B]">{anchorCountry}</span>
+              <h2 className="font-display text-2xl font-bold text-[#003082] dark:text-[#93C5FD]">{anchorName}</h2>
+              <span className="text-sm text-[#64748B] dark:text-[#94A3B8]">{anchorCountry}</span>
             </div>
           </div>
 
           <div className="flex items-center gap-4">
             <div className="text-right">
-              <div className="text-[11px] text-[#64748B]">Score</div>
-              <div className="font-mono text-xl font-bold text-[#003082] tabular-nums">
-                {score} <span className="text-xs font-normal text-[#64748B]">/ {maxScore}</span>
+              <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Score</div>
+              <div className="font-mono text-xl font-bold text-[#003082] tabular-nums dark:text-[#93C5FD]">
+                {score} <span className="text-xs font-normal text-[#64748B] dark:text-[#94A3B8]">/ {maxScore}</span>
               </div>
             </div>
             {picked !== null && !finished && (
               <button
                 type="button"
                 onClick={handleNext}
-                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white hover:bg-[#002366]"
+                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
               >
                 <span>{t.nextRound}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -235,24 +252,24 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                 type="button"
                 disabled={revealed}
                 onClick={() => handlePick(side)}
-                className={`flex items-center justify-between rounded-2xl border-2 bg-white p-5 text-left transition-all ${
+                className={`flex items-center justify-between rounded-2xl border-2 bg-white p-5 text-left transition-all dark:bg-[#111B2E] ${
                   !revealed
-                    ? 'border-[#D4DCE6] hover:border-[#003082] hover:bg-[#F8FAFC]'
+                    ? 'border-[#D4DCE6] hover:border-[#003082] hover:bg-[#F8FAFC] dark:border-[#243247] dark:hover:border-[#60A5FA] dark:hover:bg-[#151F32]'
                     : isCloser
-                      ? 'border-[#0D9488] bg-[#F2FBF7]'
+                      ? 'border-[#0D9488] bg-[#F2FBF7] dark:border-[#14B8A6] dark:bg-[#0D2A29]'
                       : isSelected
-                        ? 'border-[#DC2626] bg-[#FEF2F2]'
-                        : 'border-[#E2E8F0] opacity-75'
+                        ? 'border-[#DC2626] bg-[#FEF2F2] dark:border-[#F87171] dark:bg-[#2A1215]'
+                        : 'border-[#E2E8F0] opacity-75 dark:border-[#1E293B]'
                 }`}
               >
                 <div>
-                  <div className="text-xs font-semibold text-[#64748B]">
+                  <div className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
                     {lang === 'nl' ? `Optie ${side}` : `Option ${side}`}
                   </div>
-                  <div className="mt-0.5 font-display text-xl font-bold text-[#0F1B2D]">
+                  <div className="mt-0.5 font-display text-xl font-bold text-[#0F1B2D] dark:text-white">
                     {lang === 'nl' ? city.nameNl : city.nameEn}
                   </div>
-                  <div className="text-xs text-[#64748B]">
+                  <div className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                     {lang === 'nl' ? city.countryNl : city.countryEn}
                   </div>
                 </div>
@@ -266,13 +283,13 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                         <XCircle className="h-4 w-4" style={{ color: badColor }} />
                       ) : null}
                       <span
-                        className="font-mono text-base font-bold tabular-nums"
-                        style={{ color: isCloser ? goodColor : '#334155' }}
+                        className="font-mono text-base font-bold tabular-nums dark:text-white"
+                        style={isCloser ? { color: goodColor } : undefined}
                       >
                         {distKm.toLocaleString()} km
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#64748B]">
+                    <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                       {isCloser
                         ? lang === 'nl'
                           ? 'Dichterbij'
@@ -289,7 +306,7 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
         </div>
 
         {/* Zoomable Geodesic Reveal Map */}
-        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5]">
+        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5] dark:border-[#243247] dark:bg-[#0F1E33]">
           <ZoomableSvgMap
             width={860}
             height={380}

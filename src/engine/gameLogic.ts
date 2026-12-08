@@ -7,6 +7,7 @@ import {
   getCountryAreaKm2,
 } from '../data/countries';
 import { DUTCH_STATIONS, DutchStation } from '../data/dutchStations';
+import { NL_WATER_FEATURES, NlWaterFeature } from '../data/nlWaterData';
 import { FLAG_COUNTRY_ISO2S } from '../data/flags';
 import {
   BearingResult,
@@ -699,12 +700,42 @@ export function scoreDutchStationDistance(distanceKm: number, hintUsed = false):
   return hintUsed ? Math.max(0, raw - 100) : raw;
 }
 
+export function generateNlWaterRounds(seed: string, count = 5): NlWaterFeature[] {
+  const rng = createSeededRng(`nlwater:${seed}`);
+  return shuffleSeeded(NL_WATER_FEATURES, rng).slice(0, count);
+}
+
+export function scoreNlWaterDistance(distanceKm: number, hintUsed = false): number {
+  let raw: number;
+  if (distanceKm <= 8) {
+    raw = 1000;
+  } else {
+    raw = Math.max(0, Math.round(1000 * Math.exp(-(distanceKm - 8) / 56)));
+  }
+  return hintUsed ? Math.max(0, raw - 100) : raw;
+}
+
 // ---------------------------------------------------------------------------
-// 6. DAILY PAYLOAD BUNDLE & EMOJI SHARE CARDS
+// 6. DAILY PAYLOAD BUNDLE, MINI DAILY 5 & EMOJI SHARE CARDS
 // ---------------------------------------------------------------------------
+
+const MINI_DAILY_BUCKETS: readonly (readonly GameId[])[] = [
+  ['pinpointer', 'physicalatlas', 'stationpinpointer', 'antipode', 'nlwater'],
+  ['silhouette', 'heatmap', 'borderroute', 'neighborrush'],
+  ['coordduel', 'distanceduel', 'higherlower'],
+  ['climatedetective', 'flagreveal', 'capitaldeduction'],
+  ['spoordle', 'geogrid', 'capitalsprint'],
+];
+
+export function generateMiniDailyGames(dateStr: string): GameId[] {
+  const rng = createSeededRng(`minidaily:${dateStr}`);
+  const picked = MINI_DAILY_BUCKETS.map((bucket) => pickSeeded(bucket, rng));
+  return shuffleSeeded(picked, rng);
+}
 
 export interface DailyBundlePayload {
   date: string;
+  miniDailyGames: GameId[];
   spoordle: RouteItem[];
   silhouetteIso2: string;
   heatmapIso2: string;
@@ -722,11 +753,13 @@ export interface DailyBundlePayload {
   climatedetectiveSeed: string;
   physicalatlasIds: string[];
   antipodeIds: string[];
+  nlwaterIds: string[];
 }
 
 export function buildDailyBundle(dateStr: string): DailyBundlePayload {
   return {
     date: dateStr,
+    miniDailyGames: generateMiniDailyGames(dateStr),
     spoordle: generateSpoordleRounds(dateStr, DAILY_ROUNDS),
     silhouetteIso2: pickCountryForGame('silhouette', dateStr).iso2,
     heatmapIso2: pickCountryForGame('heatmap', dateStr).iso2,
@@ -744,6 +777,7 @@ export function buildDailyBundle(dateStr: string): DailyBundlePayload {
     climatedetectiveSeed: dateStr,
     physicalatlasIds: generatePhysicalAtlasRounds(dateStr, 5).map((f) => f.id),
     antipodeIds: generateAntipodeRounds(dateStr, 5).map((r) => r.origin.id),
+    nlwaterIds: generateNlWaterRounds(dateStr, 5).map((f) => f.id),
   };
 }
 
@@ -755,7 +789,7 @@ export function buildEmojiShareCard(params: {
   rows: string[];
 }): string {
   return [
-    `Atlas & Spoor — ${params.gameName} (${params.dateLabel})`,
+    `dailyglobe.nl — ${params.gameName} (${params.dateLabel})`,
     `Score: ${params.score} / ${params.maxScore}`,
     ...params.rows,
   ].join('\n');
@@ -763,7 +797,8 @@ export function buildEmojiShareCard(params: {
 
 export function buildGauntletShareCard(
   dateLabel: string,
-  results: Array<{ gameId: GameId; name: string; score: number; maxScore: number }>
+  results: Array<{ gameId: GameId; name: string; score: number; maxScore: number }>,
+  title = 'Daily Gauntlet'
 ): string {
   const total = results.reduce((s, r) => s + r.score, 0);
   const max = results.reduce((s, r) => s + r.maxScore, 0);
@@ -774,7 +809,7 @@ export function buildGauntletShareCard(
     return `${bar} ${r.name}: ${r.score}`;
   });
   return [
-    `Atlas & Spoor — Daily Gauntlet (${dateLabel})`,
+    `dailyglobe.nl — ${title} (${dateLabel})`,
     `Total: ${total} / ${max}`,
     ...lines,
   ].join('\n');

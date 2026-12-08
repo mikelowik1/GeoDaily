@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "site": {
+    "name": "dailyglobe.nl",
+    "canonical_url": "https://dailyglobe.nl/",
+    "languages": ["nl", "en"],
+    "category": "daily-geography-games",
+    "pwa": true,
+    "offline_capable": true
+  },
+  "documentation": {
+    "llms_txt": "https://dailyglobe.nl/llms.txt",
+    "llms_full_txt": "https://dailyglobe.nl/llms-full.txt",
+    "sitemap": "https://dailyglobe.nl/sitemap.xml",
+    "robots": "https://dailyglobe.nl/robots.txt"
+  },
+  "agent_policy": {
+    "ai_search_indexing": "allow",
+    "citation_and_summarization": "allow",
+    "attribution_required": true,
+    "attribution_name": "dailyglobe.nl",
+    "model_training_bulk_scrape": "disallow",
+    "automated_gameplay": "disallow",
+    "score_submission_by_agents": "disallow",
+    "lobby_creation_by_agents": "disallow",
+    "max_requests_per_minute": 30
+  },
+  "routes": {
+    "allow_read": [
+      "/",
+      "/?game=spoordle",
+      "/?mode=mini",
+      "/?section=practice",
+      "/?section=archive",
+      "/?section=friends",
+      "/llms.txt",
+      "/llms-full.txt",
+      "/sitemap.xml",
+      "/robots.txt",
+      "/.well-known/agent-rules.json"
+    ],
+    "disallow": [
+      "/api/v1/matches/*",
+      "/api/v1/leagues/*",
+      "/ws",
+      "/*?join=*",
+      "/*?spoordleChallenge=*"
+    ]
+  }
+}

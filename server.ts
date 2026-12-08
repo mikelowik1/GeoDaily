@@ -161,9 +161,162 @@ function recomputeTotals(match: MatchRecord): void {
   }
 }
 
+function recordMatchSubmission(
+  match: MatchRecord,
+  params: {
+    userId: string;
+    displayName?: string;
+    avatarColor?: string;
+    roundIndex: number;
+    guessPayload: RoundSubmission['guessPayload'];
+    score: number;
+    timeTakenMs: number;
+  }
+): { revealed: boolean } {
+  const { userId, displayName, avatarColor, roundIndex, guessPayload, score, timeTakenMs } = params;
+
+  let participant = match.participants.find((p) => p.userId === userId);
+  if (!participant) {
+    participant = {
+      userId,
+      displayName: (displayName ?? 'Guest').trim().slice(0, 24) || 'Guest',
+      avatarColor: avatarColor ?? '#0D9488',
+      totalScore: 0,
+      completedRounds: 0,
+    };
+    match.participants.push(participant);
+  }
+
+  const idx = match.submissions.findIndex(
+    (s) => s.userId === userId && s.roundIndex === roundIndex
+  );
+  const entry: RoundSubmission = {
+    roundIndex,
+    userId,
+    displayName: participant.displayName,
+    avatarColor: participant.avatarColor,
+    guessPayload: guessPayload ?? {},
+    score: Math.max(0, Math.round(score)),
+    timeTakenMs: Math.max(0, Math.round(timeTakenMs ?? 0)),
+  };
+
+  if (idx >= 0) {
+    match.submissions[idx] = entry;
+  } else {
+    match.submissions.push(entry);
+  }
+
+  recomputeTotals(match);
+
+  // In live mode, transition to reveal as soon as all active participants submitted for the current round
+  syncOnlineFlags(match);
+  const onlineIds = match.participants.filter((p) => p.online).map((p) => p.userId);
+  const expectedIds = onlineIds.length > 0 ? onlineIds : match.participants.map((p) => p.userId);
+  const submittedIds = new Set(
+    match.submissions.filter((s) => s.roundIndex === match.currentRound).map((s) => s.userId)
+  );
+  const allSubmitted = expectedIds.length > 0 && expectedIds.every((id) => submittedIds.has(id));
+
+  if (
+    match.mode === 'live' &&
+    match.status === 'active' &&
+    match.roundPhase === 'playing' &&
+    roundIndex === match.currentRound &&
+    allSubmitted
+  ) {
+    clearRoundTimer(match.joinCode);
+    match.roundPhase = 'reveal';
+    saveStore(store);
+    broadcastRoom(match.joinCode, 'REVEAL_RESULTS');
+    return { revealed: true };
+  }
+
+  saveStore(store);
+  broadcastRoom(match.joinCode, 'PLAYER_SUBMITTED', { userId, roundIndex });
+  return { revealed: false };
+}
+
+function startLiveMatch(match: MatchRecord): void {
+  match.status = 'active';
+  match.currentRound = 0;
+  match.roundPhase = 'playing';
+  match.roundStartedAt = Date.now();
+  saveStore(store);
+  scheduleRoundTimer(match);
+  broadcastRoom(match.joinCode, 'START_ROUND');
+}
+
+function advanceLiveRound(match: MatchRecord): void {
+  clearRoundTimer(match.joinCode);
+  if (match.currentRound + 1 >= match.rounds.length) {
+    match.status = 'finished';
+    match.roundPhase = 'reveal';
+    saveStore(store);
+    broadcastRoom(match.joinCode, 'MATCH_FINISHED');
+  } else {
+    match.currentRound += 1;
+    match.roundPhase = 'playing';
+    match.roundStartedAt = Date.now();
+    saveStore(store);
+    scheduleRoundTimer(match);
+    broadcastRoom(match.joinCode, 'START_ROUND');
+  }
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+
+  // -------------------------------------------------------------------------
+  // 0. SEO, PWA & AI AGENT GOVERNANCE HEADERS + DISCOVERY ENDPOINTS
+  // -------------------------------------------------------------------------
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+    // Prevent indexing of private multiplayer rooms, leagues, and ephemeral invite queries
+    if (
+      req.path.startsWith('/api/v1/matches') ||
+      req.path.startsWith('/api/v1/leagues') ||
+      typeof req.query.join === 'string' ||
+      typeof req.query.spoordleChallenge === 'string'
+    ) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    } else if (req.path === '/' || req.path === '/index.html') {
+      res.setHeader(
+        'Link',
+        '</llms.txt>; rel="alternate"; type="text/markdown", </.well-known/agent-rules.json>; rel="describedby"; type="application/json"'
+      );
+    }
+    next();
+  });
+
+  const publicDir = path.join(__dirname, 'public');
+  const sendPublicFile = (
+    relPath: string,
+    contentType: string,
+    maxAgeSeconds = 3600
+  ): express.RequestHandler => {
+    return (_req, res, next) => {
+      const filePath = path.join(publicDir, relPath);
+      if (!fs.existsSync(filePath)) {
+        next();
+        return;
+      }
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', `public, max-age=${maxAgeSeconds}`);
+      res.sendFile(filePath);
+    };
+  };
+
+  app.get('/robots.txt', sendPublicFile('robots.txt', 'text/plain; charset=utf-8'));
+  app.get('/sitemap.xml', sendPublicFile('sitemap.xml', 'application/xml; charset=utf-8'));
+  app.get('/llms.txt', sendPublicFile('llms.txt', 'text/markdown; charset=utf-8'));
+  app.get('/llms-full.txt', sendPublicFile('llms-full.txt', 'text/markdown; charset=utf-8'));
+  app.get(
+    '/.well-known/agent-rules.json',
+    sendPublicFile(path.join('.well-known', 'agent-rules.json'), 'application/json; charset=utf-8')
+  );
 
   // -------------------------------------------------------------------------
   // 1. DAILIES & ARCHIVE API (Offline Prefetch Supported)
@@ -352,41 +505,71 @@ async function startServer() {
       return;
     }
 
-    // Ensure participant exists
-    if (!match.participants.some((p) => p.userId === userId)) {
-      match.participants.push({
-        userId,
-        displayName: (displayName ?? 'Guest').slice(0, 24),
-        avatarColor: avatarColor ?? '#0D9488',
-        totalScore: 0,
-        completedRounds: 0,
-      });
-    }
-
-    // Idempotent upsert for (userId, roundIndex)
-    const idx = match.submissions.findIndex(
-      (s) => s.userId === userId && s.roundIndex === roundIndex
-    );
-    const participant = match.participants.find((p) => p.userId === userId)!;
-    const entry: RoundSubmission = {
-      roundIndex,
+    recordMatchSubmission(match, {
       userId,
-      displayName: participant.displayName,
-      avatarColor: participant.avatarColor,
+      displayName,
+      avatarColor,
+      roundIndex,
       guessPayload: guessPayload ?? {},
-      score: Math.max(0, Math.round(score)),
-      timeTakenMs: Math.max(0, Math.round(timeTakenMs ?? 0)),
-    };
+      score,
+      timeTakenMs: timeTakenMs ?? 0,
+    });
 
-    if (idx >= 0) {
-      match.submissions[idx] = entry;
-    } else {
-      match.submissions.push(entry);
+    syncOnlineFlags(match);
+    res.json(match);
+  });
+
+  app.post('/api/v1/matches/:joinCode/start', (req, res) => {
+    const code = req.params.joinCode.toUpperCase().trim();
+    const match = store.matches[code];
+    if (!match) {
+      res.status(404).json({ error: 'Match not found.' });
+      return;
     }
+    const { hostId } = req.body as { hostId?: string };
+    if (hostId !== match.hostId) {
+      res.status(403).json({ error: 'Only the host can start the live match.' });
+      return;
+    }
+    startLiveMatch(match);
+    syncOnlineFlags(match);
+    res.json(match);
+  });
 
-    recomputeTotals(match);
+  app.post('/api/v1/matches/:joinCode/next', (req, res) => {
+    const code = req.params.joinCode.toUpperCase().trim();
+    const match = store.matches[code];
+    if (!match) {
+      res.status(404).json({ error: 'Match not found.' });
+      return;
+    }
+    const { hostId } = req.body as { hostId?: string };
+    if (hostId !== match.hostId) {
+      res.status(403).json({ error: 'Only the host can advance the round.' });
+      return;
+    }
+    advanceLiveRound(match);
+    syncOnlineFlags(match);
+    res.json(match);
+  });
+
+  app.post('/api/v1/matches/:joinCode/reveal', (req, res) => {
+    const code = req.params.joinCode.toUpperCase().trim();
+    const match = store.matches[code];
+    if (!match) {
+      res.status(404).json({ error: 'Match not found.' });
+      return;
+    }
+    const { hostId } = req.body as { hostId?: string };
+    if (hostId !== match.hostId) {
+      res.status(403).json({ error: 'Only the host can reveal the round early.' });
+      return;
+    }
+    clearRoundTimer(match.joinCode);
+    match.roundPhase = 'reveal';
     saveStore(store);
-    broadcastRoom(code, 'PLAYER_SUBMITTED', { userId, roundIndex });
+    broadcastRoom(match.joinCode, 'REVEAL_RESULTS');
+    syncOnlineFlags(match);
     res.json(match);
   });
 
@@ -569,12 +752,17 @@ async function startServer() {
   });
 
   // -------------------------------------------------------------------------
-  // 4. VITE DEV MIDDLEWARE / PRODUCTION STATIC ASSETS
+  // 4. HTTP SERVER + VITE DEV MIDDLEWARE / PRODUCTION STATIC ASSETS
   // -------------------------------------------------------------------------
+  const server = http.createServer(app);
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: hmrDisabled ? false : { server },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -587,10 +775,18 @@ async function startServer() {
   }
 
   // -------------------------------------------------------------------------
-  // 5. HTTP SERVER + LIVE WEBSOCKET LOBBIES (/ws)
+  // 5. LIVE WEBSOCKET LOBBIES (/ws) — noServer mode avoids aborting Vite HMR upgrades
   // -------------------------------------------------------------------------
-  const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ noServer: true });
+
+  server.on('upgrade', (req, socket, head) => {
+    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+    if (pathname === '/ws') {
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit('connection', ws, req);
+      });
+    }
+  });
 
   wss.on('connection', (ws) => {
     let activeClient: RoomClient | null = null;
@@ -650,13 +846,7 @@ async function startServer() {
 
       if (type === 'START_MATCH') {
         if (activeClient.userId !== match.hostId) return;
-        match.status = 'active';
-        match.currentRound = 0;
-        match.roundPhase = 'playing';
-        match.roundStartedAt = Date.now();
-        saveStore(store);
-        scheduleRoundTimer(match);
-        broadcastRoom(match.joinCode, 'START_ROUND');
+        startLiveMatch(match);
         return;
       }
 
@@ -666,67 +856,19 @@ async function startServer() {
         const timeTakenMs = Math.max(0, Math.round(Number(msg.timeTakenMs ?? 0)));
         const guessPayload = (msg.guessPayload ?? {}) as RoundSubmission['guessPayload'];
 
-        const participant = match.participants.find((p) => p.userId === activeClient!.userId);
-        if (!participant) return;
-
-        const existingIdx = match.submissions.findIndex(
-          (s) => s.userId === participant.userId && s.roundIndex === roundIndex
-        );
-        const submission: RoundSubmission = {
+        recordMatchSubmission(match, {
+          userId: activeClient.userId,
           roundIndex,
-          userId: participant.userId,
-          displayName: participant.displayName,
-          avatarColor: participant.avatarColor,
           guessPayload,
           score,
           timeTakenMs,
-        };
-        if (existingIdx >= 0) {
-          match.submissions[existingIdx] = submission;
-        } else {
-          match.submissions.push(submission);
-        }
-
-        recomputeTotals(match);
-
-        // If all online participants submitted for current round in live mode, advance to reveal!
-        syncOnlineFlags(match);
-        const onlineIds = match.participants.filter((p) => p.online).map((p) => p.userId);
-        const submittedIds = new Set(
-          match.submissions.filter((s) => s.roundIndex === match.currentRound).map((s) => s.userId)
-        );
-        const allSubmitted = onlineIds.length > 0 && onlineIds.every((id) => submittedIds.has(id));
-
-        if (match.mode === 'live' && match.roundPhase === 'playing' && allSubmitted) {
-          clearRoundTimer(match.joinCode);
-          match.roundPhase = 'reveal';
-          saveStore(store);
-          broadcastRoom(match.joinCode, 'REVEAL_RESULTS');
-        } else {
-          saveStore(store);
-          broadcastRoom(match.joinCode, 'PLAYER_SUBMITTED', {
-            userId: participant.userId,
-            roundIndex,
-          });
-        }
+        });
         return;
       }
 
       if (type === 'NEXT_ROUND') {
         if (activeClient.userId !== match.hostId) return;
-        clearRoundTimer(match.joinCode);
-        if (match.currentRound + 1 >= match.rounds.length) {
-          match.status = 'finished';
-          saveStore(store);
-          broadcastRoom(match.joinCode, 'MATCH_FINISHED');
-        } else {
-          match.currentRound += 1;
-          match.roundPhase = 'playing';
-          match.roundStartedAt = Date.now();
-          saveStore(store);
-          scheduleRoundTimer(match);
-          broadcastRoom(match.joinCode, 'START_ROUND');
-        }
+        advanceLiveRound(match);
       }
     });
 
@@ -743,7 +885,7 @@ async function startServer() {
 
   const PORT = Number(process.env.PORT ?? 3000);
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Atlas & Spoor server running on http://0.0.0.0:${PORT}`);
+    console.log(`dailyglobe.nl server running on http://0.0.0.0:${PORT}`);
   });
 }
 

@@ -197,22 +197,24 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Zoomable Border Region Map */}
-        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8] lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EC] bg-white px-5 py-3.5">
+        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8] dark:border-[#243247] dark:bg-[#0F1E33] lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EC] bg-white px-5 py-3.5 dark:border-[#243247] dark:bg-[#111B2E]">
             <div>
-              <div className="text-[11px] font-medium text-[#526075]">
+              <div className="text-[11px] font-medium text-[#526075] dark:text-[#94A3B8]">
                 {lang === 'nl' ? 'Noem alle buurlanden van' : 'Name every neighbor of'}
               </div>
-              <h2 className="font-display text-xl font-bold text-[#003082]">{targetName}</h2>
+              <h2 className="font-display text-xl font-bold text-[#003082] dark:text-[#93C5FD]">{targetName}</h2>
             </div>
             <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
-              <span className="font-bold text-[#0F1B2D]">
+              <span className="font-bold text-[#0F1B2D] dark:text-white">
                 {foundIso2s.length} / {puzzle.neighbors.length}
               </span>
-              <span className="text-[#64748B]">·</span>
+              <span className="text-[#64748B] dark:text-[#475569]">·</span>
               <span
                 className={`font-semibold ${
-                  wrongIso2s.length > 0 ? 'text-[#DC2626]' : 'text-[#526075]'
+                  wrongIso2s.length > 0
+                    ? 'text-[#DC2626] dark:text-[#F87171]'
+                    : 'text-[#526075] dark:text-[#94A3B8]'
                 }`}
               >
                 {lang === 'nl' ? 'Fouten' : 'Mistakes'}: {wrongIso2s.length}/{puzzle.maxMistakes}
@@ -233,11 +235,20 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
             {({ scale, shouldSuppressClick }) =>
               mapPaths.map(({ feature, d, country }) => {
                 const iso = country?.iso2;
-                let fill = '#FFFFFF';
-                if (iso === puzzle.target.iso2) fill = '#003082';
-                else if (iso && foundIso2s.includes(iso)) fill = foundColor;
-                else if (iso && wrongIso2s.includes(iso)) fill = wrongColor;
-                else if (done && iso && neighborSet.has(iso)) fill = '#93C5FD';
+                let fill: string | undefined;
+                let extraClass = 'fill-white dark:fill-[#1E293B]';
+                if (iso === puzzle.target.iso2) {
+                  extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
+                } else if (iso && foundIso2s.includes(iso)) {
+                  fill = foundColor;
+                  extraClass = '';
+                } else if (iso && wrongIso2s.includes(iso)) {
+                  fill = wrongColor;
+                  extraClass = '';
+                } else if (done && iso && neighborSet.has(iso)) {
+                  fill = '#93C5FD';
+                  extraClass = '';
+                }
 
                 const clickable = Boolean(country && !done && !guessedSet.has(country.iso2));
                 return (
@@ -245,9 +256,10 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                     key={feature.featureKey}
                     d={d}
                     fill={fill}
-                    stroke="#94A3B8"
                     strokeWidth={0.8 / Math.pow(scale, 0.7)}
-                    className={clickable ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}
+                    className={`stroke-[#94A3B8] dark:stroke-[#475569] ${extraClass} ${
+                      clickable ? 'cursor-pointer transition-opacity hover:opacity-80' : ''
+                    }`}
                     onClick={() => {
                       if (shouldSuppressClick()) return;
                       if (country && clickable) submitCountry(country);
@@ -258,10 +270,10 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
             }
           </ZoomableSvgMap>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-4 py-2 text-xs text-[#526075]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-4 py-2 text-xs text-[#526075] dark:border-[#243247] dark:bg-[#111B2E] dark:text-[#94A3B8]">
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-[#003082]" />
+                <span className="h-2.5 w-2.5 rounded-xs bg-[#003082] dark:bg-[#3B82F6]" />
                 <span>{targetName}</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -269,14 +281,14 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                 <span>{lang === 'nl' ? 'Gevonden' : 'Found'}</span>
               </span>
             </div>
-            <span className="text-[#003082]">
+            <span className="text-[#003082] dark:text-[#93C5FD]">
               {lang === 'nl' ? 'Scroll om te zoomen · klik of typ' : 'Scroll to zoom · click or type'}
             </span>
           </div>
         </div>
 
         {/* Input + Neighbor Checklist */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#D4DCE6] bg-white p-5 lg:col-span-5">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-5">
           <div>
             <FuzzySearchInput
               options={options}
@@ -298,10 +310,10 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                     key={iso}
                     className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${
                       isFound
-                        ? 'border-[#0D9488]/40 bg-[#ECFDF5] font-semibold text-[#0F1B2D]'
+                        ? 'border-[#0D9488]/40 bg-[#ECFDF5] font-semibold text-[#0F1B2D] dark:border-[#14B8A6]/40 dark:bg-[#0D2A29] dark:text-[#5EEAD4]'
                         : done
-                          ? 'border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A]'
-                          : 'border-dashed border-[#DCE3EC] bg-[#F7F8FA] text-[#94A3B8]'
+                          ? 'border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A] dark:border-[#3B82F6]/40 dark:bg-[#1E3A5F]/50 dark:text-[#93C5FD]'
+                          : 'border-dashed border-[#DCE3EC] bg-[#F7F8FA] text-[#94A3B8] dark:border-[#243247] dark:bg-[#151F32] dark:text-[#64748B]'
                     }`}
                   >
                     <span className="flex items-center gap-2 truncate">
@@ -318,8 +330,8 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
             </div>
 
             {wrongIso2s.length > 0 && (
-              <div className="mt-4 border-t border-[#EDF1F6] pt-3">
-                <div className="mb-1.5 text-xs font-medium text-[#64748B]">
+              <div className="mt-4 border-t border-[#EDF1F6] pt-3 dark:border-[#243247]">
+                <div className="mb-1.5 text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">
                   {lang === 'nl' ? 'Geen buurland:' : 'Not a neighbor:'}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -328,7 +340,7 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                     return (
                       <span
                         key={iso}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-xs font-medium text-[#B91C1C]"
+                        className="inline-flex items-center gap-1 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-xs font-medium text-[#B91C1C] dark:border-[#F87171]/40 dark:bg-[#2A1215] dark:text-[#FCA5A5]"
                       >
                         <XCircle className="h-3 w-3" aria-hidden="true" />
                         {c ? (lang === 'nl' ? c.nameNl : c.nameEn) : iso}
@@ -341,11 +353,11 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
           </div>
 
           {!done && (
-            <div className="mt-5 border-t border-[#EDF1F6] pt-3">
+            <div className="mt-5 border-t border-[#EDF1F6] pt-3 dark:border-[#243247]">
               <button
                 type="button"
                 onClick={handleGiveUp}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B] hover:text-[#DC2626]"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B] hover:text-[#DC2626] dark:text-[#94A3B8] dark:hover:text-[#F87171]"
               >
                 <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{lang === 'nl' ? 'Opgeven & antwoorden tonen' : 'Give up & reveal borders'}</span>

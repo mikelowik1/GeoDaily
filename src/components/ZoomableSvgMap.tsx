@@ -317,14 +317,14 @@ export const ZoomableSvgMap: React.FC<ZoomableSvgMapProps> = ({
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex flex-col overflow-hidden rounded-lg border border-[#CBD5E1] bg-white/95 shadow-sm backdrop-blur-xs">
+        <div className="flex flex-col overflow-hidden rounded-lg border border-[#CBD5E1] bg-white/95 shadow-sm backdrop-blur-xs dark:border-[#334155] dark:bg-[#111B2E]/95">
           <button
             type="button"
             onClick={() => handleZoomStep(1.6)}
             disabled={transform.scale >= maxScale - 0.01}
             aria-label={lang === 'nl' ? 'Inzoomen' : 'Zoom in'}
             title={lang === 'nl' ? 'Inzoomen' : 'Zoom in'}
-            className="flex h-8 w-8 items-center justify-center border-b border-[#E2E8F0] text-[#0F1B2D] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-8 w-8 items-center justify-center border-b border-[#E2E8F0] text-[#0F1B2D] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#243247] dark:text-[#E2E8F0] dark:hover:bg-[#1E293B]"
           >
             <ZoomIn className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -334,7 +334,7 @@ export const ZoomableSvgMap: React.FC<ZoomableSvgMapProps> = ({
             disabled={!isZoomed}
             aria-label={lang === 'nl' ? 'Uitzoomen' : 'Zoom out'}
             title={lang === 'nl' ? 'Uitzoomen' : 'Zoom out'}
-            className="flex h-8 w-8 items-center justify-center border-b border-[#E2E8F0] text-[#0F1B2D] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-8 w-8 items-center justify-center border-b border-[#E2E8F0] text-[#0F1B2D] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#243247] dark:text-[#E2E8F0] dark:hover:bg-[#1E293B]"
           >
             <ZoomOut className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -344,14 +344,14 @@ export const ZoomableSvgMap: React.FC<ZoomableSvgMapProps> = ({
             disabled={!isZoomed}
             aria-label={lang === 'nl' ? 'Zoom herstellen' : 'Reset zoom'}
             title={lang === 'nl' ? 'Zoom herstellen' : 'Reset zoom'}
-            className="flex h-8 w-8 items-center justify-center text-[#0F1B2D] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-8 w-8 items-center justify-center text-[#0F1B2D] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#E2E8F0] dark:hover:bg-[#1E293B]"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
 
         {isZoomed && (
-          <span className="rounded-md border border-[#CBD5E1] bg-white/95 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#003082] shadow-xs tabular-nums">
+          <span className="rounded-md border border-[#CBD5E1] bg-white/95 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#003082] shadow-xs tabular-nums dark:border-[#334155] dark:bg-[#111B2E]/95 dark:text-[#93C5FD]">
             {transform.scale.toFixed(1)}×
           </span>
         )}

@@ -71,7 +71,7 @@ export const TimeInput: React.FC<TimeInputProps> = ({
       <div className="flex items-baseline justify-between">
         <label
           htmlFor="reistijd-slider"
-          className="text-sm font-semibold text-[#334666]"
+          className="text-sm font-semibold text-[#334666] dark:text-[#CBD5E1]"
         >
           {lang === 'nl' ? 'Geschatte reistijd' : 'Estimated travel time'}
         </label>
@@ -86,7 +86,7 @@ export const TimeInput: React.FC<TimeInputProps> = ({
               setEditing(true);
             }
           }}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#003082] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003082]"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#003082] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003082] dark:text-[#93C5FD]"
         >
           {editing ? (
             <>
@@ -120,9 +120,11 @@ export const TimeInput: React.FC<TimeInputProps> = ({
               onChange={(e) => setHoursStr(e.target.value)}
               aria-label={lang === 'nl' ? 'Uren' : 'Hours'}
               autoFocus
-              className="font-mono-tabular w-16 rounded-lg border-2 border-[#003082] bg-white px-2.5 py-2 text-center text-2xl font-bold text-[#003082] focus:outline-none"
+              className="font-mono-tabular w-16 rounded-lg border-2 border-[#003082] bg-white px-2.5 py-2 text-center text-2xl font-bold text-[#003082] focus:outline-none dark:border-[#60A5FA] dark:bg-[#0B1220] dark:text-[#F8FAFC]"
             />
-            <span className="font-display text-lg font-bold text-[#4B5D7A]">{hourUnit}</span>
+            <span className="font-display text-lg font-bold text-[#4B5D7A] dark:text-[#94A3B8]">
+              {hourUnit}
+            </span>
             <input
               type="number"
               min={0}
@@ -130,12 +132,14 @@ export const TimeInput: React.FC<TimeInputProps> = ({
               value={minsStr}
               onChange={(e) => setMinsStr(e.target.value)}
               aria-label={lang === 'nl' ? 'Minuten' : 'Minutes'}
-              className="font-mono-tabular w-20 rounded-lg border-2 border-[#003082] bg-white px-2.5 py-2 text-center text-2xl font-bold text-[#003082] focus:outline-none"
+              className="font-mono-tabular w-20 rounded-lg border-2 border-[#003082] bg-white px-2.5 py-2 text-center text-2xl font-bold text-[#003082] focus:outline-none dark:border-[#60A5FA] dark:bg-[#0B1220] dark:text-[#F8FAFC]"
             />
-            <span className="font-display text-lg font-bold text-[#4B5D7A]">m</span>
+            <span className="font-display text-lg font-bold text-[#4B5D7A] dark:text-[#94A3B8]">
+              m
+            </span>
             <button
               type="submit"
-              className="ml-1 rounded-lg bg-[#003082] px-3 py-2 text-sm font-semibold text-white hover:bg-[#002363]"
+              className="ml-1 rounded-lg bg-[#003082] px-3 py-2 text-sm font-semibold text-white hover:bg-[#002363] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
             >
               OK
             </button>
@@ -154,7 +158,7 @@ export const TimeInput: React.FC<TimeInputProps> = ({
                 ? 'Klik om zelf uren en minuten in te typen'
                 : 'Click to type hours and minutes'
             }
-            className="font-mono-tabular group rounded-xl px-4 py-1 text-5xl font-bold tracking-tight text-[#003082] transition-colors hover:bg-[#F0F4FA]"
+            className="font-mono-tabular group rounded-xl px-4 py-1 text-5xl font-bold tracking-tight text-[#003082] transition-colors hover:bg-[#F0F4FA] dark:text-[#FFC917] dark:hover:bg-[#1E293B]"
           >
             {formatTime(value, lang)}
           </button>
@@ -178,11 +182,11 @@ export const TimeInput: React.FC<TimeInputProps> = ({
             }
           }}
           style={{
-            background: `linear-gradient(to right, #003082 0%, #003082 ${progressPct}%, #D5DFEC ${progressPct}%, #D5DFEC 100%)`,
+            background: `linear-gradient(to right, #2563EB 0%, #2563EB ${progressPct}%, #64748B55 ${progressPct}%, #64748B55 100%)`,
           }}
           className="spoor-slider"
         />
-        <div className="font-mono-tabular mt-2 flex justify-between text-[11px] text-[#64748B]">
+        <div className="font-mono-tabular mt-2 flex justify-between text-[11px] text-[#64748B] dark:text-[#94A3B8]">
           {ticks.map((t) => (
             <button
               key={t.val}
@@ -191,7 +195,7 @@ export const TimeInput: React.FC<TimeInputProps> = ({
                 onChange(t.val);
                 onNudgeSound?.();
               }}
-              className="hover:text-[#003082]"
+              className="hover:text-[#003082] dark:hover:text-[#FFC917]"
             >
               {t.label}
             </button>
@@ -206,7 +210,7 @@ export const TimeInput: React.FC<TimeInputProps> = ({
             key={delta}
             type="button"
             onClick={() => handleNudge(delta)}
-            className="font-mono-tabular min-h-[40px] rounded-lg border border-[#DDE4EE] bg-[#F8FAFC] py-2 text-xs font-semibold text-[#1E3356] transition-colors hover:border-[#003082] hover:bg-[#EEF3FA] active:scale-[0.98]"
+            className="font-mono-tabular min-h-[40px] rounded-lg border border-[#DDE4EE] bg-[#F8FAFC] py-2 text-xs font-semibold text-[#1E3356] transition-colors hover:border-[#003082] hover:bg-[#EEF3FA] active:scale-[0.98] dark:border-[#243247] dark:bg-[#151F32] dark:text-[#E2E8F0] dark:hover:border-[#60A5FA] dark:hover:bg-[#1E293B]"
           >
             {delta > 0 ? `+${delta}m` : `${delta}m`}
           </button>
@@ -216,7 +220,7 @@ export const TimeInput: React.FC<TimeInputProps> = ({
       <button
         type="button"
         onClick={onSubmit}
-        className="mt-6 w-full rounded-xl bg-[#003082] px-6 py-3.5 text-base font-bold text-white transition-all hover:bg-[#002363] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003082]"
+        className="mt-6 w-full rounded-xl bg-[#003082] px-6 py-3.5 text-base font-bold text-white transition-all hover:bg-[#002363] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003082] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
       >
         {lang === 'nl' ? 'Raad reistijd' : 'Lock travel time'}
       </button>

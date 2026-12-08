@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { geoInterpolate, geoNaturalEarth1, geoPath } from 'd3-geo';
 import { Lang } from '../data/i18n';
 import { generatePinpointerCities, generateSpoordleRounds, RegionFilter } from '../engine/gameLogic';
+import { generateAntipodeRounds, generatePhysicalAtlasRounds } from '../engine/realGeoLogic';
 import { cleanStationName, formatTime } from '../engine/spoordleLogic';
 import { RoundSubmission } from '../engine/multiplayerTypes';
 import { getWorldFeatures } from '../utils/worldGeo';
@@ -30,23 +31,23 @@ export const SpoordleMultiAvatarReveal: React.FC<SpoordleMultiRevealProps> = ({
   const toPercent = (min: number) => `${Math.max(2, Math.min(98, (min / maxMinutes) * 100))}%`;
 
   return (
-    <div className="rounded-xl border border-[#DCE3EC] bg-[#F7F8FA] p-5">
+    <div className="rounded-xl border border-[#DCE3EC] bg-[#F7F8FA] p-5 dark:border-[#243248] dark:bg-[#0D1627]">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-xs font-medium text-[#526075]">
+          <div className="text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             {lang === 'nl' ? 'Spoor-dle Vergelijking' : 'Spoor-dle Multi-Player Reveal'}
           </div>
-          <div className="font-display text-base font-bold text-[#0F1B2D]">
+          <div className="font-display text-base font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
             {startName} ➔ {endName}
           </div>
         </div>
-        <div className="font-mono text-sm font-bold text-[#003082] tabular-nums">
+        <div className="font-mono text-sm font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
           NS: {formatTime(route.reistijd, lang)}
         </div>
       </div>
 
       {/* Shared Time Slider with All Friends' Labeled Avatars */}
-      <div className="relative mb-6 mt-12 h-3 rounded-full bg-[#DCE3EC]">
+      <div className="relative mb-6 mt-12 h-3 rounded-full bg-[#DCE3EC] dark:bg-[#243248]">
         {/* True NS Time Pin */}
         <div
           className="absolute -top-6 flex -translate-x-1/2 flex-col items-center"
@@ -55,7 +56,7 @@ export const SpoordleMultiAvatarReveal: React.FC<SpoordleMultiRevealProps> = ({
           <span className="whitespace-nowrap rounded bg-[#003082] px-2 py-0.5 font-mono text-[10px] font-bold text-[#FFC917] tabular-nums">
             NS {formatTime(route.reistijd, lang)}
           </span>
-          <div className="h-8 w-1 rounded-full bg-[#003082]" />
+          <div className="h-8 w-1 rounded-full bg-[#003082] dark:bg-[#FFC917]" />
         </div>
 
         {/* Friend Estimates */}
@@ -76,7 +77,7 @@ export const SpoordleMultiAvatarReveal: React.FC<SpoordleMultiRevealProps> = ({
               >
                 {sub.displayName.slice(0, 2).toUpperCase()}
               </div>
-              <span className="mt-0.5 whitespace-nowrap font-mono text-[10px] font-semibold text-[#0F1B2D] tabular-nums">
+              <span className="mt-0.5 whitespace-nowrap font-mono text-[10px] font-semibold text-[#0F1B2D] tabular-nums dark:text-[#E2E8F0]">
                 {sub.displayName} ({formatTime(est, lang)}
                 {gotBonus ? ' +🚆' : ''})
               </span>
@@ -85,7 +86,7 @@ export const SpoordleMultiAvatarReveal: React.FC<SpoordleMultiRevealProps> = ({
         })}
       </div>
 
-      <div className="mt-20 flex justify-between font-mono text-[11px] text-[#64748B] tabular-nums">
+      <div className="mt-20 flex justify-between font-mono text-[11px] text-[#64748B] tabular-nums dark:text-[#94A3B8]">
         <span>0m</span>
         <span>{Math.round(maxMinutes * 0.25)}m</span>
         <span>{Math.round(maxMinutes * 0.5)}m</span>
@@ -101,6 +102,7 @@ interface PinpointerMultiRevealProps {
   region: RegionFilter;
   submissions: RoundSubmission[];
   lang: Lang;
+  variant?: 'pinpointer' | 'physicalatlas' | 'antipode';
 }
 
 export const PinpointerMultiPinReveal: React.FC<PinpointerMultiRevealProps> = ({
@@ -108,31 +110,61 @@ export const PinpointerMultiPinReveal: React.FC<PinpointerMultiRevealProps> = ({
   region,
   submissions,
   lang,
+  variant = 'pinpointer',
 }) => {
-  const city = useMemo(() => generatePinpointerCities(roundSeed, 1, region)[0], [roundSeed, region]);
+  const target = useMemo(() => {
+    if (variant === 'physicalatlas') {
+      const f = generatePhysicalAtlasRounds(roundSeed, 1, region)[0];
+      return {
+        title: lang === 'nl' ? f.nameNl : f.nameEn,
+        subtitle: lang === 'nl' ? f.hintNl : f.hintEn,
+        lat: f.lat,
+        lon: f.lon,
+      };
+    }
+    if (variant === 'antipode') {
+      const a = generateAntipodeRounds(roundSeed, 1)[0];
+      return {
+        title:
+          lang === 'nl'
+            ? `Tegenvoeter van ${a.origin.nameNl}`
+            : `Antipode of ${a.origin.nameEn}`,
+        subtitle: lang === 'nl' ? a.origin.countryNl : a.origin.countryEn,
+        lat: a.antipodeLat,
+        lon: a.antipodeLon,
+      };
+    }
+    const city = generatePinpointerCities(roundSeed, 1, region)[0];
+    return {
+      title: lang === 'nl' ? city.nameNl : city.nameEn,
+      subtitle: lang === 'nl' ? city.countryNl : city.countryEn,
+      lat: city.lat,
+      lon: city.lon,
+    };
+  }, [roundSeed, region, variant, lang]);
+
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
   const projection = useMemo(() => {
-    if (region === 'Europe') {
+    if (region === 'Europe' && variant !== 'antipode') {
       return geoNaturalEarth1().center([14, 53]).scale(680).translate([430, 220]);
     }
     return geoNaturalEarth1().scale(158).translate([430, 225]);
-  }, [region]);
+  }, [region, variant]);
 
   const paths = useMemo(() => {
     const pathGen = geoPath(projection);
     return worldFeatures.map((f) => ({ id: f.featureKey, d: pathGen(f) ?? '' }));
   }, [worldFeatures, projection]);
 
-  const targetPt = projection([city.lon, city.lat]);
+  const targetPt = projection([target.lon, target.lat]);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#DCE3EC] bg-[#DDE9F5]">
-      <div className="flex items-center justify-between border-b border-[#DCE3EC] bg-white px-4 py-2.5">
-        <span className="font-display text-sm font-bold text-[#0F1B2D]">
-          {lang === 'nl' ? city.nameNl : city.nameEn} ·{' '}
-          {lang === 'nl' ? city.countryNl : city.countryEn}
+    <div className="overflow-hidden rounded-xl border border-[#DCE3EC] bg-[#DDE9F5] dark:border-[#243248] dark:bg-[#0E1E36]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EC] bg-white px-4 py-2.5 dark:border-[#243248] dark:bg-[#111B2E]">
+        <span className="font-display text-sm font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
+          {target.title} · <span className="font-sans font-normal text-[#526075] dark:text-[#94A3B8]">{target.subtitle}</span>
         </span>
-        <span className="text-xs text-[#526075]">
+        <span className="text-xs text-[#526075] dark:text-[#94A3B8]">
           {submissions.length} {lang === 'nl' ? 'spelers gepind' : 'player pins'}
         </span>
       </div>
@@ -140,7 +172,7 @@ export const PinpointerMultiPinReveal: React.FC<PinpointerMultiRevealProps> = ({
         width={860}
         height={400}
         svgClassName="h-[260px] w-full sm:h-[320px]"
-        ariaLabel="Multiplayer city pins reveal map"
+        ariaLabel="Multiplayer pins reveal map"
         lang={lang}
         maxScale={10}
         resetKey={roundSeed}
@@ -170,7 +202,7 @@ export const PinpointerMultiPinReveal: React.FC<PinpointerMultiRevealProps> = ({
                 const pt = projection([lon, lat]);
                 if (!pt || !targetPt) return null;
 
-                const interp = geoInterpolate([lon, lat], [city.lon, city.lat]);
+                const interp = geoInterpolate([lon, lat], [target.lon, target.lat]);
                 const arcPts: string[] = [];
                 for (let i = 0; i <= 24; i++) {
                   const p = projection(interp(i / 24));
@@ -208,7 +240,7 @@ export const PinpointerMultiPinReveal: React.FC<PinpointerMultiRevealProps> = ({
                 );
               })}
 
-              {/* True City Marker */}
+              {/* True Target Marker */}
               {targetPt && (
                 <g transform={`translate(${targetPt[0]}, ${targetPt[1]})`}>
                   <circle r={11 * markerFactor} fill="#0D9488" opacity="0.25" />

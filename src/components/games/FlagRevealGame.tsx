@@ -146,15 +146,15 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
   const body = (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* 6-Tile Masked Flag Canvas */}
-      <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 lg:col-span-6">
-        <div className="mb-3 flex items-center justify-between text-xs font-medium text-[#526075]">
+      <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-6">
+        <div className="mb-3 flex items-center justify-between text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
           <span>
             {lang === 'nl' ? 'Tegels geopend' : 'Tiles revealed'}: {revealedTileSet.size} / 6
           </span>
-          {done && <span className="font-semibold text-[#003082]">{targetName}</span>}
+          {done && <span className="font-semibold text-[#003082] dark:text-[#93C5FD]">{targetName}</span>}
         </div>
 
-        <div className="relative mx-auto aspect-[3/2] w-full max-w-[460px] overflow-hidden rounded-xl border border-[#CBD5E1] bg-[#E2E8F0] shadow-xs">
+        <div className="relative mx-auto aspect-[3/2] w-full max-w-[460px] overflow-hidden rounded-xl border border-[#CBD5E1] bg-[#E2E8F0] shadow-xs dark:border-[#334155] dark:bg-[#1E293B]">
           <SvgFlag iso2={target.iso2} title={done ? targetName : 'Hidden mystery flag'} />
 
           {/* 3x2 animated tile mask */}
@@ -164,7 +164,7 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
               return (
                 <div
                   key={tileIdx}
-                  className={`flex items-center justify-center border border-white/25 bg-[#0F1B2D] text-sm font-mono font-semibold text-white/70 transition-all duration-300 ${
+                  className={`flex items-center justify-center border border-white/25 bg-[#0F1B2D] font-mono text-sm font-semibold text-white/70 transition-all duration-300 dark:border-white/15 dark:bg-[#0B1220] dark:text-[#94A3B8] ${
                     isOpen ? 'pointer-events-none scale-90 opacity-0' : 'opacity-100'
                   }`}
                 >
@@ -177,8 +177,8 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
       </div>
 
       {/* Guess Input & Clues */}
-      <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 lg:col-span-6">
-        <div className="mb-3 text-xs font-medium text-[#526075]">
+      <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-6">
+        <div className="mb-3 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
           {lang === 'nl' ? 'Pogingen' : 'Attempts'}: {guesses.length} / {MAX_GUESSES}
         </div>
 
@@ -199,7 +199,7 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
               return (
                 <div
                   key={idx}
-                  className="flex h-11 items-center rounded-lg border border-dashed border-[#DCE3EC] px-3.5 text-xs text-[#94A3B8]"
+                  className="flex h-11 items-center rounded-lg border border-dashed border-[#DCE3EC] px-3.5 text-xs text-[#94A3B8] dark:border-[#243247] dark:text-[#64748B]"
                 >
                   {lang === 'nl' ? `Tegel ${idx + 1}` : `Tile ${idx + 1}`}
                 </div>
@@ -208,18 +208,18 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
             return (
               <div
                 key={g.guess.iso2}
-                className="flex items-center justify-between rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3.5 py-2.5 text-sm"
+                className="flex items-center justify-between rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3.5 py-2.5 text-sm dark:border-[#243247] dark:bg-[#151F32]"
               >
-                <span className="font-semibold text-[#0F1B2D]">
+                <span className="font-semibold text-[#0F1B2D] dark:text-white">
                   {lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}
                 </span>
                 <span
                   className={`font-mono text-xs font-semibold tabular-nums ${
                     g.isCorrect
                       ? colorblind
-                        ? 'text-[#0072B2]'
-                        : 'text-[#0D9488]'
-                      : 'text-[#526075]'
+                        ? 'text-[#0072B2] dark:text-[#38BDF8]'
+                        : 'text-[#0D9488] dark:text-[#2DD4BF]'
+                      : 'text-[#526075] dark:text-[#CBD5E1]'
                   }`}
                 >
                   {g.isCorrect

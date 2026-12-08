@@ -17,10 +17,27 @@ export type GameId =
   | 'coordduel'
   | 'climatedetective'
   | 'physicalatlas'
-  | 'antipode';
+  | 'antipode'
+  | 'nlwater';
+
+export type GameCategory = 'maps' | 'countries' | 'science' | 'rail';
+export type GameCategoryFilter = 'all' | GameCategory;
+
+export const GAME_CATEGORIES: readonly {
+  id: GameCategoryFilter;
+  labelEn: string;
+  labelNl: string;
+}[] = [
+  { id: 'all', labelEn: 'All', labelNl: 'Alle' },
+  { id: 'maps', labelEn: 'Maps & Pinpointing', labelNl: 'Kaarten & Prikken' },
+  { id: 'countries', labelEn: 'Countries & Borders', labelNl: 'Landen & Grenzen' },
+  { id: 'science', labelEn: 'Climate & Coordinates', labelNl: 'Klimaat & Coördinaten' },
+  { id: 'rail', labelEn: 'NL Rail', labelNl: 'NL Spoor' },
+];
 
 export interface GameMeta {
   id: GameId;
+  category: GameCategory;
   nameEn: string;
   nameNl: string;
   subtitleEn: string;
@@ -34,6 +51,7 @@ export interface GameMeta {
 export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'spoordle',
+    category: 'rail',
     nameEn: 'Spoor-dle',
     nameNl: 'Spoor-dle',
     subtitleEn: 'Dutch NS rail travel times & transfer stations',
@@ -47,8 +65,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'silhouette',
+    category: 'countries',
     nameEn: 'Silhouette Guesser',
-    nameNl: ' omtrek-Raadspel',
+    nameNl: 'Omtrek-Raadspel',
     subtitleEn: 'Identify the mystery country from its outline',
     subtitleNl: 'Herken het mysterieland aan de landomtrek',
     rulesEn:
@@ -59,6 +78,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'heatmap',
+    category: 'maps',
     nameEn: 'Heat Map',
     nameNl: 'Warmtekaart',
     subtitleEn: 'Shade countries warmer or colder to find the target',
@@ -71,6 +91,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'borderroute',
+    category: 'countries',
     nameEn: 'Border Route',
     nameNl: 'Grensroute',
     subtitleEn: 'Connect Country A to Country B via bordering nations',
@@ -83,6 +104,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'flagreveal',
+    category: 'countries',
     nameEn: 'Flag Reveal',
     nameNl: 'Vlag Onthullen',
     subtitleEn: 'Uncover 6 hidden flag tiles with distance clues',
@@ -95,6 +117,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'pinpointer',
+    category: 'maps',
     nameEn: 'Map Pinpointer',
     nameNl: 'Kaartprikker',
     subtitleEn: 'Drop pins on 5 world cities on a label-free map',
@@ -107,6 +130,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'geogrid',
+    category: 'countries',
     nameEn: 'GeoGrid 3×3',
     nameNl: 'GeoGrid 3×3',
     subtitleEn: 'Match row and column geography constraints',
@@ -119,6 +143,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'capitaldeduction',
+    category: 'countries',
     nameEn: 'Capital & Stats',
     nameNl: 'Hoofdstad & Feiten',
     subtitleEn: 'Deduce a nation from currency, language & population',
@@ -131,6 +156,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'higherlower',
+    category: 'countries',
     nameEn: 'Higher or Lower',
     nameNl: 'Hoger of Lager',
     subtitleEn: 'Compare population and land area across 10 nation duels',
@@ -143,6 +169,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'neighborrush',
+    category: 'countries',
     nameEn: 'Neighbor Rush',
     nameNl: 'Buurlanden Race',
     subtitleEn: 'Name every bordering country of the highlighted nation',
@@ -155,6 +182,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'distanceduel',
+    category: 'maps',
     nameEn: 'Distance Duel',
     nameNl: 'Afstandsduel',
     subtitleEn: 'Decide which of two world cities is closer to the target',
@@ -167,6 +195,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'capitalsprint',
+    category: 'countries',
     nameEn: 'Capital Sprint',
     nameNl: 'Hoofdsteden Sprint',
     subtitleEn: '60-second rapid-fire world capitals quiz with streak bonuses',
@@ -179,6 +208,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'stationpinpointer',
+    category: 'rail',
     nameEn: 'NS Station Pinpointer',
     nameNl: 'NS Station Prikker',
     subtitleEn: 'Locate 5 Dutch NS railway stations on a label-free NL map',
@@ -191,6 +221,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'coordduel',
+    category: 'science',
     nameEn: 'Latitude & Meridian Showdown',
     nameNl: 'Breedte- & Lengtegraad Duel',
     subtitleEn: 'Which city is further north or east? Beat cartographic illusions',
@@ -203,6 +234,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'climatedetective',
+    category: 'science',
     nameEn: 'Climate Detective',
     nameNl: 'Klimaatdetective',
     subtitleEn: 'Identify world cities from Walter-Lieth climographs & Köppen clues',
@@ -215,6 +247,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'physicalatlas',
+    category: 'science',
     nameEn: 'Physical Atlas',
     nameNl: 'Fysische Atlas',
     subtitleEn: 'Pinpoint iconic straits, mountain ranges, deserts, deltas & trenches',
@@ -227,6 +260,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'antipode',
+    category: 'maps',
     nameEn: 'Antipode Hunter',
     nameNl: 'Tegenvoeter Jager',
     subtitleEn: 'Tunnel through Earth’s center to pinpoint the opposite side of the globe',
@@ -237,22 +271,35 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
       'Vanaf een startstad op de wereldkaart prik je de plek aan de exact andere kant van de aarde (-breedtegraad, lengtegraad ±180°). Tot 1.000 punten per ronde over 5 steden.',
     maxScore: 5000,
   },
+  {
+    id: 'nlwater',
+    category: 'maps',
+    nameEn: 'Dutch Waters & Landscapes',
+    nameNl: 'NL Wateren & Landschap',
+    subtitleEn: 'Pinpoint Dutch rivers, lakes, estuaries, Delta Works & glacial ridges',
+    subtitleNl: 'Prik Nederlandse rivieren, meren, Deltawerken, stuwwallen & eilanden',
+    rulesEn:
+      'Zoom and drop pins on a label-free physical map of the Netherlands across 5 iconic rivers, lakes, estuaries, islands, and landscapes. Within 8 km awards 1,000 points; optional province hints cost 100 points. Learn a short geography fact after every round.',
+    rulesNl:
+      'Zoom in en plaats pinnen op een blinde fysische kaart van Nederland bij 5 bekende rivieren, meren, Deltawerken, Waddeneilanden en stuwwallen. Binnen 8 km levert 1.000 punten op; een optionele provinciehint kost 100 punten. Na elke ronde krijg je een korte aardrijkskunde-uitleg.',
+    maxScore: 5000,
+  },
 ];
 
-// Clean up any accidental leading space
 export function getGameName(meta: GameMeta, lang: Lang): string {
-  if (meta.id === 'silhouette' && lang === 'nl') return 'Omtrek-Raadspel';
   return lang === 'nl' ? meta.nameNl : meta.nameEn;
 }
 
 export const UI_TEXT = {
   en: {
-    brand: 'Atlas & Spoor',
+    brand: 'dailyglobe.nl',
     navHub: 'Daily Hub',
     navPractice: 'Practice',
     navArchive: 'Archive',
     navFriends: 'Friends',
     dailyGauntlet: 'Daily Gauntlet',
+    miniDaily: 'Mini Daily 5',
+    dailyChallenges: 'Daily Challenges',
     nextResetIn: 'Next dailies in',
     streakDays: 'day streak',
     completedToday: 'completed today',
@@ -263,6 +310,7 @@ export const UI_TEXT = {
     inProgress: 'In progress',
     completed: 'Completed',
     playDaily: 'Play Daily',
+    play: 'Play',
     replayView: 'View Result',
     continuePlay: 'Continue',
     backToHub: 'Back to Hub',
@@ -270,6 +318,8 @@ export const UI_TEXT = {
     stats: 'Stats',
     colorblind: 'Colorblind Palette',
     soundFx: 'Sound FX',
+    darkMode: 'Dark Mode',
+    lightMode: 'Light Mode',
     guestProfile: 'Player Name',
     submitGuess: 'Submit Guess',
     lockEstimate: 'Lock Travel Time',
@@ -285,12 +335,15 @@ export const UI_TEXT = {
     copied: 'Copied to clipboard',
     playAgain: 'Play New Seed',
     nextGauntlet: 'Next Gauntlet Game',
+    nextMiniDaily: 'Next in Mini Daily 5',
     gauntletComplete: 'Daily Gauntlet Complete',
     gauntletSubtitle: 'All unplayed dailies chained back-to-back with one combined summary card.',
+    miniDailyComplete: 'Mini Daily 5 Complete',
+    miniDailySubtitle: 'Today’s rotating 5-game daily sprint — identical for every player worldwide.',
     archiveTitle: 'Daily Archive',
-    archiveSubtitle: 'Replay any past daily puzzle from the deterministic archive calendar.',
+    archiveSubtitle: 'Replay any past daily puzzle or Mini Daily 5 from the calendar.',
     practiceTitle: 'Unlimited Practice',
-    practiceSubtitle: 'Train any game endlessly with fresh seeds and regional filters.',
+    practiceSubtitle: 'Train any game endlessly with fresh seeds, category filters, and regional scopes.',
     friendsTitle: 'Play with Friends',
     friendsSubtitle: 'Private invite-only matches via 6-character codes or shareable links. Zero public matchmaking.',
     createAsync: 'Async Challenge',
@@ -307,12 +360,14 @@ export const UI_TEXT = {
     guessPlaceholderStation: "Type a Dutch station (e.g. Utrecht CS, Den Bosch, 's-Gravenhage)...",
   },
   nl: {
-    brand: 'Atlas & Spoor',
+    brand: 'dailyglobe.nl',
     navHub: 'Dagelijks',
     navPractice: 'Oefenen',
     navArchive: 'Archief',
     navFriends: 'Vrienden',
     dailyGauntlet: 'Dagelijkse Marathon',
+    miniDaily: 'Kleine Daily 5',
+    dailyChallenges: 'Dagelijkse Uitdagingen',
     nextResetIn: 'Nieuwe puzzels over',
     streakDays: 'dagen reeks',
     completedToday: 'vandaag voltooid',
@@ -323,6 +378,7 @@ export const UI_TEXT = {
     inProgress: 'Bezig',
     completed: 'Voltooid',
     playDaily: 'Speel Dagelijks',
+    play: 'Speel',
     replayView: 'Bekijk Uitslag',
     continuePlay: 'Verder spelen',
     backToHub: 'Terug naar Overzicht',
@@ -330,6 +386,8 @@ export const UI_TEXT = {
     stats: 'Statistieken',
     colorblind: 'Kleurenblind-palet',
     soundFx: 'Geluid',
+    darkMode: 'Donkere modus',
+    lightMode: 'Lichte modus',
     guestProfile: 'Spelersnaam',
     submitGuess: 'Bevestig Gok',
     lockEstimate: 'Bevestig Reistijd',
@@ -345,12 +403,15 @@ export const UI_TEXT = {
     copied: 'Gekopieerd naar klembord',
     playAgain: 'Nieuwe Oefenronde',
     nextGauntlet: 'Volgende Marathon-spel',
+    nextMiniDaily: 'Volgende in Kleine Daily 5',
     gauntletComplete: 'Dagelijkse Marathon Voltooid',
     gauntletSubtitle: 'Alle openstaande dagelijkse spellen achter elkaar met één gecombineerde uitslagkaart.',
+    miniDailyComplete: 'Kleine Daily 5 Voltooid',
+    miniDailySubtitle: 'De wisselende 5-spellen sprint van vandaag — gelijk voor elke speler wereldwijd.',
     archiveTitle: 'Dagelijks Archief',
-    archiveSubtitle: 'Speel elke eerdere dagelijkse puzzel opnieuw via de archiefkalender.',
+    archiveSubtitle: 'Speel elke eerdere dagelijkse puzzel of Kleine Daily 5 opnieuw via de kalender.',
     practiceTitle: 'Onbeperkt Oefenen',
-    practiceSubtitle: 'Oefen elk spel eindeloos met nieuwe zaden en regiofilters.',
+    practiceSubtitle: 'Oefen elk spel eindeloos met nieuwe zaden, categorie- en regiofilters.',
     friendsTitle: 'Speel met Vrienden',
     friendsSubtitle: 'Alleen op uitnodiging via 6-tekencode of deellink. Geen openbare matchmaking.',
     createAsync: 'Asynchrone Uitdaging',

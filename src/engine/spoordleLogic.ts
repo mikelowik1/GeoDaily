@@ -373,9 +373,135 @@ export function getMaxScoreForRoutes(routes: readonly RouteItem[]): number {
   );
 }
 
+export const SPOORDLE_START_DATE = new Date('2026-08-14T00:00:00');
+
 /**
- * Deterministically picks `count` unique NS routes from the authentic 2,500-route dataset.
- * For 5-round daily sessions, guarantees at least 1 direct train and at least 2 transfer trains.
+ * Exact spoordle.nl day number since Dag #1 (14-08-2026, local time).
+ */
+export function getDayNumber(referenceDate: Date | string = new Date()): number {
+  const now =
+    typeof referenceDate === 'string'
+      ? new Date(`${referenceDate}T00:00:00`)
+      : referenceDate;
+  const diffTime = now.getTime() - SPOORDLE_START_DATE.getTime();
+  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
+  return diffDays > 0 ? diffDays : 1;
+}
+
+/**
+ * Exact spoordle.nl seed format: DD-MM-JJJJ with leading zeros (e.g. "14-08-2026" for Day #1).
+ */
+export function getDateStringForDay(dayNum: number): string {
+  const date = new Date(SPOORDLE_START_DATE.getTime());
+  date.setDate(date.getDate() + (dayNum - 1));
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yyyy = date.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
+
+/**
+ * Returns ISO YYYY-MM-DD date string for a given Spoor-dle day number.
+ */
+export function getIsoDateForDay(dayNum: number): string {
+  const date = new Date(SPOORDLE_START_DATE.getTime());
+  date.setDate(date.getDate() + (dayNum - 1));
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yyyy = date.getFullYear();
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+const SHORT_MONTHS_NL = [
+  'jan',
+  'feb',
+  'mrt',
+  'apr',
+  'mei',
+  'jun',
+  'jul',
+  'aug',
+  'sep',
+  'okt',
+  'nov',
+  'dec',
+];
+const SHORT_MONTHS_EN = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+export function formatShortDateForDay(dayNum: number, lang: Lang = 'nl'): string {
+  const date = new Date(SPOORDLE_START_DATE.getTime());
+  date.setDate(date.getDate() + (dayNum - 1));
+  const months = lang === 'nl' ? SHORT_MONTHS_NL : SHORT_MONTHS_EN;
+  return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+/**
+ * Exact spoordle.nl string-hash + LCG + draw-without-replacement (splice) generator.
+ */
+export function generateRoutesFromLcgSeed(
+  seedStr: string,
+  count = DAILY_ROUNDS,
+  allRoutes: readonly RouteItem[] = SPOORDLE_ROUTES
+): RouteItem[] {
+  if (!allRoutes.length) return [];
+
+  // 1. Seed-string omzetten naar 32-bit hash (exact spoordle.nl)
+  let hash = 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash = seedStr.charCodeAt(i) + ((hash << 5) - hash);
+  }
+
+  // 2. Deterministische LCG-generator (exact spoordle.nl)
+  const m = 0x80000000;
+  const a = 1103515245;
+  const c = 12345;
+  let state = Math.abs(hash) || 1;
+  function nextInt(): number {
+    state = (a * state + c) % m;
+    return state;
+  }
+
+  // 3. Unieke routes trekken zonder terugleggen (splice)
+  const selected: RouteItem[] = [];
+  const tempRoutes = [...allRoutes];
+  const drawCount = Math.min(count, tempRoutes.length);
+  for (let i = 0; i < drawCount; i++) {
+    const index = nextInt() % tempRoutes.length;
+    selected.push(tempRoutes[index]);
+    tempRoutes.splice(index, 1);
+  }
+  return selected;
+}
+
+/**
+ * Exact spoordle.nl daily route generator: produces identical 5 routes for every dayNum.
+ */
+export function generateDailyRoutes(
+  dayNum: number,
+  allRoutes: readonly RouteItem[] = SPOORDLE_ROUTES
+): RouteItem[] {
+  return generateRoutesFromLcgSeed(getDateStringForDay(dayNum), DAILY_ROUNDS, allRoutes);
+}
+
+/**
+ * Generates Spoor-dle routes for a seed.
+ * - For ISO daily/archive date seeds (YYYY-MM-DD) on the full 2,500-route dataset,
+ *   uses the exact spoordle.nl DD-MM-YYYY hash + LCG + splice algorithm so daily
+ *   challenges match spoordle.nl 1-to-1.
+ * - For practice/survival/challenge seeds, uses the same LCG or seeded RNG on the filtered pool.
  */
 export function generateSpoordleRoutes(
   seed: string,
@@ -383,51 +509,45 @@ export function generateSpoordleRoutes(
   pool: readonly RouteItem[] = SPOORDLE_ROUTES
 ): RouteItem[] {
   const usable = pool.length > 0 ? pool : SPOORDLE_ROUTES;
-  const rng = createSeededRng(`spoordle-orig:${seed}`);
-  const picked: RouteItem[] = [];
-  const usedPairs = new Set<string>();
 
-  const directPool = usable.filter((r) => !r.overstappen || r.overstappen.length === 0);
-  const transferPool = usable.filter((r) => r.overstappen && r.overstappen.length > 0);
-
-  const tryAdd = (source: readonly RouteItem[]): boolean => {
-    if (source.length === 0) return false;
-    for (let t = 0; t < 40; t++) {
-      const candidate = source[Math.floor(rng() * source.length)];
-      const key = [
-        cleanStationName(candidate.vertrek).toLowerCase(),
-        cleanStationName(candidate.aankomst).toLowerCase(),
-      ]
-        .sort()
-        .join('::');
-      if (!usedPairs.has(key)) {
-        usedPairs.add(key);
-        picked.push(candidate);
-        return true;
-      }
-    }
-    return false;
-  };
-
-  if (count >= 5 && directPool.length > 0 && transferPool.length > 0) {
-    // Classic Spoor-dle daily balance: 1 guaranteed direct + 3 transfer + 1 wild
-    tryAdd(directPool);
-    tryAdd(transferPool);
-    tryAdd(transferPool);
-    tryAdd(transferPool);
-    tryAdd(usable);
-    // Deterministic Fisher-Yates shuffle so the direct train isn't always round 1
-    for (let i = picked.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [picked[i], picked[j]] = [picked[j], picked[i]];
-    }
-  } else {
-    while (picked.length < count) {
-      if (!tryAdd(usable)) break;
-    }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(seed)) {
+    const [yyyy, mm, dd] = seed.split('-');
+    const ddMmYyyy = `${dd}-${mm}-${yyyy}`;
+    return generateRoutesFromLcgSeed(ddMmYyyy, count, usable);
   }
 
+  if (seed.startsWith('challenge:')) {
+    return generateRoutesFromLcgSeed(seed.slice('challenge:'.length), count, usable);
+  }
+
+  const rng = createSeededRng(`spoordle-practice:${seed}`);
+  const tempRoutes = [...usable];
+  const picked: RouteItem[] = [];
+  const drawCount = Math.min(count, tempRoutes.length);
+  for (let i = 0; i < drawCount; i++) {
+    const idx = Math.floor(rng() * tempRoutes.length);
+    picked.push(tempRoutes[idx]);
+    tempRoutes.splice(idx, 1);
+  }
   return picked;
+}
+
+export function getRouteComposition(routes: readonly RouteItem[]): {
+  directCount: number;
+  transferCount: number;
+  maxScore: number;
+} {
+  let directCount = 0;
+  let transferCount = 0;
+  for (const r of routes) {
+    if (r.overstappen && r.overstappen.length > 0) transferCount += 1;
+    else directCount += 1;
+  }
+  return {
+    directCount,
+    transferCount,
+    maxScore: getMaxScoreForRoutes(routes),
+  };
 }
 
 export function buildSpoordleShareText(params: {
@@ -435,6 +555,8 @@ export function buildSpoordleShareText(params: {
   scores: readonly SpoordleRoundScore[];
   maxScore: number;
   lang?: Lang;
+  dayNum?: number;
+  challengeUrl?: string;
 }): string {
   const lang = params.lang ?? 'nl';
   const total = params.scores.reduce((s, r) => s + r.timeScore + r.bonusScore, 0);
@@ -445,9 +567,20 @@ export function buildSpoordleShareText(params: {
     const hintTag = r.hintUsed ? ' 💡' : '';
     return `R${i + 1} ${tier.emoji} ±${diff}m${bonusIcon}${hintTag} (${r.timeScore + r.bonusScore})`;
   });
-  return [
-    `🚆 Spoor-dle (${params.modeLabel})`,
+  const header = params.dayNum
+    ? `🚆 Spoor-dle #${params.dayNum} (${params.modeLabel}) — dailyglobe.nl`
+    : `🚆 Spoor-dle (${params.modeLabel}) — dailyglobe.nl`;
+  const lines = [
+    header,
     `Score: ${total.toLocaleString('nl-NL')} / ${params.maxScore.toLocaleString('nl-NL')} pt`,
     ...rows,
-  ].join('\n');
+  ];
+  if (params.challengeUrl) {
+    lines.push(
+      lang === 'nl'
+        ? `Versla mijn score op dezelfde 5 ritten: ${params.challengeUrl}`
+        : `Beat my score on the same 5 routes: ${params.challengeUrl}`
+    );
+  }
+  return lines.join('\n');
 }

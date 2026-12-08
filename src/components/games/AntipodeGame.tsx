@@ -14,6 +14,7 @@ import { getWorldFeatures } from '../../utils/worldGeo';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 
 interface AntipodeGameProps {
   seed: string;
@@ -27,6 +28,14 @@ interface AntipodeGameProps {
   onNextGauntlet?: () => void;
   gauntletProgress?: { current: number; total: number } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
+  singleRoundMode?: boolean;
+  onMultiplayerSubmit?: (payload: {
+    pinLat: number;
+    pinLon: number;
+    distanceKm: number;
+    score: number;
+    label?: string;
+  }) => void;
 }
 
 interface AntipodeRoundResult {
@@ -47,11 +56,16 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
   onNextGauntlet,
   gauntletProgress,
   statsSummary,
+  singleRoundMode = false,
+  onMultiplayerSubmit,
 }) => {
   const t = UI_TEXT[lang];
   const meta = GAMES_CATALOG.find((g) => g.id === 'antipode')!;
 
-  const rounds = useMemo(() => generateAntipodeRounds(seed, 5), [seed]);
+  const rounds = useMemo(
+    () => generateAntipodeRounds(seed, singleRoundMode ? 1 : 5),
+    [seed, singleRoundMode]
+  );
 
   const [roundIdx, setRoundIdx] = useState(0);
   const [pinCoords, setPinCoords] = useState<[number, number] | null>(null);
@@ -119,6 +133,17 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
     const next = [...results, entry];
     setResults(next);
 
+    if (singleRoundMode) {
+      onMultiplayerSubmit?.({
+        pinLat,
+        pinLon,
+        distanceKm,
+        score,
+        label: lang === 'nl' ? current.origin.nameNl : current.origin.nameEn,
+      });
+      return;
+    }
+
     if (roundIdx === rounds.length - 1) {
       setFinished(true);
       const total = next.reduce((s, r) => s + r.score, 0);
@@ -136,6 +161,17 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
     setPinCoords(null);
     setRevealed(false);
   };
+
+  useGameHotkeys({
+    enabled: !finished,
+    onEnter: !revealed
+      ? pinCoords
+        ? handleLockPin
+        : undefined
+      : !singleRoundMode && roundIdx < rounds.length - 1
+        ? handleNext
+        : undefined,
+  });
 
   // Geodesic arc between user's guessed antipode and true antipode
   const geodesicPath = useMemo(() => {
@@ -206,80 +242,72 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
   const originName = lang === 'nl' ? current.origin.nameNl : current.origin.nameEn;
   const originCountry = lang === 'nl' ? current.origin.countryNl : current.origin.countryEn;
 
-  return (
-    <GameShell
-      meta={meta}
-      lang={lang}
-      modeLabel={modeLabel}
-      onBack={onBack}
-      result={summary}
-      onPlayNewSeed={onPlayNewSeed}
-      onNextGauntlet={onNextGauntlet}
-      gauntletProgress={gauntletProgress}
-      statsSummary={statsSummary}
-    >
-      <div className="space-y-4">
-        {/* Origin Prompt Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCE6] bg-white px-5 py-4">
-          <div>
-            <div className="flex items-center gap-1.5 text-xs font-medium text-[#526075]">
-              <Orbit className="h-3.5 w-3.5 text-[#003082]" aria-hidden="true" />
-              <span>
-                {t.roundOf} {roundIdx + 1} / {rounds.length} ·{' '}
-                {lang === 'nl'
-                  ? 'Graaf recht door de aarde — waar kom je boven?'
-                  : 'Tunnel straight through Earth’s center — where do you emerge?'}
-              </span>
-            </div>
-            <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
-              <h2 className="font-display text-2xl font-bold text-[#003082]">{originName}</h2>
-              <span className="text-sm text-[#64748B]">{originCountry}</span>
-              <span className="rounded-md bg-[#EEF3FA] px-2 py-0.5 font-mono text-xs font-semibold text-[#003082] tabular-nums">
-                {formatLat(current.origin.lat)}, {formatLon(current.origin.lon)}
-              </span>
-            </div>
+  const content = (
+    <div className="space-y-4">
+      {/* Origin Prompt Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCE6] bg-white px-5 py-4 dark:border-[#243248] dark:bg-[#111B2E]">
+        <div>
+          <div className="flex items-center gap-1.5 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+            <Orbit className="h-3.5 w-3.5 text-[#003082] dark:text-[#FFC917]" aria-hidden="true" />
+            <span>
+              {t.roundOf} {roundIdx + 1} / {rounds.length} ·{' '}
+              {lang === 'nl'
+                ? 'Graaf recht door de aarde — waar kom je boven?'
+                : 'Tunnel straight through Earth’s center — where do you emerge?'}
+            </span>
           </div>
-
-          <div className="flex items-center gap-3">
-            <div className="text-right">
-              <div className="text-[11px] text-[#64748B]">Score</div>
-              <div className="font-mono text-lg font-bold text-[#003082] tabular-nums">
-                {totalScore}
-              </div>
-            </div>
-
-            {!revealed ? (
-              <button
-                type="button"
-                disabled={!pinCoords}
-                onClick={handleLockPin}
-                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <MapPin className="h-4 w-4" aria-hidden="true" />
-                <span>{lang === 'nl' ? 'Bevestig Tegenvoeter' : 'Lock Antipode'}</span>
-              </button>
-            ) : (
-              !finished && (
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366]"
-                >
-                  <span>{t.nextRound}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              )
-            )}
+          <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
+            <h2 className="font-display text-2xl font-bold text-[#003082] dark:text-[#FFC917]">{originName}</h2>
+            <span className="text-sm text-[#64748B] dark:text-[#94A3B8]">{originCountry}</span>
+            <span className="rounded-md bg-[#EEF3FA] px-2 py-0.5 font-mono text-xs font-semibold text-[#003082] tabular-nums dark:bg-[#1E2E4A] dark:text-[#E2E8F0]">
+              {formatLat(current.origin.lat)}, {formatLon(current.origin.lon)}
+            </span>
           </div>
         </div>
 
-        {/* Zoomable Global Map Canvas */}
-        <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5]">
-          <ZoomableSvgMap
-            width={860}
-            height={440}
-            svgClassName="h-[320px] w-full sm:h-[430px]"
-            ariaLabel="Global map for finding the exact antipode of the pinned origin city"
+        <div className="flex items-center gap-3">
+          {!singleRoundMode && (
+            <div className="text-right">
+              <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Score</div>
+              <div className="font-mono text-lg font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
+                {totalScore}
+              </div>
+            </div>
+          )}
+
+          {!revealed ? (
+            <button
+              type="button"
+              disabled={!pinCoords}
+              onClick={handleLockPin}
+              className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#FFC917] dark:text-[#0F1B2D] dark:hover:bg-[#eab60e]"
+            >
+              <MapPin className="h-4 w-4" aria-hidden="true" />
+              <span>{lang === 'nl' ? 'Bevestig Tegenvoeter' : 'Lock Antipode'}</span>
+            </button>
+          ) : (
+            !finished &&
+            !singleRoundMode && (
+              <button
+                type="button"
+                onClick={handleNext}
+                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] dark:bg-[#FFC917] dark:text-[#0F1B2D] dark:hover:bg-[#eab60e]"
+              >
+                <span>{t.nextRound}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* Zoomable Global Map Canvas */}
+      <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5] dark:border-[#243248] dark:bg-[#0E1E36]">
+        <ZoomableSvgMap
+          width={860}
+          height={440}
+          svgClassName="h-[320px] w-full sm:h-[430px]"
+          ariaLabel="Global map for finding the exact antipode of the pinned origin city"
             lang={lang}
             maxScale={10}
             resetKey={`${seed}-${roundIdx}`}
@@ -375,17 +403,17 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
           </ZoomableSvgMap>
 
           {/* Compact Map Legend / Reveal Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm dark:border-[#243248] dark:bg-[#111B2E]">
             {revealed ? (
               <>
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="font-medium text-[#0F1B2D]">
+                  <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
                     {lang === 'nl' ? 'Afstand tot echte tegenvoeter:' : 'Distance to true antipode:'}{' '}
-                    <strong className="font-mono text-[#003082] tabular-nums">
+                    <strong className="font-mono text-[#003082] tabular-nums dark:text-[#FFC917]">
                       {currentDistance.toLocaleString()} km
                     </strong>
                   </span>
-                  <span className="font-mono text-xs text-[#64748B] tabular-nums">
+                  <span className="font-mono text-xs text-[#64748B] tabular-nums dark:text-[#94A3B8]">
                     ({formatLat(current.antipodeLat)}, {formatLon(current.antipodeLon)})
                   </span>
                 </div>
@@ -397,9 +425,9 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
                 </span>
               </>
             ) : (
-              <div className="flex flex-wrap items-center gap-4 text-xs text-[#526075]">
+              <div className="flex flex-wrap items-center gap-4 text-xs text-[#526075] dark:text-[#94A3B8]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#003082]" />
+                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#003082] dark:bg-[#60A5FA]" />
                   {lang === 'nl' ? 'Startstad' : 'Origin city'}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
@@ -409,7 +437,7 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
                   />
                   {lang === 'nl' ? 'Jouw tegenvoeter-pin' : 'Your antipode pin'}
                 </span>
-                <span className="font-mono text-[11px] text-[#64748B]">
+                <span className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                   {lang === 'nl'
                     ? 'Tip: keer Noord/Zuid om en schuif 180° in lengtegraad'
                     : 'Tip: flip North/South latitude and shift 180° in longitude'}
@@ -419,6 +447,23 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
           </div>
         </div>
       </div>
+  );
+
+  if (singleRoundMode) return content;
+
+  return (
+    <GameShell
+      meta={meta}
+      lang={lang}
+      modeLabel={modeLabel}
+      onBack={onBack}
+      result={summary}
+      onPlayNewSeed={onPlayNewSeed}
+      onNextGauntlet={onNextGauntlet}
+      gauntletProgress={gauntletProgress}
+      statsSummary={statsSummary}
+    >
+      {content}
     </GameShell>
   );
 };

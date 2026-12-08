@@ -1,0 +1,195 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildPageSeoMeta } from './seo';
+import { getGamePath, getSectionPath, parseRouteFromLocation } from './router';
+import { computeStreakInfo, buildDailyReminderIcs, DailyProgressMap } from './storage';
+
+const ROOT = process.cwd();
+
+test('buildPageSeoMeta generates properly sized titles, descriptions & clean paths for all sections & games', () => {
+  const cases: Array<Parameters<typeof buildPageSeoMeta>[0]> = [
+    { section: 'hub', lang: 'nl' },
+    { section: 'hub', lang: 'en' },
+    { section: 'practice', lang: 'nl' },
+    { section: 'practice', lang: 'en' },
+    { section: 'archive', lang: 'nl' },
+    { section: 'archive', lang: 'en' },
+    { section: 'friends', lang: 'nl' },
+    { section: 'friends', lang: 'en' },
+    { section: 'hub', gameId: 'spoordle', lang: 'nl' },
+    { section: 'hub', gameId: 'spoordle', lang: 'en' },
+    { section: 'hub', gameId: 'nlwater', lang: 'nl' },
+    { section: 'hub', gameId: 'climatedetective', lang: 'nl' },
+    { section: 'hub', gameId: 'antipode', lang: 'en' },
+  ];
+
+  for (const input of cases) {
+    const meta = buildPageSeoMeta(input);
+    assert.ok(meta.title.includes('dailyglobe.nl'), `Title missing brand: ${meta.title}`);
+    assert.ok(
+      meta.title.length >= 25 && meta.title.length <= 68,
+      `Title length out of range (${meta.title.length}): ${meta.title}`
+    );
+    assert.ok(
+      meta.description.length >= 105 && meta.description.length <= 175,
+      `Description length out of range (${meta.description.length}): ${meta.description}`
+    );
+    assert.ok(meta.canonicalUrl.startsWith('https://dailyglobe.nl/'));
+    assert.equal(meta.htmlLang, input.lang);
+  }
+
+  assert.equal(
+    buildPageSeoMeta({ section: 'hub', gameId: 'spoordle', lang: 'nl' }).canonicalUrl,
+    'https://dailyglobe.nl/spoor-dle'
+  );
+  assert.equal(
+    buildPageSeoMeta({ section: 'hub', gameId: 'nlwater', lang: 'nl' }).canonicalUrl,
+    'https://dailyglobe.nl/nl-wateren'
+  );
+});
+
+test('Clean path router parses clean landing routes, legacy query params, and static challenge links', () => {
+  assert.equal(getGamePath('spoordle'), '/spoor-dle');
+  assert.equal(getGamePath('nlwater'), '/nl-wateren');
+  assert.equal(getSectionPath('friends'), '/vrienden');
+
+  assert.equal(parseRouteFromLocation('/spoor-dle', '').gameId, 'spoordle');
+  assert.equal(parseRouteFromLocation('/nl-wateren', '').gameId, 'nlwater');
+  assert.equal(parseRouteFromLocation('/klimaatdetective', '').gameId, 'climatedetective');
+  assert.equal(parseRouteFromLocation('/oefenen', '').section, 'practice');
+  assert.equal(parseRouteFromLocation('/archief', '').section, 'archive');
+  assert.equal(parseRouteFromLocation('/vrienden', '').section, 'friends');
+  assert.equal(parseRouteFromLocation('/kleine-daily', '').miniDaily, true);
+
+  // Backwards-compatible query parameters
+  assert.equal(parseRouteFromLocation('/', '?game=spoordle').gameId, 'spoordle');
+  assert.equal(parseRouteFromLocation('/', '?section=archive&lang=en').section, 'archive');
+  assert.equal(parseRouteFromLocation('/', '?section=archive&lang=en').langOverride, 'en');
+  assert.equal(parseRouteFromLocation('/vrienden', '?challenge=abc123').staticChallengeToken, 'abc123');
+});
+
+test('Streak Freeze automatically protects 1 missed day per week after 5 consecutive active days', () => {
+  const mkDay = (date: string) => ({
+    spoordle: {
+      gameId: 'spoordle' as const,
+      date,
+      status: 'completed' as const,
+      score: 4500,
+      maxScore: 6000,
+      completedAt: Date.now(),
+    },
+  });
+
+  // 5 consecutive days ending 2026-12-06, missed 2026-12-07, played today 2026-12-08
+  const progress: DailyProgressMap = {
+    '2026-12-02': mkDay('2026-12-02'),
+    '2026-12-03': mkDay('2026-12-03'),
+    '2026-12-04': mkDay('2026-12-04'),
+    '2026-12-05': mkDay('2026-12-05'),
+    '2026-12-06': mkDay('2026-12-06'),
+    '2026-12-08': mkDay('2026-12-08'),
+  };
+
+  const info = computeStreakInfo(progress, '2026-12-08');
+  assert.equal(info.current, 6);
+  assert.equal(info.freezeUsedRecently, true);
+  assert.equal(info.longest, 6);
+
+  // Daily reminder ICS contains valid VCALENDAR and dailyglobe.nl link
+  const ics = buildDailyReminderIcs('nl');
+  assert.ok(ics.includes('BEGIN:VCALENDAR'));
+  assert.ok(ics.includes('RRULE:FREQ=DAILY'));
+  assert.ok(ics.includes('https://dailyglobe.nl/'));
+});
+
+test('index.html has valid Schema.org JSON-LD (18 games), OpenGraph, Twitter, canonical, and PWA meta tags', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf-8');
+
+  assert.ok(html.includes('<link rel="canonical" href="https://dailyglobe.nl/" />'));
+  assert.ok(html.includes('hreflang="nl"'));
+  assert.ok(html.includes('hreflang="en"'));
+  assert.ok(html.includes('property="og:image" content="https://dailyglobe.nl/og-image.png"'));
+  assert.ok(html.includes('name="twitter:card" content="summary_large_image"'));
+  assert.ok(html.includes('rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"'));
+  assert.ok(html.includes('href="/llms.txt"'));
+
+  const jsonLdMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(jsonLdMatch, 'Missing JSON-LD script block');
+  const parsed = JSON.parse(jsonLdMatch[1]) as {
+    '@graph': Array<{ '@type': string; numberOfItems?: number }>;
+  };
+  assert.ok(Array.isArray(parsed['@graph']), 'JSON-LD @graph must be an array');
+  const types = new Set(parsed['@graph'].map((n) => n['@type']));
+  assert.ok(types.has('WebSite'));
+  assert.ok(types.has('WebApplication'));
+  assert.ok(types.has('ItemList'));
+  assert.ok(types.has('FAQPage'));
+  const itemList = parsed['@graph'].find((n) => n['@type'] === 'ItemList');
+  assert.equal(itemList?.numberOfItems, 18);
+});
+
+test('AI agent rules, robots.txt, llms.txt, llms-full.txt, _redirects, and sitemap.xml are complete and valid', () => {
+  const robots = fs.readFileSync(path.join(ROOT, 'public/robots.txt'), 'utf-8');
+  assert.ok(robots.includes('Sitemap: https://dailyglobe.nl/sitemap.xml'));
+  assert.ok(robots.includes('User-agent: OAI-SearchBot'));
+  assert.ok(robots.includes('User-agent: PerplexityBot'));
+  assert.ok(robots.includes('User-agent: Claude-SearchBot'));
+
+  const llms = fs.readFileSync(path.join(ROOT, 'public/llms.txt'), 'utf-8');
+  assert.ok(llms.startsWith('# dailyglobe.nl'));
+  assert.ok(llms.includes('/spoor-dle'));
+  assert.ok(llms.includes('/nl-wateren'));
+
+  const llmsFull = fs.readFileSync(path.join(ROOT, 'public/llms-full.txt'), 'utf-8');
+  assert.ok(llmsFull.includes('2026-08-14T00:00:00'));
+  assert.ok(llmsFull.includes('`nlwater`'));
+
+  const redirects = fs.readFileSync(path.join(ROOT, 'public/_redirects'), 'utf-8');
+  assert.ok(redirects.includes('/* /index.html 200'));
+
+  const agentRulesRaw = fs.readFileSync(
+    path.join(ROOT, 'public/.well-known/agent-rules.json'),
+    'utf-8'
+  );
+  const agentRules = JSON.parse(agentRulesRaw) as {
+    site: { name: string; pwa: boolean };
+    agent_policy: { automated_gameplay: string; ai_search_indexing: string };
+  };
+  assert.equal(agentRules.site.name, 'dailyglobe.nl');
+  assert.equal(agentRules.site.pwa, true);
+  assert.equal(agentRules.agent_policy.ai_search_indexing, 'allow');
+  assert.equal(agentRules.agent_policy.automated_gameplay, 'disallow');
+
+  const sitemap = fs.readFileSync(path.join(ROOT, 'public/sitemap.xml'), 'utf-8');
+  assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/</loc>'));
+  assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/spoor-dle</loc>'));
+  assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/nl-wateren</loc>'));
+  assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/llms.txt</loc>'));
+});
+
+test('PWA manifest meets <=12 char short_name, icon resolutions, and SW denylist rules', () => {
+  const viteConfig = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf-8');
+  const shortNameMatch = viteConfig.match(/short_name:\s*'([^']+)'/);
+  assert.ok(shortNameMatch, 'short_name must exist in vite.config.ts');
+  assert.ok(
+    shortNameMatch[1].length <= 12,
+    `short_name "${shortNameMatch[1]}" exceeds 12 chars`
+  );
+  assert.ok(viteConfig.includes("purpose: 'any'"));
+  assert.ok(viteConfig.includes("purpose: 'maskable'"));
+  assert.ok(viteConfig.includes('navigateFallbackDenylist'));
+  assert.ok(viteConfig.includes('404.html'));
+
+  // Required PNG icons must exist on disk
+  for (const icon of [
+    'public/pwa-192x192.png',
+    'public/pwa-512x512.png',
+    'public/pwa-maskable-512x512.png',
+    'public/apple-touch-icon.png',
+    'public/og-image.png',
+  ]) {
+    assert.ok(fs.existsSync(path.join(ROOT, icon)), `Missing required asset: ${icon}`);
+  }
+});

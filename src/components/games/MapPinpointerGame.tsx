@@ -13,6 +13,7 @@ import { getWorldFeatures } from '../../utils/worldGeo';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 
 interface MapPinpointerGameProps {
   seed: string;
@@ -144,6 +145,14 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
     setRevealed(false);
   };
 
+  useGameHotkeys({
+    enabled: !finished,
+    onEnter: () => {
+      if (!revealed && pinCoords) handleLockPin();
+      else if (revealed && !singleRoundMode && !finished) handleNext();
+    },
+  });
+
   // Geodesic great-circle arc path between pin and true city
   const geodesicPath = useMemo(() => {
     if (!revealed || !pinCoords) return '';
@@ -208,17 +217,17 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
   const body = (
     <div className="space-y-4">
       {/* Target City Prompt Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCE6] bg-white px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCE6] bg-white px-5 py-4 dark:border-[#243247] dark:bg-[#111B2E]">
         <div>
-          <div className="text-xs font-medium text-[#526075]">
+          <div className="text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             {t.roundOf} {roundIdx + 1} / {cities.length} ·{' '}
             {lang === 'nl' ? 'Klik op de kaart om je pin te plaatsen' : 'Click the map to drop your pin'}
           </div>
           <div className="mt-0.5 flex items-baseline gap-2">
-            <h2 className="font-display text-2xl font-bold text-[#0F1B2D]">
+            <h2 className="font-display text-2xl font-bold text-[#0F1B2D] dark:text-white">
               {lang === 'nl' ? currentCity.nameNl : currentCity.nameEn}
             </h2>
-            <span className="text-sm text-[#64748B]">
+            <span className="text-sm text-[#64748B] dark:text-[#94A3B8]">
               {lang === 'nl' ? currentCity.countryNl : currentCity.countryEn}
             </span>
           </div>
@@ -227,8 +236,8 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
         <div className="flex items-center gap-3">
           {!singleRoundMode && (
             <div className="text-right">
-              <div className="text-[11px] text-[#64748B]">Score</div>
-              <div className="font-mono text-lg font-bold text-[#003082] tabular-nums">
+              <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Score</div>
+              <div className="font-mono text-lg font-bold text-[#003082] tabular-nums dark:text-[#93C5FD]">
                 {totalScore}
               </div>
             </div>
@@ -239,7 +248,7 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
               type="button"
               disabled={!pinCoords}
               onClick={handleLockPin}
-              className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
             >
               <MapPin className="h-4 w-4" aria-hidden="true" />
               <span>{lang === 'nl' ? 'Bevestig Pin' : 'Lock Pin'}</span>
@@ -250,7 +259,7 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
               <button
                 type="button"
                 onClick={handleNext}
-                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366]"
+                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
               >
                 <span>{t.nextRound}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -261,7 +270,7 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
       </div>
 
       {/* Label-Free World Map Canvas */}
-      <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5]">
+      <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5] dark:border-[#243247] dark:bg-[#0F1E33]">
         <ZoomableSvgMap
           width={860}
           height={440}
@@ -331,14 +340,14 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
         </ZoomableSvgMap>
 
         {revealed && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm">
-            <span className="font-medium text-[#0F1B2D]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm dark:border-[#243247] dark:bg-[#111B2E]">
+            <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
               {lang === 'nl' ? 'Afstand tot werkelijke stad:' : 'Distance to true city:'}{' '}
-              <strong className="font-mono text-[#003082] tabular-nums">
+              <strong className="font-mono text-[#003082] tabular-nums dark:text-[#93C5FD]">
                 {currentDistance.toLocaleString()} km
               </strong>
             </span>
-            <span className="font-mono font-bold text-[#0D9488] tabular-nums">
+            <span className="font-mono font-bold text-[#0D9488] tabular-nums dark:text-[#5EEAD4]">
               +{currentRoundScore} pts
             </span>
           </div>

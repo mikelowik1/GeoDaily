@@ -15,6 +15,7 @@ import { getWorldFeatures } from '../../utils/worldGeo';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 
 interface PhysicalAtlasGameProps {
   seed: string;
@@ -29,6 +30,14 @@ interface PhysicalAtlasGameProps {
   onNextGauntlet?: () => void;
   gauntletProgress?: { current: number; total: number } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
+  singleRoundMode?: boolean;
+  onMultiplayerSubmit?: (payload: {
+    pinLat: number;
+    pinLon: number;
+    distanceKm: number;
+    score: number;
+    label?: string;
+  }) => void;
 }
 
 interface FeatureRoundResult {
@@ -59,13 +68,15 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
   onNextGauntlet,
   gauntletProgress,
   statsSummary,
+  singleRoundMode = false,
+  onMultiplayerSubmit,
 }) => {
   const t = UI_TEXT[lang];
   const meta = GAMES_CATALOG.find((g) => g.id === 'physicalatlas')!;
 
   const features = useMemo(
-    () => generatePhysicalAtlasRounds(seed, 5, region),
-    [seed, region]
+    () => generatePhysicalAtlasRounds(seed, singleRoundMode ? 1 : 5, region),
+    [seed, region, singleRoundMode]
   );
 
   const [roundIdx, setRoundIdx] = useState(0);
@@ -132,6 +143,17 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
     const next = [...results, entry];
     setResults(next);
 
+    if (singleRoundMode) {
+      onMultiplayerSubmit?.({
+        pinLat,
+        pinLon,
+        distanceKm,
+        score,
+        label: lang === 'nl' ? current.nameNl : current.nameEn,
+      });
+      return;
+    }
+
     if (roundIdx === features.length - 1) {
       setFinished(true);
       const total = next.reduce((s, r) => s + r.score, 0);
@@ -150,6 +172,18 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
     setHintUsed(false);
     setRevealed(false);
   };
+
+  useGameHotkeys({
+    enabled: !finished,
+    onHint: !hintUsed && !revealed ? () => setHintUsed(true) : undefined,
+    onEnter: !revealed
+      ? pinCoords
+        ? handleLockPin
+        : undefined
+      : !singleRoundMode && roundIdx < features.length - 1
+        ? handleNext
+        : undefined,
+  });
 
   const geodesicPath = useMemo(() => {
     if (!revealed || !pinCoords || !current) return '';
@@ -217,96 +251,88 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
 
   const catLabel = CATEGORY_LABELS[current.category][lang];
 
-  return (
-    <GameShell
-      meta={meta}
-      lang={lang}
-      modeLabel={modeLabel}
-      onBack={onBack}
-      result={summary}
-      onPlayNewSeed={onPlayNewSeed}
-      onNextGauntlet={onNextGauntlet}
-      gauntletProgress={gauntletProgress}
-      statsSummary={statsSummary}
-    >
-      <div className="space-y-4">
-        {/* Prompt Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCE6] bg-white px-5 py-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#526075]">
-              <Mountain className="h-3.5 w-3.5 text-[#003082]" aria-hidden="true" />
-              <span>
-                {t.roundOf} {roundIdx + 1} / {features.length}
-              </span>
-              <span className="rounded-md bg-[#EEF3FA] px-2 py-0.5 font-semibold text-[#003082]">
-                {catLabel}
-              </span>
-            </div>
-            <h2 className="mt-1 font-display text-2xl font-bold text-[#0F1B2D]">
-              {lang === 'nl' ? current.nameNl : current.nameEn}
-            </h2>
-            <div className="mt-1.5">
-              {!hintUsed && !revealed ? (
-                <button
-                  type="button"
-                  onClick={() => setHintUsed(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#334155] transition-colors hover:border-[#003082] hover:text-[#003082]"
-                >
-                  <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>
-                    {lang === 'nl'
-                      ? 'Toon fysische hint (-100 pt)'
-                      : 'Show physical clue (-100 pts)'}
-                  </span>
-                </button>
-              ) : (
-                <p className="text-xs font-medium text-[#334155]">
-                  {lang === 'nl' ? current.hintNl : current.hintEn}
-                </p>
-              )}
-            </div>
+  const content = (
+    <div className="space-y-4">
+      {/* Prompt Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCE6] bg-white px-5 py-4 dark:border-[#243248] dark:bg-[#111B2E]">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+            <Mountain className="h-3.5 w-3.5 text-[#003082] dark:text-[#FFC917]" aria-hidden="true" />
+            <span>
+              {t.roundOf} {roundIdx + 1} / {features.length}
+            </span>
+            <span className="rounded-md bg-[#EEF3FA] px-2 py-0.5 font-semibold text-[#003082] dark:bg-[#1E2E4A] dark:text-[#FFC917]">
+              {catLabel}
+            </span>
           </div>
-
-          <div className="flex items-center gap-3">
-            <div className="text-right">
-              <div className="text-[11px] text-[#64748B]">Score</div>
-              <div className="font-mono text-lg font-bold text-[#003082] tabular-nums">
-                {totalScore}
-              </div>
-            </div>
-
-            {!revealed ? (
+          <h2 className="mt-1 font-display text-2xl font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
+            {lang === 'nl' ? current.nameNl : current.nameEn}
+          </h2>
+          <div className="mt-1.5">
+            {!hintUsed && !revealed ? (
               <button
                 type="button"
-                disabled={!pinCoords}
-                onClick={handleLockPin}
-                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] disabled:cursor-not-allowed disabled:opacity-45"
+                onClick={() => setHintUsed(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#334155] transition-colors hover:border-[#003082] hover:text-[#003082] dark:border-[#243248] dark:bg-[#162238] dark:text-[#CBD5E1] dark:hover:border-[#FFC917] dark:hover:text-[#FFC917]"
               >
-                <MapPin className="h-4 w-4" aria-hidden="true" />
-                <span>{lang === 'nl' ? 'Bevestig Pin' : 'Lock Pin'}</span>
+                <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {lang === 'nl'
+                    ? 'Toon fysische hint (-100 pt)'
+                    : 'Show physical clue (-100 pts)'}
+                </span>
               </button>
             ) : (
-              !finished && (
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366]"
-                >
-                  <span>{t.nextRound}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              )
+              <p className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                {lang === 'nl' ? current.hintNl : current.hintEn}
+              </p>
             )}
           </div>
         </div>
 
-        {/* Zoomable Label-Free Physical World Map */}
-        <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5]">
-          <ZoomableSvgMap
-            width={860}
-            height={440}
-            svgClassName="h-[320px] w-full sm:h-[430px]"
-            ariaLabel="Label-free map for locating physical geography features"
+        <div className="flex items-center gap-3">
+          {!singleRoundMode && (
+            <div className="text-right">
+              <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Score</div>
+              <div className="font-mono text-lg font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
+                {totalScore}
+              </div>
+            </div>
+          )}
+
+          {!revealed ? (
+            <button
+              type="button"
+              disabled={!pinCoords}
+              onClick={handleLockPin}
+              className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#FFC917] dark:text-[#0F1B2D] dark:hover:bg-[#eab60e]"
+            >
+              <MapPin className="h-4 w-4" aria-hidden="true" />
+              <span>{lang === 'nl' ? 'Bevestig Pin' : 'Lock Pin'}</span>
+            </button>
+          ) : (
+            !finished &&
+            !singleRoundMode && (
+              <button
+                type="button"
+                onClick={handleNext}
+                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] dark:bg-[#FFC917] dark:text-[#0F1B2D] dark:hover:bg-[#eab60e]"
+              >
+                <span>{t.nextRound}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* Zoomable Label-Free Physical World Map */}
+      <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5] dark:border-[#243248] dark:bg-[#0E1E36]">
+        <ZoomableSvgMap
+          width={860}
+          height={440}
+          svgClassName="h-[320px] w-full sm:h-[430px]"
+          ariaLabel="Label-free map for locating physical geography features"
             lang={lang}
             maxScale={12}
             resetKey={`${seed}-${region}-${roundIdx}`}
@@ -401,15 +427,15 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
           </ZoomableSvgMap>
 
           {revealed && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm dark:border-[#243248] dark:bg-[#111B2E]">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="font-medium text-[#0F1B2D]">
+                <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
                   {lang === 'nl' ? 'Afstand tot locatie:' : 'Distance to feature:'}{' '}
-                  <strong className="font-mono text-[#003082] tabular-nums">
+                  <strong className="font-mono text-[#003082] tabular-nums dark:text-[#FFC917]">
                     {currentDistance.toLocaleString()} km
                   </strong>
                 </span>
-                <span className="font-mono text-xs text-[#64748B] tabular-nums">
+                <span className="font-mono text-xs text-[#64748B] tabular-nums dark:text-[#94A3B8]">
                   ({formatLat(current.lat)}, {formatLon(current.lon)})
                 </span>
               </div>
@@ -423,6 +449,23 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
           )}
         </div>
       </div>
+  );
+
+  if (singleRoundMode) return content;
+
+  return (
+    <GameShell
+      meta={meta}
+      lang={lang}
+      modeLabel={modeLabel}
+      onBack={onBack}
+      result={summary}
+      onPlayNewSeed={onPlayNewSeed}
+      onNextGauntlet={onNextGauntlet}
+      gauntletProgress={gauntletProgress}
+      statsSummary={statsSummary}
+    >
+      {content}
     </GameShell>
   );
 };

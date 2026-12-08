@@ -1,29 +1,200 @@
 <!doctype html>
-<html lang="en">
+<html lang="nl">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Atlas &amp; Spoor — Daily Geography Games &amp; Spoor-dle</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#003082" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="DailyGlobe" />
+    <meta name="application-name" content="dailyglobe.nl" />
+
+    <!-- Icons -->
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <!-- Primary SEO Metadata -->
+    <title>dailyglobe.nl — 18 Daily Geography Games &amp; Spoor-dle</title>
     <meta
       name="description"
-      content="Daily geography puzzle hub featuring Spoor-dle Dutch railway travel-time challenges, seven global map & country games, Daily Gauntlet, offline caching, and invite-only multiplayer with friends."
+      content="Play 18 free daily geography &amp; Dutch NS rail puzzles on dailyglobe.nl, including Spoor-dle, NL Wateren, Mini Daily 5, Archive, offline PWA, and Friend Challenges."
     />
-    <meta property="og:title" content="Atlas &amp; Spoor — Daily Geography Games &amp; Spoor-dle" />
+    <meta
+      name="keywords"
+      content="dailyglobe.nl, Spoor-dle, NL Wateren, aardrijkskunde spel, daily geography games, NS reistijd raden, Map Pinpointer, GeoGrid, Climate Detective, Physical Atlas, Antipode Hunter, aardrijkskunde puzzel"
+    />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <link rel="canonical" href="https://dailyglobe.nl/" />
+    <link rel="alternate" hreflang="nl" href="https://dailyglobe.nl/?lang=nl" />
+    <link rel="alternate" hreflang="en" href="https://dailyglobe.nl/?lang=en" />
+    <link rel="alternate" hreflang="x-default" href="https://dailyglobe.nl/" />
+    <link rel="alternate" type="text/markdown" href="/llms.txt" title="dailyglobe.nl LLM Guide" />
+
+    <!-- OpenGraph Social Card -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="dailyglobe.nl" />
+    <meta property="og:url" content="https://dailyglobe.nl/" />
+    <meta property="og:title" content="dailyglobe.nl — 18 Daily Geography Games &amp; Spoor-dle" />
     <meta
       property="og:description"
-      content="Play Spoor-dle, Silhouette Guesser, Heat Map, Border Route, Flag Reveal, Map Pinpointer, GeoGrid, and Capital Deduction solo or with friends."
+      content="Play 18 free daily geography &amp; Dutch NS rail puzzles on dailyglobe.nl, including Spoor-dle, NL Wateren, Mini Daily 5, Archive, offline PWA, and Friend Challenges."
     />
-    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://dailyglobe.nl/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="dailyglobe.nl — Daily Geography Games & Spoor-dle Dutch NS Rail Challenge"
+    />
+    <meta property="og:locale" content="nl_NL" />
+    <meta property="og:locale:alternate" content="en_US" />
+
+    <!-- Twitter / X Social Card -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="dailyglobe.nl — 18 Daily Geography Games &amp; Spoor-dle" />
+    <meta
+      name="twitter:description"
+      content="Play 18 free daily geography &amp; Dutch NS rail puzzles on dailyglobe.nl, including Spoor-dle, NL Wateren, Mini Daily 5, Archive, offline PWA, and Friend Challenges."
+    />
+    <meta name="twitter:image" content="https://dailyglobe.nl/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="dailyglobe.nl — Daily Geography Games & Spoor-dle Dutch NS Rail Challenge"
+    />
+
+    <!-- Schema.org Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://dailyglobe.nl/#website",
+            "name": "dailyglobe.nl",
+            "alternateName": "DailyGlobe",
+            "url": "https://dailyglobe.nl/",
+            "inLanguage": ["nl", "en"],
+            "description": "Free static daily geography & Dutch NS rail puzzle platform featuring 18 interactive map, country, Dutch water, climate, and rail challenges."
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://dailyglobe.nl/#app",
+            "name": "dailyglobe.nl",
+            "url": "https://dailyglobe.nl/",
+            "applicationCategory": "GameApplication",
+            "genre": ["Geography", "Puzzle", "Educational", "Trivia"],
+            "operatingSystem": "All",
+            "browserRequirements": "Requires JavaScript. 100% static installable offline-capable Progressive Web App (PWA).",
+            "inLanguage": ["nl", "en"],
+            "isAccessibleForFree": true,
+            "image": "https://dailyglobe.nl/og-image.png",
+            "description": "Play 18 daily geography & Dutch NS rail puzzles including Spoor-dle, NL Wateren & Landschap, Mini Daily 5, Daily Gauntlet, Practice Studio, Archive Calendar, and Static Friend Challenges.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "EUR"
+            },
+            "featureList": [
+              "Spoor-dle: 5 daily Dutch NS railway routes with exact spoordle.nl parity, Survival mode, and Friend Challenges",
+              "NL Wateren & Landschap: Pinpoint 25 Dutch rivers, lakes, estuaries, Delta Works & glacial ridges with SLO geography facts",
+              "Kleine Daily 5 & Dagelijkse Marathon across all 18 games with PNG visual scorecards",
+              "Offline-first static PWA with 8-day puzzle prefetch, Streak Freeze, and portable recovery code sync",
+              "100% static shareable friend challenge links across all 18 games"
+            ]
+          },
+          {
+            "@type": "ItemList",
+            "@id": "https://dailyglobe.nl/#games",
+            "name": "18 Daily Geography Games on dailyglobe.nl",
+            "numberOfItems": 18,
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Spoor-dle", "url": "https://dailyglobe.nl/spoor-dle" },
+              { "@type": "ListItem", "position": 2, "name": "Silhouette Guesser", "url": "https://dailyglobe.nl/omtrek" },
+              { "@type": "ListItem", "position": 3, "name": "Heat Map", "url": "https://dailyglobe.nl/warmtekaart" },
+              { "@type": "ListItem", "position": 4, "name": "Border Route", "url": "https://dailyglobe.nl/grensroute" },
+              { "@type": "ListItem", "position": 5, "name": "Flag Reveal", "url": "https://dailyglobe.nl/vlaggen" },
+              { "@type": "ListItem", "position": 6, "name": "Map Pinpointer", "url": "https://dailyglobe.nl/kaartprikker" },
+              { "@type": "ListItem", "position": 7, "name": "GeoGrid 3x3", "url": "https://dailyglobe.nl/geogrid" },
+              { "@type": "ListItem", "position": 8, "name": "Capital & Stats", "url": "https://dailyglobe.nl/hoofdstad-feiten" },
+              { "@type": "ListItem", "position": 9, "name": "Higher or Lower", "url": "https://dailyglobe.nl/hoger-lager" },
+              { "@type": "ListItem", "position": 10, "name": "Neighbor Rush", "url": "https://dailyglobe.nl/buurlanden" },
+              { "@type": "ListItem", "position": 11, "name": "Distance Duel", "url": "https://dailyglobe.nl/afstandsduel" },
+              { "@type": "ListItem", "position": 12, "name": "Capital Sprint", "url": "https://dailyglobe.nl/hoofdsteden-sprint" },
+              { "@type": "ListItem", "position": 13, "name": "NS Station Pinpointer", "url": "https://dailyglobe.nl/ns-stations" },
+              { "@type": "ListItem", "position": 14, "name": "Latitude & Meridian Showdown", "url": "https://dailyglobe.nl/breedtegraad" },
+              { "@type": "ListItem", "position": 15, "name": "Climate Detective", "url": "https://dailyglobe.nl/klimaatdetective" },
+              { "@type": "ListItem", "position": 16, "name": "Physical Atlas", "url": "https://dailyglobe.nl/fysische-atlas" },
+              { "@type": "ListItem", "position": 17, "name": "Antipode Hunter", "url": "https://dailyglobe.nl/tegenvoeter" },
+              { "@type": "ListItem", "position": 18, "name": "NL Wateren & Landschap", "url": "https://dailyglobe.nl/nl-wateren" }
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://dailyglobe.nl/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Wat is Spoor-dle op dailyglobe.nl?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Spoor-dle is een dagelijks Nederlands treinspel waarin je de NS-reistijd schat voor 5 echte trajecten uit 2.500 routes (exact dezelfde dagelijkse ritten als spoordle.nl), met 250 bonuspunten voor het juiste overstapstation, Survival-modus en vriendenuitdagingen."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Kan ik dailyglobe.nl offline als app op mijn telefoon installeren?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Ja, dailyglobe.nl is een 100% statische Progressive Web App (PWA) die je direct op Android, iOS en desktop kunt installeren. Dagelijkse puzzels voor 8 dagen worden automatisch gecachet en je kunt je voortgang met een herstelcode overzetten naar een ander apparaat."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('atlas_spoor_prefs_v1');
+          var parsed = raw ? JSON.parse(raw) : null;
+          var theme = parsed && (parsed.theme === 'dark' || parsed.theme === 'light')
+            ? parsed.theme
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          if (theme === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#F7F8FA] text-[#0F1B2D] antialiased selection:bg-[#003082]/15 selection:text-[#003082]">
+  <body class="bg-[#F7F8FA] text-[#0F1B2D] antialiased selection:bg-[#003082]/15 selection:text-[#003082] dark:bg-[#0B1220] dark:text-[#F1F5F9] dark:selection:bg-[#FFC917]/25 dark:selection:text-[#FFC917]">
     <div id="root"></div>
+    <noscript>
+      <div style="max-width:720px;margin:48px auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+        <h1>dailyglobe.nl — 18 Daily Geography Games &amp; Spoor-dle</h1>
+        <p>
+          Play 18 free daily geography and Dutch NS rail puzzles including Spoor-dle, NL Wateren &amp; Landschap,
+          Mini Daily 5, Daily Gauntlet, Map Pinpointer, Climate Detective, Physical Atlas, Antipode Hunter,
+          GeoGrid 3x3, Archive Calendar, and Static Friend Challenges. Enable JavaScript to play.
+        </p>
+        <p><a href="/llms.txt">Read the machine-readable overview (llms.txt)</a></p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

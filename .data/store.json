@@ -108,6 +108,221 @@
           "roundSeed": "LAYMHH-mx8sw04r:r2"
         }
       ]
+    },
+    "FS6J77": {
+      "id": "match_FS6J77",
+      "joinCode": "FS6J77",
+      "hostId": "u_cfam5bf7mxeif3x9",
+      "mode": "live",
+      "seed": "FS6J77-mxeif6xi",
+      "config": {
+        "gameSelection": "coordduel",
+        "roundCount": 3,
+        "timerSeconds": 30,
+        "region": "World"
+      },
+      "status": "active",
+      "currentRound": 0,
+      "roundPhase": "reveal",
+      "roundStartedAt": 1796722895805,
+      "createdAt": 1796722895574,
+      "expiresAt": 1797327695574,
+      "participants": [
+        {
+          "userId": "u_cfam5bf7mxeif3x9",
+          "displayName": "Explorer",
+          "avatarColor": "#BE123C",
+          "totalScore": 0,
+          "completedRounds": 0,
+          "online": false
+        }
+      ],
+      "submissions": [],
+      "rounds": [
+        {
+          "roundIndex": 0,
+          "gameId": "coordduel",
+          "roundSeed": "FS6J77-mxeif6xi:r0"
+        },
+        {
+          "roundIndex": 1,
+          "gameId": "coordduel",
+          "roundSeed": "FS6J77-mxeif6xi:r1"
+        },
+        {
+          "roundIndex": 2,
+          "gameId": "coordduel",
+          "roundSeed": "FS6J77-mxeif6xi:r2"
+        }
+      ]
+    },
+    "QQ6UAJ": {
+      "id": "match_QQ6UAJ",
+      "joinCode": "QQ6UAJ",
+      "hostId": "u_yg3ko4tomxeih7jh",
+      "mode": "live",
+      "seed": "QQ6UAJ-mxeihaby",
+      "config": {
+        "gameSelection": "coordduel",
+        "roundCount": 3,
+        "timerSeconds": 30,
+        "region": "World"
+      },
+      "status": "active",
+      "currentRound": 1,
+      "roundPhase": "playing",
+      "roundStartedAt": 1796723005736,
+      "createdAt": 1796722993294,
+      "expiresAt": 1797327793294,
+      "participants": [
+        {
+          "userId": "u_yg3ko4tomxeih7jh",
+          "displayName": "Explorer",
+          "avatarColor": "#BE123C",
+          "totalScore": 1000,
+          "completedRounds": 1,
+          "online": false
+        },
+        {
+          "userId": "p2-bot",
+          "displayName": "Sanne",
+          "avatarColor": "#0D9488",
+          "totalScore": 1000,
+          "completedRounds": 1,
+          "online": false
+        }
+      ],
+      "submissions": [
+        {
+          "roundIndex": 0,
+          "userId": "u_yg3ko4tomxeih7jh",
+          "displayName": "Explorer",
+          "avatarColor": "#BE123C",
+          "guessPayload": {
+            "solved": true,
+            "score": 1000,
+            "label": "Istanboel"
+          },
+          "score": 1000,
+          "timeTakenMs": 543
+        },
+        {
+          "roundIndex": 0,
+          "userId": "p2-bot",
+          "displayName": "Sanne",
+          "avatarColor": "#0D9488",
+          "guessPayload": {
+            "solved": true,
+            "label": "Correct"
+          },
+          "score": 1000,
+          "timeTakenMs": 3800
+        }
+      ],
+      "rounds": [
+        {
+          "roundIndex": 0,
+          "gameId": "coordduel",
+          "roundSeed": "QQ6UAJ-mxeihaby:r0"
+        },
+        {
+          "roundIndex": 1,
+          "gameId": "coordduel",
+          "roundSeed": "QQ6UAJ-mxeihaby:r1"
+        },
+        {
+          "roundIndex": 2,
+          "gameId": "coordduel",
+          "roundSeed": "QQ6UAJ-mxeihaby:r2"
+        }
+      ]
+    },
+    "DN67M3": {
+      "id": "match_DN67M3",
+      "joinCode": "DN67M3",
+      "hostId": "u_yg3ko4tomxeih7jh",
+      "mode": "async",
+      "seed": "DN67M3-mxeihkfc",
+      "config": {
+        "gameSelection": "coordduel",
+        "roundCount": 3,
+        "timerSeconds": 0,
+        "region": "World"
+      },
+      "status": "active",
+      "currentRound": 0,
+      "roundPhase": "playing",
+      "roundStartedAt": 1796723006376,
+      "createdAt": 1796723006376,
+      "expiresAt": 1797327806376,
+      "participants": [
+        {
+          "userId": "u_yg3ko4tomxeih7jh",
+          "displayName": "Explorer",
+          "avatarColor": "#BE123C",
+          "totalScore": 1000,
+          "completedRounds": 3,
+          "online": false
+        }
+      ],
+      "submissions": [
+        {
+          "roundIndex": 0,
+          "userId": "u_yg3ko4tomxeih7jh",
+          "displayName": "Explorer",
+          "avatarColor": "#BE123C",
+          "guessPayload": {
+            "solved": false,
+            "score": 0,
+            "label": "New York"
+          },
+          "score": 0,
+          "timeTakenMs": 117
+        },
+        {
+          "roundIndex": 1,
+          "userId": "u_yg3ko4tomxeih7jh",
+          "displayName": "Explorer",
+          "avatarColor": "#BE123C",
+          "guessPayload": {
+            "solved": true,
+            "score": 1000,
+            "label": "Calgary"
+          },
+          "score": 1000,
+          "timeTakenMs": 365
+        },
+        {
+          "roundIndex": 2,
+          "userId": "u_yg3ko4tomxeih7jh",
+          "displayName": "Explorer",
+          "avatarColor": "#BE123C",
+          "guessPayload": {
+            "solved": false,
+            "score": 0,
+            "label": "Stockholm"
+          },
+          "score": 0,
+          "timeTakenMs": 342
+        }
+      ],
+      "rounds": [
+        {
+          "roundIndex": 0,
+          "gameId": "coordduel",
+          "roundSeed": "DN67M3-mxeihkfc:r0"
+        },
+        {
+          "roundIndex": 1,
+          "gameId": "coordduel",
+          "roundSeed": "DN67M3-mxeihkfc:r1"
+        },
+        {
+          "roundIndex": 2,
+          "gameId": "coordduel",
+          "roundSeed": "DN67M3-mxeihkfc:r2"
+        }
+      ]
     }
   },
   "leagues": {}

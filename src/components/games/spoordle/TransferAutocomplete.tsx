@@ -120,12 +120,12 @@ export const TransferAutocomplete: React.FC<TransferAutocompleteProps> = ({
   }, [availableStations, value]);
 
   return (
-    <div className="mt-5 border-t border-[#DDE4EE] pt-5">
+    <div className="mt-5 border-t border-[#DDE4EE] pt-5 dark:border-[#243247]">
       <div className="mb-3">
-        <h3 className="font-display text-base font-bold text-[#003082]">
+        <h3 className="font-display text-base font-bold text-[#003082] dark:text-[#93C5FD]">
           {lang === 'nl' ? 'Overstap-bonus (+250 punten)' : 'Overstap Bonus (+250 pts)'}
         </h3>
-        <p className="mt-0.5 text-sm text-[#4B5D7A]">
+        <p className="mt-0.5 text-sm text-[#4B5D7A] dark:text-[#CBD5E1]">
           {transferCount > 1
             ? lang === 'nl'
               ? 'Deze rit heeft meerdere overstappen. Raad één van de overstapstations:'
@@ -139,7 +139,7 @@ export const TransferAutocomplete: React.FC<TransferAutocompleteProps> = ({
       <div ref={wrapperRef} className="relative">
         <div className="relative flex items-center">
           <Search
-            className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#64748B]"
+            className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#64748B] dark:text-[#94A3B8]"
             aria-hidden="true"
           />
           <input
@@ -160,7 +160,7 @@ export const TransferAutocomplete: React.FC<TransferAutocompleteProps> = ({
             }
             autoComplete="off"
             aria-label={lang === 'nl' ? 'Overstapstation invoeren' : 'Enter transfer station'}
-            className="w-full rounded-xl border border-[#CBD5E1] bg-white py-3 pr-16 pl-10 text-sm font-medium text-[#0F1B33] placeholder:text-[#94A3B8] focus:border-[#003082] focus:outline-none"
+            className="w-full rounded-xl border border-[#CBD5E1] bg-white py-3 pr-16 pl-10 text-sm font-medium text-[#0F1B33] placeholder:text-[#94A3B8] focus:border-[#003082] focus:outline-none dark:border-[#334155] dark:bg-[#0B1220] dark:text-[#F1F5F9] dark:placeholder:text-[#64748B] dark:focus:border-[#60A5FA]"
           />
           <div className="absolute right-2 flex items-center gap-0.5">
             {value && (
@@ -172,7 +172,7 @@ export const TransferAutocomplete: React.FC<TransferAutocompleteProps> = ({
                   inputRef.current?.focus();
                 }}
                 aria-label={lang === 'nl' ? 'Wis invoer' : 'Clear input'}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-[#64748B] hover:bg-[#F1F5F9]"
+                className="flex h-8 w-8 items-center justify-center rounded-md text-[#64748B] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:bg-[#1E293B]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -181,7 +181,7 @@ export const TransferAutocomplete: React.FC<TransferAutocompleteProps> = ({
               type="button"
               onClick={() => setIsOpen((prev) => !prev)}
               aria-label={lang === 'nl' ? 'Toon stationslijst' : 'Show station list'}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-[#003082] hover:bg-[#F1F5F9]"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-[#003082] hover:bg-[#F1F5F9] dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
             >
               <ChevronDown
                 className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`}
@@ -194,7 +194,7 @@ export const TransferAutocomplete: React.FC<TransferAutocompleteProps> = ({
           <ul
             ref={listRef}
             role="listbox"
-            className="absolute right-0 left-0 z-30 mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-[#CBD5E1] bg-white py-1 shadow-lg"
+            className="absolute right-0 left-0 z-30 mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-[#CBD5E1] bg-white py-1 shadow-lg dark:border-[#334155] dark:bg-[#111B2E]"
           >
             {visibleItems.map((station, idx) => {
               const isFocused = idx === focusedIdx;
@@ -208,8 +208,8 @@ export const TransferAutocomplete: React.FC<TransferAutocompleteProps> = ({
                     }}
                     className={`w-full px-4 py-2.5 text-left text-sm transition-colors ${
                       isFocused
-                        ? 'bg-[#EEF3FA] font-semibold text-[#003082]'
-                        : 'text-[#1E293B] hover:bg-[#F8FAFC]'
+                        ? 'bg-[#EEF3FA] font-semibold text-[#003082] dark:bg-[#1E3A5F] dark:text-[#93C5FD]'
+                        : 'text-[#1E293B] hover:bg-[#F8FAFC] dark:text-[#E2E8F0] dark:hover:bg-[#151F32]'
                     }`}
                   >
                     {station}
@@ -218,7 +218,7 @@ export const TransferAutocomplete: React.FC<TransferAutocompleteProps> = ({
               );
             })}
             {filtered.length > MAX_VISIBLE_RESULTS && (
-              <li className="border-t border-[#EFF3F8] px-4 py-2 text-xs text-[#64748B]">
+              <li className="border-t border-[#EFF3F8] px-4 py-2 text-xs text-[#64748B] dark:border-[#1E293B] dark:text-[#94A3B8]">
                 {lang === 'nl'
                   ? `Typ om verder te filteren (${filtered.length} stations gevonden)`
                   : `Type to filter further (${filtered.length} stations matched)`}
@@ -240,7 +240,7 @@ export const TransferAutocomplete: React.FC<TransferAutocompleteProps> = ({
         <button
           type="button"
           onClick={onSkip}
-          className="rounded-xl border border-[#CBD5E1] bg-white px-4 py-3 text-sm font-semibold text-[#4B5D7A] transition-colors hover:bg-[#F8FAFC]"
+          className="rounded-xl border border-[#CBD5E1] bg-white px-4 py-3 text-sm font-semibold text-[#4B5D7A] transition-colors hover:bg-[#F8FAFC] dark:border-[#334155] dark:bg-[#151F32] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]"
         >
           {lang === 'nl' ? 'Overslaan' : 'Skip'}
         </button>

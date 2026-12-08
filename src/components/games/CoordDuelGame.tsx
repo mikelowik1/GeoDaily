@@ -12,6 +12,7 @@ import { getWorldFeatures } from '../../utils/worldGeo';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 
 interface CoordDuelGameProps {
   seed: string;
@@ -26,6 +27,12 @@ interface CoordDuelGameProps {
   onNextGauntlet?: () => void;
   gauntletProgress?: { current: number; total: number } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
+  singleRoundMode?: boolean;
+  onMultiplayerSubmit?: (payload: {
+    solved: boolean;
+    score: number;
+    label?: string;
+  }) => void;
 }
 
 export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
@@ -41,12 +48,14 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
   onNextGauntlet,
   gauntletProgress,
   statsSummary,
+  singleRoundMode = false,
+  onMultiplayerSubmit,
 }) => {
   const t = UI_TEXT[lang];
   const meta = GAMES_CATALOG.find((g) => g.id === 'coordduel')!;
   const rounds = useMemo(
-    () => generateCoordDuelRounds(seed, 8, region),
-    [seed, region]
+    () => generateCoordDuelRounds(seed, singleRoundMode ? 1 : 8, region),
+    [seed, region, singleRoundMode]
   );
 
   const [roundIdx, setRoundIdx] = useState(0);
@@ -123,6 +132,16 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
     const next = [...outcomes, ok];
     setOutcomes(next);
 
+    if (singleRoundMode) {
+      const winnerPlace = current.winner === 'A' ? current.placeA : current.placeB;
+      onMultiplayerSubmit?.({
+        solved: ok,
+        score: ok ? 1000 : 0,
+        label: lang === 'nl' ? winnerPlace.nameNl : winnerPlace.nameEn,
+      });
+      return;
+    }
+
     if (roundIdx === rounds.length - 1) {
       setFinished(true);
       const finalScore = next.filter(Boolean).length * 125;
@@ -137,6 +156,15 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
     setRoundIdx((i) => i + 1);
     setPicked(null);
   };
+
+  useGameHotkeys({
+    enabled: !finished && Boolean(current),
+    onAB: picked === null ? (side) => handlePick(side) : undefined,
+    onEnter:
+      picked !== null && !singleRoundMode && roundIdx < rounds.length - 1
+        ? handleNext
+        : undefined,
+  });
 
   const goodColor = colorblind ? '#0072B2' : '#0D9488';
   const badColor = colorblind ? '#D55E00' : '#DC2626';
@@ -185,137 +213,131 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
       : current.placeA.lon - current.placeB.lon
   ).toFixed(2);
 
-  return (
-    <GameShell
-      meta={meta}
-      lang={lang}
-      modeLabel={modeLabel}
-      onBack={onBack}
-      result={summary}
-      onPlayNewSeed={onPlayNewSeed}
-      onNextGauntlet={onNextGauntlet}
-      gauntletProgress={gauntletProgress}
-      statsSummary={statsSummary}
-    >
-      <div className="space-y-4">
-        {/* Prompt Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCE6] bg-white px-5 py-4">
-          <div>
-            <div className="flex items-center gap-1.5 text-xs font-medium text-[#526075]">
-              <Compass className="h-3.5 w-3.5 text-[#003082]" aria-hidden="true" />
-              <span>
-                {t.roundOf} {roundIdx + 1} / {rounds.length} ·{' '}
-                {isNorth
-                  ? lang === 'nl'
-                    ? 'Breedtegraad (Parallel)'
-                    : 'Latitude (Parallel)'
-                  : lang === 'nl'
-                    ? 'Lengtegraad (Meridiaan)'
-                    : 'Longitude (Meridian)'}
-              </span>
-            </div>
-            <h2 className="mt-1 font-display text-2xl font-bold text-[#003082]">
+  const content = (
+    <div className="space-y-4">
+      {/* Prompt Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCE6] bg-white px-5 py-4 dark:border-[#243248] dark:bg-[#111B2E]">
+        <div>
+          <div className="flex items-center gap-1.5 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+            <Compass className="h-3.5 w-3.5 text-[#003082] dark:text-[#FFC917]" aria-hidden="true" />
+            <span>
+              {t.roundOf} {roundIdx + 1} / {rounds.length} ·{' '}
               {isNorth
                 ? lang === 'nl'
-                  ? 'Welke plaats ligt NOORDELIJKER?'
-                  : 'Which place is further NORTH?'
+                  ? 'Breedtegraad (Parallel)'
+                  : 'Latitude (Parallel)'
                 : lang === 'nl'
-                  ? 'Welke plaats ligt OOSTELIJKER?'
-                  : 'Which place is further EAST?'}
-            </h2>
+                  ? 'Lengtegraad (Meridiaan)'
+                  : 'Longitude (Meridian)'}
+            </span>
           </div>
+          <h2 className="mt-1 font-display text-2xl font-bold text-[#003082] dark:text-[#FFC917]">
+            {isNorth
+              ? lang === 'nl'
+                ? 'Welke plaats ligt NOORDELIJKER?'
+                : 'Which place is further NORTH?'
+              : lang === 'nl'
+                ? 'Welke plaats ligt OOSTELIJKER?'
+                : 'Which place is further EAST?'}
+          </h2>
+        </div>
 
-          <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4">
+          {!singleRoundMode && (
             <div className="text-right">
-              <div className="text-[11px] text-[#64748B]">Score</div>
-              <div className="font-mono text-xl font-bold text-[#003082] tabular-nums">
-                {score} <span className="text-xs font-normal text-[#64748B]">/ {maxScore}</span>
+              <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Score</div>
+              <div className="font-mono text-xl font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
+                {score}{' '}
+                <span className="text-xs font-normal text-[#64748B] dark:text-[#94A3B8]">
+                  / {maxScore}
+                </span>
               </div>
             </div>
-            {picked !== null && !finished && (
-              <button
-                type="button"
-                onClick={handleNext}
-                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white hover:bg-[#002366]"
-              >
-                <span>{t.nextRound}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )}
-          </div>
+          )}
+          {picked !== null && !finished && !singleRoundMode && (
+            <button
+              type="button"
+              onClick={handleNext}
+              className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white hover:bg-[#002366] dark:bg-[#FFC917] dark:text-[#0F1B2D] dark:hover:bg-[#eab60e]"
+            >
+              <span>{t.nextRound}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
+      </div>
 
-        {/* Two Place Choices */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {(['A', 'B'] as const).map((side) => {
-            const place = side === 'A' ? current.placeA : current.placeB;
-            const isWinner = current.winner === side;
-            const isSelected = picked === side;
-            const revealed = picked !== null;
+      {/* Two Place Choices */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {(['A', 'B'] as const).map((side) => {
+          const place = side === 'A' ? current.placeA : current.placeB;
+          const isWinner = current.winner === side;
+          const isSelected = picked === side;
+          const revealed = picked !== null;
 
-            return (
-              <button
-                key={side}
-                type="button"
-                disabled={revealed}
-                onClick={() => handlePick(side)}
-                className={`flex items-center justify-between rounded-2xl border-2 bg-white p-5 text-left transition-all ${
-                  !revealed
-                    ? 'border-[#D4DCE6] hover:border-[#003082] hover:bg-[#F8FAFC]'
-                    : isWinner
+          return (
+            <button
+              key={side}
+              type="button"
+              disabled={revealed}
+              onClick={() => handlePick(side)}
+              className={`flex items-center justify-between rounded-2xl border-2 bg-white p-5 text-left transition-all dark:bg-[#111B2E] ${
+                !revealed
+                  ? 'border-[#D4DCE6] hover:border-[#003082] hover:bg-[#F8FAFC] dark:border-[#243248] dark:hover:border-[#FFC917] dark:hover:bg-[#162238]'
+                  : isWinner
+                    ? colorblind
+                      ? 'border-[#0072B2] bg-[#EFF6FF] dark:bg-[#12263F]'
+                      : 'border-[#0D9488] bg-[#F2FBF7] dark:bg-[#0F2A2A]'
+                    : isSelected
                       ? colorblind
-                        ? 'border-[#0072B2] bg-[#EFF6FF]'
-                        : 'border-[#0D9488] bg-[#F2FBF7]'
-                      : isSelected
-                        ? colorblind
-                          ? 'border-[#D55E00] bg-[#FFF7ED]'
-                          : 'border-[#DC2626] bg-[#FEF2F2]'
-                        : 'border-[#E2E8F0] opacity-75'
-                }`}
-              >
-                <div>
-                  <div className="text-xs font-semibold text-[#64748B]">
-                    {lang === 'nl' ? `Plaats ${side}` : `Place ${side}`}
+                        ? 'border-[#D55E00] bg-[#FFF7ED] dark:bg-[#2F1B12]'
+                        : 'border-[#DC2626] bg-[#FEF2F2] dark:bg-[#2D1418]'
+                      : 'border-[#E2E8F0] opacity-75 dark:border-[#1E2B40]'
+              }`}
+            >
+              <div>
+                <div className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                  {lang === 'nl' ? `Plaats ${side}` : `Place ${side}`}
+                </div>
+                <div className="mt-0.5 font-display text-xl font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
+                  {lang === 'nl' ? place.nameNl : place.nameEn}
+                </div>
+                <div className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  {lang === 'nl' ? place.countryNl : place.countryEn}
+                </div>
+              </div>
+
+              {revealed && (
+                <div className="text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    {isWinner ? (
+                      <CheckCircle2 className="h-4 w-4" style={{ color: goodColor }} />
+                    ) : isSelected ? (
+                      <XCircle className="h-4 w-4" style={{ color: badColor }} />
+                    ) : null}
+                    <span
+                      className="font-mono text-base font-bold tabular-nums"
+                      style={{ color: isWinner ? goodColor : undefined }}
+                    >
+                      {isNorth ? formatLat(place.lat) : formatLon(place.lon)}
+                    </span>
                   </div>
-                  <div className="mt-0.5 font-display text-xl font-bold text-[#0F1B2D]">
-                    {lang === 'nl' ? place.nameNl : place.nameEn}
-                  </div>
-                  <div className="text-xs text-[#64748B]">
-                    {lang === 'nl' ? place.countryNl : place.countryEn}
+                  <div className="font-mono text-[11px] text-[#64748B] tabular-nums dark:text-[#94A3B8]">
+                    {isNorth ? formatLon(place.lon) : formatLat(place.lat)}
                   </div>
                 </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-                {revealed && (
-                  <div className="text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      {isWinner ? (
-                        <CheckCircle2 className="h-4 w-4" style={{ color: goodColor }} />
-                      ) : isSelected ? (
-                        <XCircle className="h-4 w-4" style={{ color: badColor }} />
-                      ) : null}
-                      <span
-                        className="font-mono text-base font-bold tabular-nums"
-                        style={{ color: isWinner ? goodColor : '#334155' }}
-                      >
-                        {isNorth ? formatLat(place.lat) : formatLon(place.lon)}
-                      </span>
-                    </div>
-                    <div className="font-mono text-[11px] text-[#64748B] tabular-nums">
-                      {isNorth ? formatLon(place.lon) : formatLat(place.lat)}
-                    </div>
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Zoomable Graticule Reveal Map */}
-        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5]">
-          <ZoomableSvgMap
-            width={860}
-            height={380}
-            svgClassName="h-[260px] w-full sm:h-[340px]"
+      {/* Zoomable Graticule Reveal Map */}
+      <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5] dark:border-[#243248] dark:bg-[#0E1E36]">
+        <ZoomableSvgMap
+          width={860}
+          height={380}
+          svgClassName="h-[260px] w-full sm:h-[340px]"
             ariaLabel="Coordinate showdown map showing parallels and meridians"
             lang={lang}
             maxScale={10}
@@ -426,7 +448,7 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
           </ZoomableSvgMap>
 
           {picked !== null && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-xs text-[#334155]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-xs text-[#334155] dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#CBD5E1]">
               <span>
                 <strong style={{ color: goodColor }}>
                   {lang === 'nl'
@@ -445,13 +467,30 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
                     ? `ligt ${diffDeg}° oostelijker.`
                     : `is ${diffDeg}° further east.`}
               </span>
-              <span className="font-mono text-[#64748B] tabular-nums">
+              <span className="font-mono text-[#64748B] tabular-nums dark:text-[#94A3B8]">
                 {lang === 'nl' ? 'Doorgetrokken lijn = winnaar' : 'Solid graticule line = winner'}
               </span>
             </div>
           )}
         </div>
       </div>
+  );
+
+  if (singleRoundMode) return content;
+
+  return (
+    <GameShell
+      meta={meta}
+      lang={lang}
+      modeLabel={modeLabel}
+      onBack={onBack}
+      result={summary}
+      onPlayNewSeed={onPlayNewSeed}
+      onNextGauntlet={onNextGauntlet}
+      gauntletProgress={gauntletProgress}
+      statsSummary={statsSummary}
+    >
+      {content}
     </GameShell>
   );
 };

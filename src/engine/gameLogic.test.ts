@@ -2,22 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildDailyBundle,
+  buildEmojiShareCard,
+  buildGauntletShareCard,
   findShortestBorderPath,
   generateCapitalSprintDeck,
   generateDistanceDuelRounds,
   generateDutchStationRounds,
   generateGeoGridPuzzle,
   generateHigherLowerRounds,
+  generateMiniDailyGames,
   generateNeighborRushPuzzle,
+  generateNlWaterRounds,
   generateSpoordleRounds,
   getValidCountriesForCell,
   isBorderRouteComplete,
   scoreCapitalSprint,
   scoreDutchStationDistance,
   scoreNeighborRush,
+  scoreNlWaterDistance,
   scoreSpoordleTime,
   scoreSpoordleTransfer,
 } from './gameLogic';
+import { GAMES_CATALOG, GameCategory } from '../data/i18n';
+import {
+  LIVE_SINGLE_ROUND_GAME_IDS,
+  MULTIPLAYER_GAME_IDS,
+  buildMatchRounds,
+  buildStaticChallengeRounds,
+  decodeStaticChallenge,
+  encodeStaticChallenge,
+} from './multiplayerTypes';
 import {
   DAILY_ROUNDS,
   HINT_PENALTY,
@@ -66,11 +80,12 @@ test('Original Spoor-dle NS routes dataset contains 2,500 routes, 396 stations, 
   assert.ok(getRouteHintText(SPOORDLE_ROUTES[0], 'nl').includes('overstap'));
 });
 
-test('Spoor-dle daily generator is deterministic and returns 5 balanced real NS routes', () => {
-  const a = generateSpoordleRounds('2026-12-04', DAILY_ROUNDS);
-  const b = generateSpoordleRounds('2026-12-04', DAILY_ROUNDS);
+test('Spoor-dle daily generator is deterministic and returns 5 unique real NS routes', () => {
+  const a = generateSpoordleRounds('2026-12-08', DAILY_ROUNDS);
+  const b = generateSpoordleRounds('2026-12-08', DAILY_ROUNDS);
   assert.equal(a.length, 5);
   assert.deepEqual(a, b);
+  assert.equal(new Set(a.map((r) => `${r.vertrek}->${r.aankomst}`)).size, 5);
   assert.ok(a.some((r) => r.overstappen.length === 0));
   assert.ok(a.some((r) => r.overstappen.length > 0));
 });
@@ -164,3 +179,116 @@ test('NS Station Pinpointer picks 5 unique stations and scores Netherlands-scale
   assert.ok(scoreDutchStationDistance(20, false) > 650 && scoreDutchStationDistance(20, false) < 850);
   assert.ok(scoreDutchStationDistance(120, false) < 150);
 });
+
+test('Mini Daily 5 selects 5 unique deterministic games that rotate across days and build a 5-row share card', () => {
+  const validIds = new Set(GAMES_CATALOG.map((g) => g.id));
+  const dayA1 = generateMiniDailyGames('2026-12-08');
+  const dayA2 = generateMiniDailyGames('2026-12-08');
+  const dayB = generateMiniDailyGames('2026-12-09');
+  const dayC = generateMiniDailyGames('2026-12-10');
+
+  assert.equal(dayA1.length, 5);
+  assert.deepEqual(dayA1, dayA2);
+  assert.equal(new Set(dayA1).size, 5);
+  for (const id of dayA1) {
+    assert.ok(validIds.has(id), `Expected valid GameId, got ${id}`);
+  }
+
+  // Consecutive days should rotate rather than repeat identical lineups
+  assert.notDeepEqual(dayA1, dayB);
+  assert.notDeepEqual(dayB, dayC);
+
+  // Included in daily offline bundle
+  const bundle = buildDailyBundle('2026-12-08');
+  assert.deepEqual(bundle.miniDailyGames, dayA1);
+
+  // Custom Mini Daily 5 share card has custom header and 5 game rows
+  const card = buildGauntletShareCard(
+    '2026-12-08',
+    dayA1.map((id) => ({ gameId: id, name: id, score: 800, maxScore: 1000 })),
+    'Kleine Daily 5'
+  );
+  const lines = card.split('\n');
+  assert.equal(lines[0], 'dailyglobe.nl — Kleine Daily 5 (2026-12-08)');
+  assert.equal(lines[1], 'Total: 4000 / 5000');
+  assert.equal(lines.length, 7);
+
+  const singleCard = buildEmojiShareCard({
+    gameName: 'Spoor-dle',
+    dateLabel: 'Daily · 2026-12-08',
+    score: 4800,
+    maxScore: 6250,
+    rows: ['R1 🟩'],
+  });
+  assert.ok(singleCard.startsWith('dailyglobe.nl — Spoor-dle'));
+});
+
+test('NL Wateren & Landschap generates 5 unique Dutch features and scores accurately', () => {
+  const roundsA = generateNlWaterRounds('2026-12-08', 5);
+  const roundsB = generateNlWaterRounds('2026-12-08', 5);
+  assert.equal(roundsA.length, 5);
+  assert.deepEqual(roundsA, roundsB);
+  assert.equal(new Set(roundsA.map((f) => f.id)).size, 5);
+  assert.ok(roundsA.every((f) => f.factNl.length > 30 && f.factEn.length > 30));
+  assert.equal(scoreNlWaterDistance(5, false), 1000);
+  assert.equal(scoreNlWaterDistance(5, true), 900);
+  assert.ok(scoreNlWaterDistance(35, false) > 500 && scoreNlWaterDistance(35, false) < 850);
+  assert.ok(scoreNlWaterDistance(160, false) < 120);
+});
+
+test('All 18 games define valid categories and Friends supports all 18 games + static challenge links', () => {
+  const validCategories = new Set<GameCategory>(['maps', 'countries', 'science', 'rail']);
+  assert.equal(GAMES_CATALOG.length, 18);
+  for (const g of GAMES_CATALOG) {
+    assert.ok(validCategories.has(g.category), `Invalid category on ${g.id}: ${g.category}`);
+  }
+
+  assert.equal(MULTIPLAYER_GAME_IDS.length, 18);
+  assert.equal(LIVE_SINGLE_ROUND_GAME_IDS.length, 9);
+
+  for (const gid of LIVE_SINGLE_ROUND_GAME_IDS) {
+    const rounds = buildMatchRounds('ABCD12', {
+      gameSelection: gid,
+      roundCount: 3,
+      timerSeconds: 30,
+      region: 'World',
+    });
+    assert.equal(rounds.length, 3);
+    assert.ok(rounds.every((r) => r.gameId === gid));
+  }
+
+  const partyRounds = buildMatchRounds('PARTY9', {
+    gameSelection: 'party_mix',
+    roundCount: 10,
+    timerSeconds: 30,
+    region: 'World',
+  });
+  assert.equal(partyRounds.length, 10);
+  assert.equal(new Set(partyRounds.map((r) => r.gameId)).size, 9);
+
+  // 100% static URL-encoded Friend Challenge roundtrip
+  const token = encodeStaticChallenge({
+    v: 1,
+    seed: 'seed-xyz',
+    gameSelection: 'party_mix',
+    roundCount: 5,
+    region: 'Europe',
+    hostName: 'Anouk',
+    hostColor: '#0D9488',
+    hostScore: 4320,
+    hostMaxScore: 5000,
+    hostRoundScores: [900, 820, 1000, 800, 800],
+  });
+  const decoded = decodeStaticChallenge(token);
+  assert.ok(decoded);
+  assert.equal(decoded.hostName, 'Anouk');
+  assert.equal(decoded.hostScore, 4320);
+  assert.equal(decoded.roundCount, 5);
+  assert.equal(decoded.region, 'Europe');
+
+  const staticRounds = buildStaticChallengeRounds('seed-xyz', 'party_mix', 5);
+  assert.equal(staticRounds.length, 5);
+  assert.equal(new Set(staticRounds.map((r) => r.gameId)).size, 5);
+});
+
+

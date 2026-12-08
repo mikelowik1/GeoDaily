@@ -186,7 +186,7 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
     >
       <div className="space-y-5">
         {/* Interactive Vector World Heat Map */}
-        <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8]">
+        <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8] dark:border-[#243247] dark:bg-[#0F1E33]">
           <ZoomableSvgMap
             width={860}
             height={440}
@@ -202,15 +202,16 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                 const fb = country ? guessMap.get(country.iso2) : undefined;
                 const fill = fb
                   ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind).fill
-                  : '#F9FAFB';
+                  : undefined;
                 return (
                   <path
                     key={feature.featureKey}
                     d={d}
                     fill={fill}
-                    stroke="#94A3B8"
                     strokeWidth={(fb ? 1 : 0.65) / Math.pow(scale, 0.7)}
-                    className={country && !solved ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}
+                    className={`stroke-[#94A3B8] dark:stroke-[#475569] ${
+                      !fb ? 'fill-[#F9FAFB] dark:fill-[#1E293B]' : ''
+                    } ${country && !solved ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}`}
                     onMouseEnter={() => {
                       if (country) {
                         setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
@@ -228,9 +229,9 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
           </ZoomableSvgMap>
 
           {/* Subtle legend + hover readout */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE3EC] bg-white px-4 py-2.5 text-xs text-[#526075]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE3EC] bg-white px-4 py-2.5 text-xs text-[#526075] dark:border-[#243247] dark:bg-[#111B2E] dark:text-[#94A3B8]">
             <div className="flex items-center gap-3">
-              <span className="font-medium text-[#0F1B2D]">
+              <span className="font-medium text-[#0F1B2D] dark:text-white">
                 {lang === 'nl' ? 'Temperatuur:' : 'Heat scale:'}
               </span>
               {[
@@ -241,7 +242,7 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
               ].map((s) => (
                 <span key={s.label} className="inline-flex items-center gap-1.5">
                   <span
-                    className="h-3 w-3 rounded-sm border border-[#CBD5E1]"
+                    className="h-3 w-3 rounded-sm border border-[#CBD5E1] dark:border-[#334155]"
                     style={{
                       backgroundColor: getHeatMapColor(s.km, false, colorblind).fill,
                     }}
@@ -250,7 +251,7 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                 </span>
               ))}
             </div>
-            <span className="font-medium text-[#003082]">
+            <span className="font-medium text-[#003082] dark:text-[#93C5FD]">
               {hoveredName
                 ? `${lang === 'nl' ? 'Klik om te raden' : 'Click to guess'}: ${hoveredName}`
                 : lang === 'nl'
@@ -262,10 +263,10 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
 
         {/* Search + Closest Guesses Ranked List */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 lg:col-span-5">
-            <div className="mb-3 text-xs font-medium text-[#526075]">
+          <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-5">
+            <div className="mb-3 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
               {lang === 'nl' ? 'Aantal gokken' : 'Guesses made'}:{' '}
-              <span className="font-mono font-semibold text-[#0F1B2D] tabular-nums">
+              <span className="font-mono font-semibold text-[#0F1B2D] tabular-nums dark:text-white">
                 {guesses.length}
               </span>
             </div>
@@ -280,12 +281,12 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
             />
           </div>
 
-          <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 lg:col-span-7">
-            <div className="mb-3 text-xs font-semibold text-[#526075]">
+          <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-7">
+            <div className="mb-3 text-xs font-semibold text-[#526075] dark:text-[#94A3B8]">
               {lang === 'nl' ? 'Dichtstbijzijnde gokken' : 'Closest Guesses'}
             </div>
             {sortedGuesses.length === 0 ? (
-              <p className="text-sm text-[#7C8BA1]">
+              <p className="text-sm text-[#7C8BA1] dark:text-[#94A3B8]">
                 {lang === 'nl'
                   ? 'Nog geen landen geraden. Begin door op een land te klikken of er een in te typen.'
                   : 'No countries guessed yet. Click any country on the map or type one to start.'}
@@ -297,18 +298,18 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                   return (
                     <div
                       key={g.guess.iso2}
-                      className="flex items-center justify-between rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3 py-2 text-sm"
+                      className="flex items-center justify-between rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3 py-2 text-sm dark:border-[#243247] dark:bg-[#151F32]"
                     >
                       <div className="flex items-center gap-2">
                         <span
-                          className="h-3.5 w-3.5 shrink-0 rounded-sm border border-[#0F1B2D]/15"
+                          className="h-3.5 w-3.5 shrink-0 rounded-sm border border-[#0F1B2D]/15 dark:border-white/15"
                           style={{ backgroundColor: heat.fill }}
                         />
-                        <span className="font-medium text-[#0F1B2D]">
+                        <span className="font-medium text-[#0F1B2D] dark:text-white">
                           {lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}
                         </span>
                       </div>
-                      <span className="font-mono text-xs text-[#526075] tabular-nums">
+                      <span className="font-mono text-xs text-[#526075] tabular-nums dark:text-[#CBD5E1]">
                         {g.isCorrect
                           ? lang === 'nl'
                             ? 'Gevonden!'

@@ -177,18 +177,18 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Zoomed Route Map */}
-        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8] lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EC] bg-white px-5 py-3.5">
-            <div className="flex items-center gap-2.5 text-base font-bold text-[#0F1B2D]">
+        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8] dark:border-[#243247] dark:bg-[#0F1E33] lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EC] bg-white px-5 py-3.5 dark:border-[#243247] dark:bg-[#111B2E]">
+            <div className="flex items-center gap-2.5 text-base font-bold text-[#0F1B2D] dark:text-white">
               <span className="font-display">
                 {lang === 'nl' ? startCountry.nameNl : startCountry.nameEn}
               </span>
-              <ArrowRight className="h-4 w-4 text-[#003082]" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4 text-[#003082] dark:text-[#60A5FA]" aria-hidden="true" />
               <span className="font-display">
                 {lang === 'nl' ? endCountry.nameNl : endCountry.nameEn}
               </span>
             </div>
-            <span className="font-mono text-xs text-[#526075] tabular-nums">
+            <span className="font-mono text-xs text-[#526075] tabular-nums dark:text-[#94A3B8]">
               {lang === 'nl' ? 'Optimaal' : 'Optimal'}: {puzzle.optimalSteps}{' '}
               {lang === 'nl' ? 'tussenlanden' : 'stops'}
             </span>
@@ -208,35 +208,41 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
             {({ scale }) =>
               mapPaths.map(({ feature, d, country }) => {
                 const iso = country?.iso2;
-                let fill = '#FFFFFF';
-                if (iso === puzzle.startIso2) fill = '#003082';
-                else if (iso === puzzle.endIso2) fill = colorblind ? '#E69F00' : '#F5B700';
-                else if (iso && guesses.includes(iso)) {
+                let fill: string | undefined;
+                let extraClass = 'fill-white dark:fill-[#1E293B]';
+                if (iso === puzzle.startIso2) {
+                  extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
+                } else if (iso === puzzle.endIso2) {
+                  fill = colorblind ? '#E69F00' : '#F5B700';
+                  extraClass = '';
+                } else if (iso && guesses.includes(iso)) {
                   fill = connectedSet.has(iso)
                     ? colorblind
                       ? '#0072B2'
                       : '#0D9488'
                     : '#94A3B8';
+                  extraClass = '';
                 } else if (done && iso && puzzle.optimalPath.includes(iso)) {
                   fill = '#93C5FD';
+                  extraClass = '';
                 }
                 return (
                   <path
                     key={feature.featureKey}
                     d={d}
                     fill={fill}
-                    stroke="#94A3B8"
                     strokeWidth={0.8 / Math.pow(scale, 0.7)}
+                    className={`stroke-[#94A3B8] dark:stroke-[#475569] ${extraClass}`}
                   />
                 );
               })
             }
           </ZoomableSvgMap>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-4 py-2 text-xs text-[#526075]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-4 py-2 text-xs text-[#526075] dark:border-[#243247] dark:bg-[#111B2E] dark:text-[#94A3B8]">
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-[#003082]" />
+                <span className="h-2.5 w-2.5 rounded-xs bg-[#003082] dark:bg-[#3B82F6]" />
                 <span>{lang === 'nl' ? 'Start' : 'Start'}</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -254,15 +260,15 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                 <span>{lang === 'nl' ? 'Gekoppeld' : 'Linked'}</span>
               </span>
             </div>
-            <span className="text-[#003082]">
+            <span className="text-[#003082] dark:text-[#93C5FD]">
               {lang === 'nl' ? 'Scroll of sleep om in te zoomen' : 'Scroll or drag to zoom'}
             </span>
           </div>
         </div>
 
         {/* Input & Guessed Chain */}
-        <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 lg:col-span-5">
-          <div className="mb-3 flex items-center justify-between text-xs font-medium text-[#526075]">
+        <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-5">
+          <div className="mb-3 flex items-center justify-between text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             <span>
               {lang === 'nl' ? 'Stappen gebruikt' : 'Guesses used'}: {guesses.length} /{' '}
               {puzzle.maxGuesses}
@@ -284,7 +290,7 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
 
           <div className="mt-5 space-y-2">
             {guesses.length === 0 ? (
-              <p className="text-sm text-[#7C8BA1]">
+              <p className="text-sm text-[#7C8BA1] dark:text-[#94A3B8]">
                 {lang === 'nl'
                   ? 'Voeg landen toe die aan het start- of eindland grenzen om de keten te sluiten.'
                   : 'Add countries bordering the start or destination to link the chain.'}
@@ -297,24 +303,24 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                 return (
                   <div
                     key={iso}
-                    className="flex items-center justify-between rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3.5 py-2.5 text-sm"
+                    className="flex items-center justify-between rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3.5 py-2.5 text-sm dark:border-[#243247] dark:bg-[#151F32]"
                   >
                     <div className="flex items-center gap-2">
                       <CheckCircle2
                         className={`h-4 w-4 ${
                           onOptimal
-                            ? 'text-[#0D9488]'
+                            ? 'text-[#0D9488] dark:text-[#2DD4BF]'
                             : connected
-                              ? 'text-[#D97706]'
+                              ? 'text-[#D97706] dark:text-[#FBBF24]'
                               : 'text-[#94A3B8]'
                         }`}
                         aria-hidden="true"
                       />
-                      <span className="font-medium text-[#0F1B2D]">
+                      <span className="font-medium text-[#0F1B2D] dark:text-white">
                         {lang === 'nl' ? c.nameNl : c.nameEn}
                       </span>
                     </div>
-                    <span className="text-xs font-medium text-[#526075]">
+                    <span className="text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
                       {onOptimal
                         ? lang === 'nl'
                           ? 'Op kortste route'

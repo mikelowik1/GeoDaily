@@ -1,4 +1,4 @@
-import { GameId, Lang } from '../data/i18n';
+import { GAMES_CATALOG, GameCategory, GameId, Lang } from '../data/i18n';
 import { DailyBundlePayload, buildDailyBundle } from '../engine/gameLogic';
 import { addDaysToDateString, getTodayDateString } from '../engine/geoMath';
 
@@ -9,6 +9,8 @@ const KEYS = {
   OFFLINE_BUNDLES: 'atlas_spoor_bundles_v1',
   LEAGUES: 'atlas_spoor_leagues_v1',
   RECENT_MATCHES: 'atlas_spoor_matches_v1',
+  STREAK_FREEZES: 'atlas_spoor_freezes_v1',
+  STATIC_LEAGUES: 'dailyglobe_static_leagues_v1',
 };
 
 export interface PlayerProfile {
@@ -17,11 +19,14 @@ export interface PlayerProfile {
   avatarColor: string;
 }
 
+export type ThemeMode = 'light' | 'dark';
+
 export interface UserPrefs {
   lang: Lang;
   colorblind: boolean;
   soundEnabled: boolean;
   reminderEnabled: boolean;
+  theme: ThemeMode;
 }
 
 export interface DailyGameResult {
@@ -35,6 +40,36 @@ export interface DailyGameResult {
 }
 
 export type DailyProgressMap = Record<string, Record<string, DailyGameResult>>; // date -> gameId -> result
+
+export interface StreakFreezeState {
+  usedDates: string[]; // ISO dates bridged by a weekly Streak Freeze
+}
+
+export interface StreakInfo {
+  current: number;
+  longest: number;
+  freezeAvailable: boolean;
+  freezeUsedRecently: boolean;
+  daysUntilNextFreeze: number;
+  protectedToday: boolean;
+}
+
+export interface GlobalStatsSummary {
+  totalCompleted: number;
+  activeDays: number;
+  averagePct: number;
+  bestCategory: { category: GameCategory; avgPct: number; count: number } | null;
+  categoryBreakdown: Array<{ category: GameCategory; avgPct: number; count: number }>;
+  perGame: Array<{
+    gameId: GameId;
+    played: number;
+    bestScore: number;
+    maxScore: number;
+    avgPct: number;
+  }>;
+  heatmapDays: Array<{ date: string; count: number; level: 0 | 1 | 2 | 3 | 4 }>;
+  streak: StreakInfo;
+}
 
 export const AVATAR_COLORS = [
   '#003082',
@@ -59,7 +94,7 @@ export function loadProfile(): PlayerProfile {
   if (existing && existing.userId) return existing;
   const generated: PlayerProfile = {
     userId: `u_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`,
-    displayName: 'Commuter',
+    displayName: 'Explorer',
     avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
   };
   localStorage.setItem(KEYS.PROFILE, JSON.stringify(generated));
@@ -71,12 +106,24 @@ export function saveProfile(profile: PlayerProfile): void {
 }
 
 export function loadPrefs(): UserPrefs {
-  return safeParse<UserPrefs>(localStorage.getItem(KEYS.PREFS), {
-    lang: 'en',
-    colorblind: false,
-    soundEnabled: true,
-    reminderEnabled: false,
-  });
+  const parsed = safeParse<Partial<UserPrefs>>(localStorage.getItem(KEYS.PREFS), {});
+  const systemPrefersDark =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const resolvedTheme: ThemeMode =
+    parsed.theme === 'dark' || parsed.theme === 'light'
+      ? parsed.theme
+      : systemPrefersDark
+        ? 'dark'
+        : 'light';
+  return {
+    lang: parsed.lang === 'nl' ? 'nl' : 'en',
+    colorblind: Boolean(parsed.colorblind),
+    soundEnabled: parsed.soundEnabled ?? true,
+    reminderEnabled: Boolean(parsed.reminderEnabled),
+    theme: resolvedTheme,
+  };
 }
 
 export function savePrefs(prefs: UserPrefs): void {
@@ -95,30 +142,399 @@ export function saveDailyResult(result: DailyGameResult): DailyProgressMap {
   return map;
 }
 
-export function computeDailyStreak(progress: DailyProgressMap, todayStr = getTodayDateString()): number {
-  let streak = 0;
+export function loadStreakFreezes(): StreakFreezeState {
+  if (typeof localStorage === 'undefined') return { usedDates: [] };
+  const parsed = safeParse<Partial<StreakFreezeState>>(
+    localStorage.getItem(KEYS.STREAK_FREEZES),
+    {}
+  );
+  return {
+    usedDates: Array.isArray(parsed.usedDates) ? parsed.usedDates : [],
+  };
+}
+
+function hasCompletedOnDate(progress: DailyProgressMap, dateStr: string): boolean {
+  const day = progress[dateStr];
+  if (!day) return false;
+  return Object.values(day).some((r) => r.status === 'completed');
+}
+
+/**
+ * Computes current streak, longest streak, and 1x-per-week Streak Freeze protection
+ * (earned automatically after 5+ consecutive days played; bridges up to 1 missed day per 7-day window).
+ */
+export function computeStreakInfo(
+  progress: DailyProgressMap,
+  todayStr = getTodayDateString()
+): StreakInfo {
+  const activeDates = Object.keys(progress)
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && hasCompletedOnDate(progress, d))
+    .sort();
+
+  const activeSet = new Set(activeDates);
+
+  // Compute longest historical streak (allowing 1 freeze bridge after every 5 consecutive active days)
+  let longest = 0;
+  if (activeDates.length > 0) {
+    let run = 0;
+    let consecutiveSinceFreeze = 0;
+    let prevDate: string | null = null;
+    for (const d of activeDates) {
+      if (!prevDate) {
+        run = 1;
+        consecutiveSinceFreeze = 1;
+      } else {
+        const diffDays = Math.round(
+          (new Date(`${d}T00:00:00Z`).getTime() - new Date(`${prevDate}T00:00:00Z`).getTime()) /
+            86_400_000
+        );
+        if (diffDays === 1) {
+          run += 1;
+          consecutiveSinceFreeze += 1;
+        } else if (diffDays === 2 && consecutiveSinceFreeze >= 5) {
+          // 1 missed day bridged by an earned Streak Freeze!
+          run += 1;
+          consecutiveSinceFreeze = 1;
+        } else {
+          run = 1;
+          consecutiveSinceFreeze = 1;
+        }
+      }
+      if (run > longest) longest = run;
+      prevDate = d;
+    }
+  }
+
+  // Compute current streak walking backwards from today (with at most 1 weekly Streak Freeze bridge)
+  let current = 0;
+  let freezeUsedRecently = false;
+  let protectedToday = false;
   let cursor = todayStr;
 
-  const hasCompletedOn = (d: string) => {
-    const day = progress[d];
-    if (!day) return false;
-    return Object.values(day).some((r) => r.status === 'completed');
-  };
-
-  if (hasCompletedOn(cursor)) {
-    streak = 1;
+  if (activeSet.has(cursor)) {
+    current = 1;
     cursor = addDaysToDateString(cursor, -1);
   } else {
-    // Check yesterday so streak isn't broken mid-day before first daily
+    // Mid-day grace: check yesterday first
     cursor = addDaysToDateString(cursor, -1);
+    if (!activeSet.has(cursor)) {
+      // Check if player missed ONLY yesterday AND had >=5 consecutive days right before yesterday
+      const twoDaysAgo = addDaysToDateString(todayStr, -2);
+      let priorRun = 0;
+      let check = twoDaysAgo;
+      while (activeSet.has(check)) {
+        priorRun += 1;
+        check = addDaysToDateString(check, -1);
+      }
+      if (priorRun >= 5) {
+        current = priorRun;
+        freezeUsedRecently = true;
+        protectedToday = true;
+        return {
+          current,
+          longest: Math.max(longest, current),
+          freezeAvailable: false,
+          freezeUsedRecently,
+          daysUntilNextFreeze: 5,
+          protectedToday,
+        };
+      }
+      return {
+        current: 0,
+        longest,
+        freezeAvailable: false,
+        freezeUsedRecently: false,
+        daysUntilNextFreeze: 5,
+        protectedToday: false,
+      };
+    }
   }
 
-  while (hasCompletedOn(cursor)) {
-    streak += 1;
-    cursor = addDaysToDateString(cursor, -1);
+  let gapsBridged = 0;
+  while (true) {
+    if (activeSet.has(cursor)) {
+      current += 1;
+      cursor = addDaysToDateString(cursor, -1);
+    } else if (gapsBridged === 0) {
+      // Check whether the player had earned a freeze (>=5 consecutive days before this single gap)
+      const beforeGap = addDaysToDateString(cursor, -1);
+      let prior = 0;
+      let probe = beforeGap;
+      while (activeSet.has(probe)) {
+        prior += 1;
+        probe = addDaysToDateString(probe, -1);
+      }
+      if (prior >= 5) {
+        gapsBridged = 1;
+        freezeUsedRecently = true;
+        cursor = beforeGap;
+      } else {
+        break;
+      }
+    } else {
+      break;
+    }
   }
 
-  return streak;
+  const freezeAvailable = current >= 5 && !freezeUsedRecently;
+  const daysUntilNextFreeze = freezeAvailable ? 0 : Math.max(1, 5 - (current % 5));
+
+  return {
+    current,
+    longest: Math.max(longest, current),
+    freezeAvailable,
+    freezeUsedRecently,
+    daysUntilNextFreeze,
+    protectedToday,
+  };
+}
+
+export function computeDailyStreak(
+  progress: DailyProgressMap,
+  todayStr = getTodayDateString()
+): number {
+  return computeStreakInfo(progress, todayStr).current;
+}
+
+export function computeGlobalStats(
+  progress: DailyProgressMap,
+  todayStr = getTodayDateString()
+): GlobalStatsSummary {
+  const streak = computeStreakInfo(progress, todayStr);
+  const perGameMap = new Map<
+    GameId,
+    { played: number; bestScore: number; maxScore: number; pctSum: number }
+  >();
+  const catMap = new Map<GameCategory, { count: number; pctSum: number }>();
+
+  let totalCompleted = 0;
+  let totalPctSum = 0;
+  let activeDays = 0;
+
+  for (const [, dayEntries] of Object.entries(progress)) {
+    const completed = Object.values(dayEntries).filter((r) => r.status === 'completed');
+    if (completed.length > 0) activeDays += 1;
+    for (const r of completed) {
+      const meta = GAMES_CATALOG.find((g) => g.id === r.gameId);
+      if (!meta) continue;
+      const denom = Math.max(1, r.maxScore || meta.maxScore);
+      const pct = Math.min(100, Math.round((r.score / denom) * 100));
+      totalCompleted += 1;
+      totalPctSum += pct;
+
+      const prev = perGameMap.get(meta.id) ?? {
+        played: 0,
+        bestScore: 0,
+        maxScore: meta.maxScore,
+        pctSum: 0,
+      };
+      prev.played += 1;
+      prev.bestScore = Math.max(prev.bestScore, r.score);
+      prev.maxScore = Math.max(prev.maxScore, r.maxScore || meta.maxScore);
+      prev.pctSum += pct;
+      perGameMap.set(meta.id, prev);
+
+      const cPrev = catMap.get(meta.category) ?? { count: 0, pctSum: 0 };
+      cPrev.count += 1;
+      cPrev.pctSum += pct;
+      catMap.set(meta.category, cPrev);
+    }
+  }
+
+  const categoryBreakdown = (['rail', 'maps', 'countries', 'science'] as GameCategory[]).map(
+    (category) => {
+      const c = catMap.get(category);
+      return {
+        category,
+        count: c?.count ?? 0,
+        avgPct: c && c.count > 0 ? Math.round(c.pctSum / c.count) : 0,
+      };
+    }
+  );
+
+  const playedCats = categoryBreakdown.filter((c) => c.count > 0);
+  const bestCategory =
+    playedCats.length > 0
+      ? [...playedCats].sort((a, b) => b.avgPct - a.avgPct || b.count - a.count)[0]
+      : null;
+
+  const perGame = GAMES_CATALOG.map((meta) => {
+    const p = perGameMap.get(meta.id);
+    return {
+      gameId: meta.id,
+      played: p?.played ?? 0,
+      bestScore: p?.bestScore ?? 0,
+      maxScore: p?.maxScore ?? meta.maxScore,
+      avgPct: p && p.played > 0 ? Math.round(p.pctSum / p.played) : 0,
+    };
+  });
+
+  // Last 35 days (5 weeks) activity heatmap
+  const heatmapDays: GlobalStatsSummary['heatmapDays'] = [];
+  for (let offset = -34; offset <= 0; offset++) {
+    const date = addDaysToDateString(todayStr, offset);
+    const day = progress[date];
+    const count = day
+      ? Object.values(day).filter((r) => r.status === 'completed').length
+      : 0;
+    const level: 0 | 1 | 2 | 3 | 4 =
+      count === 0 ? 0 : count === 1 ? 1 : count <= 4 ? 2 : count <= 9 ? 3 : 4;
+    heatmapDays.push({ date, count, level });
+  }
+
+  return {
+    totalCompleted,
+    activeDays,
+    averagePct: totalCompleted > 0 ? Math.round(totalPctSum / totalCompleted) : 0,
+    bestCategory,
+    categoryBreakdown,
+    perGame,
+    heatmapDays,
+    streak,
+  };
+}
+
+/**
+ * 100% Static Recovery Code Export/Import (transfers full progress between devices without a backend!)
+ */
+export interface RecoveryPayload {
+  v: 1;
+  exportedAt: number;
+  profile: PlayerProfile;
+  prefs: UserPrefs;
+  dailyProgress: DailyProgressMap;
+  spoordleHistory?: unknown;
+  spoordleSurvivalBest?: number;
+}
+
+function toBase64Url(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(token: string): string {
+  const padded = token.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((token.length + 3) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+export function exportRecoveryCode(): string {
+  const payload: RecoveryPayload = {
+    v: 1,
+    exportedAt: Date.now(),
+    profile: loadProfile(),
+    prefs: loadPrefs(),
+    dailyProgress: loadDailyProgress(),
+    spoordleHistory: safeParse(localStorage.getItem('spoordle_history_v1'), {}),
+    spoordleSurvivalBest: Number(localStorage.getItem('spoordle_survival_best_v1') || '0') || 0,
+  };
+  return `DG1.${toBase64Url(JSON.stringify(payload))}`;
+}
+
+export function importRecoveryCode(rawCode: string): {
+  ok: boolean;
+  daysImported: number;
+  profile?: PlayerProfile;
+  prefs?: UserPrefs;
+  dailyProgress?: DailyProgressMap;
+  error?: string;
+} {
+  const trimmed = rawCode.trim();
+  if (!trimmed) return { ok: false, daysImported: 0, error: 'Empty code' };
+  try {
+    const jsonStr = trimmed.startsWith('DG1.')
+      ? fromBase64Url(trimmed.slice(4))
+      : trimmed;
+    const parsed = JSON.parse(jsonStr) as Partial<RecoveryPayload>;
+    if (parsed.v !== 1 || !parsed.dailyProgress || typeof parsed.dailyProgress !== 'object') {
+      return { ok: false, daysImported: 0, error: 'Invalid recovery code format' };
+    }
+
+    // Merge daily progress keeping the highest score per date+game
+    const currentProgress = loadDailyProgress();
+    const merged: DailyProgressMap = { ...currentProgress };
+    for (const [date, dayMap] of Object.entries(parsed.dailyProgress)) {
+      if (!dayMap || typeof dayMap !== 'object') continue;
+      merged[date] = { ...(merged[date] ?? {}) };
+      for (const [gid, res] of Object.entries(dayMap)) {
+        const existing = merged[date][gid];
+        if (!existing || (res.score ?? 0) >= (existing.score ?? 0)) {
+          merged[date][gid] = res;
+        }
+      }
+    }
+    localStorage.setItem(KEYS.DAILY_PROGRESS, JSON.stringify(merged));
+
+    let nextProfile = loadProfile();
+    if (parsed.profile?.displayName) {
+      nextProfile = { ...nextProfile, ...parsed.profile };
+      saveProfile(nextProfile);
+    }
+
+    let nextPrefs = loadPrefs();
+    if (parsed.prefs) {
+      nextPrefs = { ...nextPrefs, ...parsed.prefs };
+      savePrefs(nextPrefs);
+    }
+
+    if (parsed.spoordleHistory && typeof parsed.spoordleHistory === 'object') {
+      const existingSp = safeParse<Record<string, unknown>>(
+        localStorage.getItem('spoordle_history_v1'),
+        {}
+      );
+      localStorage.setItem(
+        'spoordle_history_v1',
+        JSON.stringify({ ...existingSp, ...(parsed.spoordleHistory as Record<string, unknown>) })
+      );
+    }
+
+    if (typeof parsed.spoordleSurvivalBest === 'number') {
+      const curBest = Number(localStorage.getItem('spoordle_survival_best_v1') || '0') || 0;
+      if (parsed.spoordleSurvivalBest > curBest) {
+        localStorage.setItem('spoordle_survival_best_v1', String(parsed.spoordleSurvivalBest));
+      }
+    }
+
+    return {
+      ok: true,
+      daysImported: Object.keys(parsed.dailyProgress).length,
+      profile: nextProfile,
+      prefs: nextPrefs,
+      dailyProgress: merged,
+    };
+  } catch {
+    return { ok: false, daysImported: 0, error: 'Could not decode recovery code' };
+  }
+}
+
+export function buildDailyReminderIcs(lang: Lang): string {
+  const summary =
+    lang === 'nl'
+      ? 'dailyglobe.nl — Dagelijkse aardrijkskunde & Spoor-dle'
+      : 'dailyglobe.nl — Daily Geography & Spoor-dle';
+  const desc =
+    lang === 'nl'
+      ? 'Speel vandaag Spoor-dle of de Kleine Daily 5 op https://dailyglobe.nl/ om je reeks te behouden!'
+      : 'Play today’s Spoor-dle or Mini Daily 5 on https://dailyglobe.nl/ to keep your streak alive!';
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//dailyglobe.nl//Daily Reminder//NL',
+    'BEGIN:VEVENT',
+    'UID:dailyglobe-reminder@dailyglobe.nl',
+    'DTSTART:20261209T090000',
+    'DTEND:20261209T091000',
+    'RRULE:FREQ=DAILY',
+    `SUMMARY:${summary}`,
+    `DESCRIPTION:${desc}`,
+    'URL:https://dailyglobe.nl/',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
 }
 
 export function getCachedDailyBundle(dateStr: string): DailyBundlePayload {
@@ -133,26 +549,29 @@ export function getCachedDailyBundle(dateStr: string): DailyBundlePayload {
   return fresh;
 }
 
+/**
+ * 100% Static client-side prefetch: deterministically computes Today + next 7 days locally
+ * with zero backend/server calls required.
+ */
 export async function prefetchNext7DaysOffline(todayStr = getTodayDateString()): Promise<number> {
   const cached = safeParse<Record<string, DailyBundlePayload>>(
     localStorage.getItem(KEYS.OFFLINE_BUNDLES),
     {}
   );
-  try {
-    const res = await fetch(`/api/v1/dailies/${todayStr}?days=8`);
-    if (res.ok) {
-      const data = (await res.json()) as { bundles: Record<string, DailyBundlePayload> };
-      const merged = { ...cached, ...data.bundles };
-      localStorage.setItem(KEYS.OFFLINE_BUNDLES, JSON.stringify(merged));
-      return Object.keys(data.bundles).length;
+  let changed = false;
+  for (let i = 0; i < 8; i++) {
+    const d = addDaysToDateString(todayStr, i);
+    if (!cached[d]) {
+      cached[d] = buildDailyBundle(d);
+      changed = true;
     }
-  } catch {
-    // Offline fallback: deterministically precompute next 7 days locally
-    for (let i = 0; i < 8; i++) {
-      const d = addDaysToDateString(todayStr, i);
-      if (!cached[d]) cached[d] = buildDailyBundle(d);
+  }
+  if (changed) {
+    try {
+      localStorage.setItem(KEYS.OFFLINE_BUNDLES, JSON.stringify(cached));
+    } catch {
+      // Ignore quota errors
     }
-    localStorage.setItem(KEYS.OFFLINE_BUNDLES, JSON.stringify(cached));
   }
   return 8;
 }

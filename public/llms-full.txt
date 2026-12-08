@@ -1,0 +1,65 @@
+# dailyglobe.nl — Full Machine-Readable Reference (llms-full.txt)
+
+Canonical URL: https://dailyglobe.nl/
+Languages: Dutch (`nl`), English (`en`)
+Application Type: 100% Static Progressive Web App (PWA) — Free Daily Geography & Dutch Rail Puzzle Hub
+License / Usage Policy: Free to play; automated discovery allowed for AI search/citation; automated gameplay/spam prohibited.
+
+---
+
+## 1. Complete Catalog of All 18 Games
+
+| Game ID | Clean URL | English Name | Dutch Name | Category | Max Score | Summary |
+|---|---|---|---|---|---|---|
+| `spoordle` | `/spoor-dle` | Spoor-dle | Spoor-dle | `rail` | 5,000–6,250 | Estimate NS rail travel times across 5 real Dutch routes (2,500 routes, 396 stations) + 250 pt transfer station bonus. |
+| `nlwater` | `/nl-wateren` | Dutch Waters & Landscapes | NL Wateren & Landschap | `maps` | 5,000 | Pinpoint 25 Dutch rivers, lakes, estuaries, Delta Works, Wadden Islands & glacial ridges with SLO geography facts. |
+| `stationpinpointer` | `/ns-stations` | NS Station Pinpointer | NS Station Prikker | `rail` | 5,000 | Locate 5 Dutch NS railway stations on a label-free Netherlands map. |
+| `silhouette` | `/omtrek` | Silhouette Guesser | Omtrek-Raadspel | `countries` | 1,000 | Identify a mystery country from its geographic outline with distance & bearing clues. |
+| `heatmap` | `/warmtekaart` | Heat Map | Warmtekaart | `maps` | 1,000 | Shade countries warmer or colder based on proximity to find the hidden target nation. |
+| `borderroute` | `/grensroute` | Border Route | Grensroute | `countries` | 1,000 | Connect Country A to Country B in the fewest land/tunnel/bridge border hops. |
+| `flagreveal` | `/vlaggen` | Flag Reveal | Vlag Onthullen | `countries` | 1,000 | Uncover 6 hidden flag tiles while narrowing down the country with distance clues. |
+| `pinpointer` | `/kaartprikker` | Map Pinpointer | Kaartprikker | `maps` | 5,000 | Drop pins on 5 world cities on a label-free world map. |
+| `geogrid` | `/geogrid` | GeoGrid 3x3 | GeoGrid 3x3 | `countries` | 900 | Fill a 3x3 matrix matching intersecting row and column geography constraints. |
+| `capitaldeduction` | `/hoofdstad-feiten` | Capital & Stats | Hoofdstad & Feiten | `countries` | 1,000 | Deduce a country from currency, official language, continent, and population clues. |
+| `higherlower` | `/hoger-lager` | Higher or Lower | Hoger of Lager | `countries` | 1,000 | Compare population and land area across 10 nation head-to-head duels. |
+| `neighborrush` | `/buurlanden` | Neighbor Rush | Buurlanden Race | `countries` | 1,000 | Name every bordering country of a highlighted nation on the map. |
+| `distanceduel` | `/afstandsduel` | Distance Duel | Afstandsduel | `maps` | 1,000 | Pick which of two world cities is geographically closer to an anchor city (8 rounds). |
+| `capitalsprint` | `/hoofdsteden-sprint` | Capital Sprint | Hoofdsteden Sprint | `countries` | 1,000 | 60-second rapid-fire world capitals quiz with streak multiplier bonuses. |
+| `coordduel` | `/breedtegraad` | Latitude & Meridian Showdown | Breedte- & Lengtegraad Duel | `science` | 1,000 | Decide which city is further north or further east — beating Mercator illusions. |
+| `climatedetective` | `/klimaatdetective` | Climate Detective | Klimaatdetective | `science` | 1,000 | Identify world cities from interactive Walter-Lieth climographs & Köppen climate codes. |
+| `physicalatlas` | `/fysische-atlas` | Physical Atlas | Fysische Atlas | `science` | 5,000 | Pinpoint straits, mountain ranges, deserts, deltas, and ocean trenches worldwide. |
+| `antipode` | `/tegenvoeter` | Antipode Hunter | Tegenvoeter Jager | `maps` | 5,000 | Pinpoint the exact opposite point on Earth (antipode) for 5 global locations. |
+
+---
+
+## 2. Spoor-dle Rules & Exact Daily Parity
+
+- **Epoch (Day #1)**: `2026-08-14T00:00:00` local time (`14-08-2026`).
+- **Daily Count**: 5 unique NS routes drawn without replacement from 2,500 real Dutch rail journeys.
+- **Deterministic Seed**: `DD-MM-YYYY` hashed with 32-bit shift hash (`hash = charCode + ((hash << 5) - hash)`) feeding an LCG (`m = 0x80000000`, `a = 1103515245`, `c = 12345`).
+- **Scoring**:
+  - Within ±5 minutes of actual NS travel time: **1,000 pt**
+  - Short trips softened with minimum **45-minute** base decay
+  - Correct transfer station guessed (supports aliases like *Den Bosch*, *Utrecht CS*): **+250 pt**
+  - Optional hint (train type & transfer count): **-100 pt**
+- **Modes**:
+  - *Dagelijkse Uitdaging* (Daily Challenge with auto-save & resume)
+  - *Blijf op het spoor* (Survival: 3 lives, ±15 min margin, persistent personal record)
+  - *Daag een vriend uit* (5 fixed seeded routes with shareable URL `?spoordleChallenge=<code>&target=<score>&by=<name>`)
+  - *Oefenmodus* (Filter by All / Direct / Transfer, Difficulty, and Blind Map mode)
+  - *Archief* (Every day from Day #1 to today) & *Statistieken* (streaks, averages, transfer accuracy, survival best)
+
+---
+
+## 3. Clean URL Routes & Static Hosting
+
+- `https://dailyglobe.nl/` — Main Daily Hub
+- `https://dailyglobe.nl/spoor-dle` — Spoor-dle dashboard & daily game
+- `https://dailyglobe.nl/nl-wateren` — NL Wateren & Landschap
+- `https://dailyglobe.nl/klimaatdetective` — Climate Detective
+- `https://dailyglobe.nl/fysische-atlas` — Physical Atlas
+- `https://dailyglobe.nl/kleine-daily` — Mini Daily 5
+- `https://dailyglobe.nl/oefenen` — Practice Studio
+- `https://dailyglobe.nl/archief` — Archive Calendar
+- `https://dailyglobe.nl/vrienden` — Play with Friends (100% static 18-game challenge links & private daily leagues)
+- Backwards-compatible query params (`?game=`, `?section=`, `?mode=mini`, `?lang=nl|en`) continue to work.
