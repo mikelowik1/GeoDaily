@@ -44,8 +44,10 @@ import {
 } from '../engine/typingQuizLogic';
 import { getWorldFeatures } from '../utils/worldGeo';
 import { ZoomableSvgMap } from './ZoomableSvgMap';
+import { SvgFlag } from './SvgFlag';
 import { playSuccess, playTick } from '../utils/sound';
 import { downloadOrShareScoreCardPng } from '../utils/scoreCardPng';
+import { recordCountryMastery } from '../utils/passportStorage';
 
 interface TypingQuizPracticeProps {
   lang: Lang;
@@ -98,6 +100,7 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
   const [mode, setMode] = useState<TypingQuizMode>(incomingChallenge?.mode ?? initialMode);
   const [scope, setScope] = useState<QuizScope>(incomingChallenge?.scope ?? initialScope ?? 'World');
   const [capitalsOrder, setCapitalsOrder] = useState<'free' | 'prompt'>('free');
+  const [flagsLayout, setFlagsLayout] = useState<'card' | 'wall'>('card');
   const [inputValue, setInputValue] = useState('');
   const [foundIsos, setFoundIsos] = useState<string[]>([]);
   const [lastMatch, setLastMatch] = useState<WorldQuizCountry | null>(null);
@@ -146,11 +149,15 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
   );
 
   const activePromptCountry = useMemo(() => {
-    if (mode !== 'capitals' || capitalsOrder !== 'prompt' || remainingPool.length === 0) {
-      return null;
+    if (remainingPool.length === 0) return null;
+    if (mode === 'capitals' && capitalsOrder === 'prompt') {
+      return remainingPool[promptCursor % remainingPool.length];
     }
-    return remainingPool[promptCursor % remainingPool.length];
-  }, [mode, capitalsOrder, remainingPool, promptCursor]);
+    if (mode === 'flags' && flagsLayout === 'card') {
+      return remainingPool[promptCursor % remainingPool.length];
+    }
+    return null;
+  }, [mode, capitalsOrder, flagsLayout, remainingPool, promptCursor]);
 
   const resetRun = useCallback(() => {
     setInputValue('');
@@ -219,8 +226,12 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
     setInputValue(val);
 
     let matched: WorldQuizCountry | null = null;
-    if (mode === 'capitals' && capitalsOrder === 'prompt' && activePromptCountry) {
-      if (matchesSpecificCountry(val, activePromptCountry, 'capitals')) {
+    if (
+      ((mode === 'capitals' && capitalsOrder === 'prompt') ||
+        (mode === 'flags' && flagsLayout === 'card')) &&
+      activePromptCountry
+    ) {
+      if (matchesSpecificCountry(val, activePromptCountry, mode)) {
         matched = activePromptCountry;
       }
     } else {
@@ -232,6 +243,7 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
       setLastMatch(matched);
       setInputValue('');
       playSuccess(soundEnabled);
+      recordCountryMastery(matched.iso2, `typing:${mode}`);
     }
   };
 
@@ -334,9 +346,13 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
         ? lang === 'nl'
           ? `Alle Landen (${scopeName})`
           : `All Countries (${scopeName})`
-        : lang === 'nl'
-          ? `Alle Hoofdsteden (${scopeName})`
-          : `All Capitals (${scopeName})`;
+        : mode === 'capitals'
+          ? lang === 'nl'
+            ? `Alle Hoofdsteden (${scopeName})`
+            : `All Capitals (${scopeName})`
+          : lang === 'nl'
+            ? `Alle Vlaggen (${scopeName})`
+            : `All Flags (${scopeName})`;
 
     const rows = groupedChecklist.slice(0, 6).map((g) => {
       const done = g.items.filter((i) => foundSet.has(i.iso2)).length;
@@ -401,9 +417,13 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
                 ? lang === 'nl'
                   ? 'Alle Landen Typen'
                   : 'Type All Countries'
-                : lang === 'nl'
-                  ? 'Alle Hoofdsteden Typen'
-                  : 'Type All Capitals'}
+                : mode === 'capitals'
+                  ? lang === 'nl'
+                    ? 'Alle Hoofdsteden Typen'
+                    : 'Type All Capitals'
+                  : lang === 'nl'
+                    ? 'Alle 197 Vlaggen Herkennen'
+                    : 'Name All 197 Flags'}
             </h1>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
               {lang === 'nl'
@@ -413,11 +433,11 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
           </div>
         </div>
 
-        {/* Mode Switcher: Countries vs Capitals */}
+        {/* Mode Switcher: Countries vs Capitals vs Flags */}
         <div
           role="tablist"
           aria-label={lang === 'nl' ? 'Quizmodus' : 'Quiz mode'}
-          className="inline-flex rounded-xl bg-[#E8EEF5] p-1 dark:bg-[#162238]"
+          className="inline-flex flex-wrap rounded-xl bg-[#E8EEF5] p-1 dark:bg-[#162238]"
         >
           <button
             type="button"
@@ -425,14 +445,14 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
             aria-selected={mode === 'countries'}
             data-testid="typing-mode-countries"
             onClick={() => handleModeSwitch('countries')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
               mode === 'countries'
                 ? 'bg-white text-[#003082] shadow-xs dark:bg-[#003082] dark:text-[#FFC917]'
                 : 'text-[#526075] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-[#F1F5F9]'
             }`}
           >
             <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{lang === 'nl' ? 'Alle Landen' : 'All Countries'}</span>
+            <span>{lang === 'nl' ? 'Landen' : 'Countries'}</span>
           </button>
           <button
             type="button"
@@ -440,14 +460,29 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
             aria-selected={mode === 'capitals'}
             data-testid="typing-mode-capitals"
             onClick={() => handleModeSwitch('capitals')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
               mode === 'capitals'
                 ? 'bg-white text-[#003082] shadow-xs dark:bg-[#003082] dark:text-[#FFC917]'
                 : 'text-[#526075] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-[#F1F5F9]'
             }`}
           >
             <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{lang === 'nl' ? 'Alle Hoofdsteden' : 'All Capitals'}</span>
+            <span>{lang === 'nl' ? 'Hoofdsteden' : 'Capitals'}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'flags'}
+            data-testid="typing-mode-flags"
+            onClick={() => handleModeSwitch('flags')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+              mode === 'flags'
+                ? 'bg-white text-[#003082] shadow-xs dark:bg-[#003082] dark:text-[#FFC917]'
+                : 'text-[#526075] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-[#F1F5F9]'
+            }`}
+          >
+            <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{lang === 'nl' ? 'Vlaggen (197)' : 'Flags (197)'}</span>
           </button>
         </div>
       </div>
@@ -595,13 +630,21 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
                         ? lang === 'nl'
                           ? `Typ een land in ${CONTINENT_LABELS[scope].nl} (NL of EN)…`
                           : `Type any country in ${CONTINENT_LABELS[scope].en} (EN or NL)…`
-                        : capitalsOrder === 'prompt'
-                          ? lang === 'nl'
-                            ? 'Typ de hoofdstad van het gemarkeerde land…'
-                            : 'Type the capital of the highlighted country…'
-                          : lang === 'nl'
-                            ? `Typ een hoofdstad in ${CONTINENT_LABELS[scope].nl} (NL of EN)…`
-                            : `Type any capital in ${CONTINENT_LABELS[scope].en} (EN or NL)…`
+                        : mode === 'flags'
+                          ? flagsLayout === 'card'
+                            ? lang === 'nl'
+                              ? 'Typ het land van deze vlag (NL of EN)…'
+                              : 'Type the country for this flag (EN or NL)…'
+                            : lang === 'nl'
+                              ? `Typ een land uit de vlaggenmuur (${CONTINENT_LABELS[scope].nl})…`
+                              : `Type any country shown on the flag wall (${CONTINENT_LABELS[scope].en})…`
+                          : capitalsOrder === 'prompt'
+                            ? lang === 'nl'
+                              ? 'Typ de hoofdstad van het gemarkeerde land…'
+                              : 'Type the capital of the highlighted country…'
+                            : lang === 'nl'
+                              ? `Typ een hoofdstad in ${CONTINENT_LABELS[scope].nl} (NL of EN)…`
+                              : `Type any capital in ${CONTINENT_LABELS[scope].en} (EN or NL)…`
                 }
                 className={`h-11 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] pl-4 text-base font-medium text-[#0F1B2D] placeholder:text-[#94A3B8] focus:border-[#003082] focus:bg-white focus:outline-none disabled:opacity-60 dark:border-[#334155] dark:bg-[#0B1220] dark:text-[#F1F5F9] dark:focus:border-[#FFC917] ${
                   lastMatch && !finished ? 'pr-4 sm:pr-44' : 'pr-4'
@@ -614,11 +657,11 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
                 >
                   <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="truncate">
-                    {mode === 'countries'
-                      ? lang === 'nl'
+                    {mode === 'capitals'
+                      ? `${lang === 'nl' ? lastMatch.capitalNl : lastMatch.capitalEn} (${lang === 'nl' ? lastMatch.nameNl : lastMatch.nameEn})`
+                      : lang === 'nl'
                         ? lastMatch.nameNl
-                        : lastMatch.nameEn
-                      : `${lang === 'nl' ? lastMatch.capitalNl : lastMatch.capitalEn} (${lang === 'nl' ? lastMatch.nameNl : lastMatch.nameEn})`}
+                        : lastMatch.nameEn}
                   </span>
                 </span>
               )}
@@ -650,6 +693,35 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
                   }`}
                 >
                   {lang === 'nl' ? 'Per land' : 'One by One'}
+                </button>
+              </div>
+            )}
+
+            {mode === 'flags' && (
+              <div className="inline-flex rounded-lg bg-[#EEF3FA] p-0.5 dark:bg-[#162238]">
+                <button
+                  type="button"
+                  data-testid="flags-layout-card"
+                  onClick={() => setFlagsLayout('card')}
+                  className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                    flagsLayout === 'card'
+                      ? 'bg-white text-[#003082] shadow-xs dark:bg-[#003082] dark:text-[#FFC917]'
+                      : 'text-[#64748B] dark:text-[#94A3B8]'
+                  }`}
+                >
+                  {lang === 'nl' ? 'Vlagkaart' : 'Flag Card'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="flags-layout-wall"
+                  onClick={() => setFlagsLayout('wall')}
+                  className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                    flagsLayout === 'wall'
+                      ? 'bg-white text-[#003082] shadow-xs dark:bg-[#003082] dark:text-[#FFC917]'
+                      : 'text-[#64748B] dark:text-[#94A3B8]'
+                  }`}
+                >
+                  {lang === 'nl' ? 'Vlaggenmuur' : 'Flag Wall'}
                 </button>
               </div>
             )}
@@ -833,7 +905,47 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
         </section>
       )}
 
-      {/* Live Zoomable World / Continent Map */}
+      {/* Single Flag Card Sprint Stage (in Flags mode when Card layout is active) */}
+      {mode === 'flags' && flagsLayout === 'card' && activePromptCountry && !finished && !paused && (
+        <section
+          data-testid="flag-card-sprint-stage"
+          className="mb-6 flex flex-col items-center rounded-2xl border border-[#D4DCE6] bg-white p-6 text-center shadow-xs sm:p-8 dark:border-[#243248] dark:bg-[#111B2E]"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+            <span>{CONTINENT_LABELS[activePromptCountry.continent][lang]}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">
+              {lang === 'nl'
+                ? `Nog ${remainingPool.length} vlaggen over`
+                : `${remainingPool.length} flags remaining`}
+            </span>
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-2 shadow-sm dark:border-[#334155] dark:bg-[#0B1220]">
+            <SvgFlag
+              iso2={activePromptCountry.iso2}
+              className="h-32 w-52 sm:h-44 sm:w-72"
+              title={lang === 'nl' ? 'Raad deze landenvlag' : 'Guess this national flag'}
+            />
+          </div>
+
+          <div className="mt-4 flex items-center gap-3">
+            <button
+              type="button"
+              data-testid="flag-card-skip-btn"
+              onClick={handleSkipPrompt}
+              disabled={remainingPool.length <= 1}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-4 text-xs font-semibold text-[#334155] transition-colors hover:bg-[#F1F4F8] disabled:opacity-40 dark:border-[#334155] dark:bg-[#162238] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]"
+            >
+              <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{lang === 'nl' ? 'Sla vlag over' : 'Skip flag'}</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Live Zoomable World / Continent Map (Countries & Capitals modes) */}
+      {mode !== 'flags' && (
       <div className="mb-6 overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DBEAFE]/70 dark:border-[#243248] dark:bg-[#0D1B2A]">
         <ZoomableSvgMap
           width={MAP_WIDTH}
@@ -925,6 +1037,7 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
           )}
         </ZoomableSvgMap>
       </div>
+      )}
 
       {/* Checklist Grid (Hidden while paused to prevent peeking) */}
       {paused ? (
@@ -967,17 +1080,59 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                <div
+                  className={
+                    mode === 'flags'
+                      ? 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5'
+                      : 'grid grid-cols-1 gap-1.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4'
+                  }
+                >
                   {group.items.map((c) => {
                     const isFound = foundSet.has(c.iso2);
                     const isMissed = gaveUp && !isFound;
                     const isPrompt =
-                      mode === 'capitals' &&
-                      capitalsOrder === 'prompt' &&
+                      ((mode === 'capitals' && capitalsOrder === 'prompt') ||
+                        (mode === 'flags' && flagsLayout === 'card')) &&
                       activePromptCountry?.iso2 === c.iso2 &&
                       !finished;
                     const cName = lang === 'nl' ? c.nameNl : c.nameEn;
                     const capName = lang === 'nl' ? c.capitalNl : c.capitalEn;
+
+                    if (mode === 'flags') {
+                      return (
+                        <div
+                          key={c.iso2}
+                          className={`flex flex-col items-center rounded-xl border p-2.5 text-center transition-colors ${
+                            isFound
+                              ? 'border-[#99F6E4] bg-[#F0FDFA] dark:border-[#115E59] dark:bg-[#042F2E]/60'
+                              : isPrompt
+                                ? 'border-[#FFC917] bg-[#FFFBEB] dark:border-[#D97706] dark:bg-[#451A03]/40'
+                                : isMissed
+                                  ? 'border-[#FECACA] bg-[#FEF2F2] dark:border-[#7F1D1D] dark:bg-[#450A0A]/40'
+                                  : 'border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#0B1220]'
+                          }`}
+                        >
+                          <div className="overflow-hidden rounded border border-black/10 dark:border-white/10">
+                            <SvgFlag
+                              iso2={c.iso2}
+                              className="h-10 w-16 sm:h-11 sm:w-[72px]"
+                              title={isFound || isMissed ? cName : 'National flag'}
+                            />
+                          </div>
+                          <span
+                            className={`mt-2 w-full truncate text-[11px] font-semibold ${
+                              isFound
+                                ? 'text-[#0F766E] dark:text-[#5EEAD4]'
+                                : isMissed
+                                  ? 'text-[#B91C1C] dark:text-[#FCA5A5]'
+                                  : 'text-[#94A3B8] dark:text-[#475569]'
+                            }`}
+                          >
+                            {isFound || isMissed ? cName : '• • •'}
+                          </span>
+                        </div>
+                      );
+                    }
 
                     if (mode === 'countries') {
                       return (

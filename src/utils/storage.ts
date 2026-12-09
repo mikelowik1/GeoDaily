@@ -1,6 +1,11 @@
 import { GAMES_CATALOG, GameCategory, GameId, Lang } from '../data/i18n';
-import { DailyBundlePayload, buildDailyBundle } from '../engine/gameLogic';
+import type { DailyBundlePayload } from '../engine/gameLogic';
 import { addDaysToDateString, getTodayDateString } from '../engine/geoMath';
+import {
+  AtlasPassportMap,
+  loadAtlasPassport,
+  mergeAtlasPassport,
+} from './passportStorage';
 
 const KEYS = {
   PROFILE: 'atlas_spoor_profile_v1',
@@ -405,6 +410,7 @@ export interface RecoveryPayload {
   dailyProgress: DailyProgressMap;
   spoordleHistory?: unknown;
   spoordleSurvivalBest?: number;
+  atlasPassport?: AtlasPassportMap;
 }
 
 function toBase64Url(str: string): string {
@@ -431,6 +437,7 @@ export function exportRecoveryCode(): string {
     dailyProgress: loadDailyProgress(),
     spoordleHistory: safeParse(localStorage.getItem('spoordle_history_v1'), {}),
     spoordleSurvivalBest: Number(localStorage.getItem('spoordle_survival_best_v1') || '0') || 0,
+    atlasPassport: loadAtlasPassport(),
   };
   return `DG1.${toBase64Url(JSON.stringify(payload))}`;
 }
@@ -499,6 +506,10 @@ export function importRecoveryCode(rawCode: string): {
       }
     }
 
+    if (parsed.atlasPassport && typeof parsed.atlasPassport === 'object') {
+      mergeAtlasPassport(parsed.atlasPassport);
+    }
+
     return {
       ok: true,
       daysImported: Object.keys(parsed.dailyProgress).length,
@@ -537,36 +548,25 @@ export function buildDailyReminderIcs(lang: Lang): string {
   ].join('\r\n');
 }
 
-export function getCachedDailyBundle(dateStr: string): DailyBundlePayload {
-  const cached = safeParse<Record<string, DailyBundlePayload>>(
-    localStorage.getItem(KEYS.OFFLINE_BUNDLES),
-    {}
-  );
-  if (cached[dateStr]) return cached[dateStr];
-  const fresh = buildDailyBundle(dateStr);
-  cached[dateStr] = fresh;
-  localStorage.setItem(KEYS.OFFLINE_BUNDLES, JSON.stringify(cached));
-  return fresh;
-}
-
 /**
- * 100% Static client-side prefetch: deterministically computes Today + next 7 days locally
- * with zero backend/server calls required.
+ * 100% Static client-side prefetch: dynamically imports the game engine on idle and
+ * deterministically computes Today + next 7 days locally with zero backend/server calls.
  */
 export async function prefetchNext7DaysOffline(todayStr = getTodayDateString()): Promise<number> {
   const cached = safeParse<Record<string, DailyBundlePayload>>(
     localStorage.getItem(KEYS.OFFLINE_BUNDLES),
     {}
   );
-  let changed = false;
+  const missingDates: string[] = [];
   for (let i = 0; i < 8; i++) {
     const d = addDaysToDateString(todayStr, i);
-    if (!cached[d]) {
-      cached[d] = buildDailyBundle(d);
-      changed = true;
-    }
+    if (!cached[d]) missingDates.push(d);
   }
-  if (changed) {
+  if (missingDates.length > 0) {
+    const { buildDailyBundle } = await import('../engine/gameLogic');
+    for (const d of missingDates) {
+      cached[d] = buildDailyBundle(d);
+    }
     try {
       localStorage.setItem(KEYS.OFFLINE_BUNDLES, JSON.stringify(cached));
     } catch {

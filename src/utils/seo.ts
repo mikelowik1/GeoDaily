@@ -1,7 +1,7 @@
 import { GAMES_CATALOG, GameId, Lang, getGameName } from '../data/i18n';
-import { getGamePath, getSectionPath } from './router';
+import { getGamePath, getPassportPath, getSectionPath } from './router';
 
-export type SeoSection = 'hub' | 'practice' | 'archive' | 'friends';
+export type SeoSection = 'hub' | 'practice' | 'archive' | 'friends' | 'passport';
 
 export interface PageSeoMeta {
   title: string;
@@ -87,16 +87,32 @@ export function buildPageSeoMeta(params: {
     };
   }
 
+  if (section === 'passport') {
+    return {
+      title:
+        lang === 'nl'
+          ? 'Wereldpaspoort — Alle 197 Landen Verzamelen | dailyglobe.nl'
+          : 'Atlas Passport — 197-Country Mastery Map | dailyglobe.nl',
+      description:
+        lang === 'nl'
+          ? 'Volg je wereldwijde voortgang op het interactieve Wereldpaspoort van dailyglobe.nl: verzamel alle 197 landen door dagpuzzels en de vlaggenquiz te spelen.'
+          : 'Track your global geography progress on the interactive dailyglobe.nl Atlas Passport: collect all 197 sovereign nations across daily puzzles and timed quizzes.',
+      canonicalUrl: `${origin}${getPassportPath()}`,
+      htmlLang: lang,
+      ogLocale,
+    };
+  }
+
   if (section === 'friends') {
     return {
       title:
         lang === 'nl'
-          ? 'Speel met Vrienden — 18 Spellen & Uitdagingen | dailyglobe.nl'
-          : 'Play with Friends — 18 Games & Challenges | dailyglobe.nl',
+          ? `Speel met Vrienden — ${totalGames} Spellen & Uitdagingen | dailyglobe.nl`
+          : `Play with Friends — ${totalGames} Games & Challenges | dailyglobe.nl`,
       description:
         lang === 'nl'
-          ? 'Daag vrienden direct uit via een statische uitdagingslink of privé dagcompetitie op dailyglobe.nl over alle 18 aardrijkskunde- en NS-treinspellen.'
-          : 'Challenge friends with instant shareable challenge links or private daily leagues on dailyglobe.nl across all 18 geography and Dutch rail games.',
+          ? `Daag vrienden direct uit via een statische uitdagingslink of privé dagcompetitie op dailyglobe.nl over alle ${totalGames} aardrijkskunde- en NS-treinspellen.`
+          : `Challenge friends with instant shareable challenge links or private daily leagues on dailyglobe.nl across all ${totalGames} geography and Dutch rail games.`,
       canonicalUrl: `${origin}${getSectionPath('friends')}`,
       htmlLang: lang,
       ogLocale,

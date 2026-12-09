@@ -10,6 +10,7 @@ import {
 import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { recordCountryMastery } from '../../utils/passportStorage';
 
 interface CapitalSprintGameProps {
   seed: string;
@@ -133,8 +134,12 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
     (optionIso2: string) => {
       if (!started || finished || flash !== null || !currentQ) return;
       const ok = optionIso2 === currentQ.correctIso2;
-      if (ok) playSuccess(soundEnabled);
-      else playMiss(soundEnabled);
+      if (ok) {
+        playSuccess(soundEnabled);
+        recordCountryMastery(currentQ.country.iso2, 'capitalsprint');
+      } else {
+        playMiss(soundEnabled);
+      }
 
       const nextCorrect = correctCount + (ok ? 1 : 0);
       const nextAnswered = answeredCount + 1;

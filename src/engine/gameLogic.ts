@@ -8,6 +8,7 @@ import {
 } from '../data/countries';
 import { DUTCH_STATIONS, DutchStation } from '../data/dutchStations';
 import { NL_WATER_FEATURES, NlWaterFeature } from '../data/nlWaterData';
+import { DutchCityTarget, NL_PROVINCE_CITIES } from '../data/nlProvincesData';
 import { FLAG_COUNTRY_ISO2S } from '../data/flags';
 import {
   BearingResult,
@@ -31,8 +32,14 @@ import {
   generateAntipodeRounds,
   generatePhysicalAtlasRounds,
 } from './realGeoLogic';
+import {
+  RegionFilter,
+  buildGauntletShareCard,
+  generateMiniDailyGames,
+} from './hubHelpers';
 
-export type RegionFilter = 'World' | 'Europe' | 'Netherlands';
+export type { RegionFilter };
+export { buildGauntletShareCard, generateMiniDailyGames };
 
 // ---------------------------------------------------------------------------
 // 1. SPOOR-DLE ENGINE (AUTHENTIC ORIGINAL SPOOR-DLE RULES & 2,500 NS ROUTES)
@@ -753,23 +760,48 @@ export function scoreNlWaterDistance(distanceKm: number, hintUsed = false): numb
   return hintUsed ? Math.max(0, raw - 100) : raw;
 }
 
+export function generateNlProvinceRounds(seed: string, count = 5): DutchCityTarget[] {
+  const rng = createSeededRng(`nlprovinces:${seed}`);
+  const shuffled = shuffleSeeded(NL_PROVINCE_CITIES, rng);
+  // Prefer distinct provinces so every 5-round daily spans 5 different Dutch provinces
+  const picked: DutchCityTarget[] = [];
+  const usedProvinces = new Set<string>();
+  for (const city of shuffled) {
+    if (picked.length >= count) break;
+    if (!usedProvinces.has(city.provinceId)) {
+      usedProvinces.add(city.provinceId);
+      picked.push(city);
+    }
+  }
+  if (picked.length < count) {
+    for (const city of shuffled) {
+      if (picked.length >= count) break;
+      if (!picked.some((p) => p.id === city.id)) picked.push(city);
+    }
+  }
+  return picked;
+}
+
+export function scoreNlProvinceRound(
+  provinceCorrect: boolean,
+  distanceKm: number,
+  hintUsed = false
+): { provinceScore: number; pinScore: number; totalScore: number } {
+  const provinceScore = provinceCorrect ? 250 : 0;
+  let pinScore: number;
+  if (distanceKm <= 6) {
+    pinScore = 750;
+  } else {
+    pinScore = Math.max(0, Math.round(750 * Math.exp(-(distanceKm - 6) / 48)));
+  }
+  const rawTotal = provinceScore + pinScore;
+  const totalScore = hintUsed ? Math.max(0, rawTotal - 100) : rawTotal;
+  return { provinceScore, pinScore, totalScore };
+}
+
 // ---------------------------------------------------------------------------
 // 6. DAILY PAYLOAD BUNDLE, MINI DAILY 5 & EMOJI SHARE CARDS
 // ---------------------------------------------------------------------------
-
-const MINI_DAILY_BUCKETS: readonly (readonly GameId[])[] = [
-  ['pinpointer', 'physicalatlas', 'stationpinpointer', 'antipode', 'nlwater'],
-  ['silhouette', 'heatmap', 'borderroute', 'neighborrush'],
-  ['coordduel', 'distanceduel', 'higherlower'],
-  ['climatedetective', 'flagreveal', 'capitaldeduction'],
-  ['spoordle', 'geogrid', 'capitalsprint'],
-];
-
-export function generateMiniDailyGames(dateStr: string): GameId[] {
-  const rng = createSeededRng(`minidaily:${dateStr}`);
-  const picked = MINI_DAILY_BUCKETS.map((bucket) => pickSeeded(bucket, rng));
-  return shuffleSeeded(picked, rng);
-}
 
 export interface DailyBundlePayload {
   date: string;
@@ -792,6 +824,7 @@ export interface DailyBundlePayload {
   physicalatlasIds: string[];
   antipodeIds: string[];
   nlwaterIds: string[];
+  nlprovincesIds: string[];
 }
 
 export function buildDailyBundle(dateStr: string): DailyBundlePayload {
@@ -816,6 +849,7 @@ export function buildDailyBundle(dateStr: string): DailyBundlePayload {
     physicalatlasIds: generatePhysicalAtlasRounds(dateStr, 5).map((f) => f.id),
     antipodeIds: generateAntipodeRounds(dateStr, 5).map((r) => r.origin.id),
     nlwaterIds: generateNlWaterRounds(dateStr, 5).map((f) => f.id),
+    nlprovincesIds: generateNlProvinceRounds(dateStr, 5).map((c) => c.id),
   };
 }
 
@@ -830,25 +864,5 @@ export function buildEmojiShareCard(params: {
     `dailyglobe.nl — ${params.gameName} (${params.dateLabel})`,
     `Score: ${params.score} / ${params.maxScore}`,
     ...params.rows,
-  ].join('\n');
-}
-
-export function buildGauntletShareCard(
-  dateLabel: string,
-  results: Array<{ gameId: GameId; name: string; score: number; maxScore: number }>,
-  title = 'Daily Gauntlet'
-): string {
-  const total = results.reduce((s, r) => s + r.score, 0);
-  const max = results.reduce((s, r) => s + r.maxScore, 0);
-  const lines = results.map((r) => {
-    const ratio = r.maxScore > 0 ? r.score / r.maxScore : 0;
-    const blocks = Math.round(ratio * 5);
-    const bar = '🟩'.repeat(blocks) + '⬜'.repeat(5 - blocks);
-    return `${bar} ${r.name}: ${r.score}`;
-  });
-  return [
-    `dailyglobe.nl — ${title} (${dateLabel})`,
-    `Total: ${total} / ${max}`,
-    ...lines,
   ].join('\n');
 }

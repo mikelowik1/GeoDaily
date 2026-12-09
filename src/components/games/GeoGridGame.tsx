@@ -11,6 +11,7 @@ import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { recordCountryMastery } from '../../utils/passportStorage';
 
 interface GeoGridGameProps {
   seed: string;
@@ -96,6 +97,7 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
 
     if (rowCrit.matches(candidate, lang) && colCrit.matches(candidate, lang)) {
       playSuccess(soundEnabled);
+      recordCountryMastery(candidate.iso2, 'geogrid');
       setErrorMsg(null);
       const nextGrid = cells.map((row, ri) =>
         row.map((val, ci) => (ri === r && ci === c ? candidate : val))

@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   Flame,
+  Globe2,
   ShieldCheck,
   Upload,
   X,
@@ -26,12 +27,14 @@ import {
   exportRecoveryCode,
   importRecoveryCode,
 } from '../utils/storage';
+import { getPassportQuickSummary } from '../utils/passportStorage';
 
 interface GlobalStatsModalProps {
   lang: Lang;
   today: string;
   dailyProgress: DailyProgressMap;
   onClose: () => void;
+  onOpenPassport?: () => void;
   onImported: (data: {
     profile?: PlayerProfile;
     prefs?: UserPrefs;
@@ -58,12 +61,14 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
   today,
   dailyProgress,
   onClose,
+  onOpenPassport,
   onImported,
 }) => {
   const stats = useMemo(
     () => computeGlobalStats(dailyProgress, today),
     [dailyProgress, today]
   );
+  const passportSummary = useMemo(() => getPassportQuickSummary(), [dailyProgress]);
 
   const [copiedCode, setCopiedCode] = useState(false);
   const [importInput, setImportInput] = useState('');
@@ -158,8 +163,8 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
               </h2>
               <p className="text-xs text-[#526075] dark:text-[#94A3B8]">
                 {lang === 'nl'
-                  ? 'Alle 18 spellen · 100% lokaal opgeslagen met herstelcode'
-                  : 'All 18 games · 100% local static storage with portable recovery code'}
+                  ? `Alle ${GAMES_CATALOG.length} spellen · 100% lokaal opgeslagen met herstelcode`
+                  : `All ${GAMES_CATALOG.length} games · 100% local static storage with portable recovery code`}
               </p>
             </div>
           </div>
@@ -262,6 +267,37 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
               <span>{lang === 'nl' ? 'Dagelijkse agenda-herinnering' : 'Daily Calendar Reminder'}</span>
             </button>
           </div>
+
+          {/* Atlas Passport 197-Country Mastery Quick Link */}
+          {onOpenPassport && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D4DCE6] bg-white p-4 dark:border-[#243248] dark:bg-[#0D1627]">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#0D9488] dark:bg-[#0D2A29] dark:text-[#5EEAD4]">
+                  <Globe2 className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-[#0F1B2D] dark:text-white">
+                    {lang === 'nl' ? 'Wereldpaspoort' : 'Atlas Passport'}{' '}
+                    <span className="font-mono text-[#003082] tabular-nums dark:text-[#93C5FD]">
+                      {passportSummary.discoveredCount}/{passportSummary.totalCountries}
+                    </span>
+                  </p>
+                  <p className="text-xs text-[#526075] dark:text-[#94A3B8]">
+                    {lang === 'nl'
+                      ? `${passportSummary.discoveredPct}% van alle 197 landen verzameld · wordt meegenomen in je DG1.-herstelcode`
+                      : `${passportSummary.discoveredPct}% of all 197 nations collected · included in your DG1. recovery code`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenPassport}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#003082] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
+              >
+                <span>{lang === 'nl' ? 'Open Wereldpaspoort' : 'Open Atlas Passport'}</span>
+              </button>
+            </div>
+          )}
 
           {/* 35-Day Activity Heatmap & Category Breakdown */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

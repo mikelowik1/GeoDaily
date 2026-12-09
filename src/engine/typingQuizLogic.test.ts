@@ -120,4 +120,32 @@ test('Stopwatch formatter and static challenge link encode/decode round-trip cle
 
   assert.equal(parseRouteFromLocation('/landen-quiz', '').typingQuizMode, 'countries');
   assert.equal(parseRouteFromLocation('/hoofdsteden-quiz', '').typingQuizMode, 'capitals');
+  assert.equal(parseRouteFromLocation('/vlaggen-quiz', '').typingQuizMode, 'flags');
+  assert.equal(parseRouteFromLocation('/flags-quiz', '').typingQuizMode, 'flags');
+});
+
+test('All 197 Flags mode accepts bilingual country names and round-trips static /vlaggen-quiz challenge links', () => {
+  const world = getCountriesForScope('World');
+  const found = new Set<string>();
+  assert.equal(findTypingMatch('Zwitserland', world, found, 'flags')?.iso2, 'CH');
+  assert.equal(findTypingMatch('Switzerland', world, found, 'flags')?.iso2, 'CH');
+
+  const jp = world.find((c) => c.iso2 === 'JP')!;
+  assert.equal(matchesSpecificCountry('japan', jp, 'flags'), true);
+  assert.equal(matchesSpecificCountry('tokio', jp, 'flags'), false);
+
+  const flagPayload = {
+    v: 1 as const,
+    mode: 'flags' as const,
+    scope: 'World' as const,
+    challengerName: 'Sanne',
+    found: 197,
+    total: 197,
+    elapsedMs: 412_300,
+    completed: true,
+  };
+  const token = encodeTypingChallenge(flagPayload);
+  assert.deepEqual(decodeTypingChallenge(token), flagPayload);
+  const url = buildTypingChallengeUrl(flagPayload, 'https://dailyglobe.nl');
+  assert.ok(url.startsWith('https://dailyglobe.nl/vlaggen-quiz?quiz='));
 });

@@ -18,7 +18,8 @@ export type GameId =
   | 'climatedetective'
   | 'physicalatlas'
   | 'antipode'
-  | 'nlwater';
+  | 'nlwater'
+  | 'nlprovinces';
 
 export type GameCategory = 'maps' | 'countries' | 'science' | 'rail';
 export type GameCategoryFilter = 'all' | GameCategory;
@@ -284,6 +285,19 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
       'Zoom in en plaats pinnen op een blinde fysische kaart van Nederland bij 5 bekende rivieren, meren, Deltawerken, Waddeneilanden en stuwwallen. Binnen 8 km levert 1.000 punten op; een optionele provinciehint kost 100 punten. Na elke ronde krijg je een korte aardrijkskunde-uitleg.',
     maxScore: 5000,
   },
+  {
+    id: 'nlprovinces',
+    category: 'maps',
+    nameEn: 'Dutch Provinces & Cities',
+    nameNl: 'NL Provincies & Steden',
+    subtitleEn: 'Pick the Dutch province and pinpoint 5 cities across the Netherlands',
+    subtitleNl: 'Kies de juiste provincie en prik 5 Nederlandse steden op de kaart',
+    rulesEn:
+      'Across 5 daily rounds featuring Dutch provincial capitals and major cities, first select the right province (+250 pts) and then drop your pin on the label-free Netherlands map (+750 pts for precision within 6 km). Optional regional hints cost 100 points.',
+    rulesNl:
+      'Kies in 5 dagelijkse rondes eerst de juiste Nederlandse provincie (+250 pt) bij een provinciehoofdstad of regionale stad en plaats daarna je pin op de blinde kaart van Nederland (+750 pt binnen 6 km). Een optionele regiohint kost 100 punten.',
+    maxScore: 5000,
+  },
 ];
 
 export function getGameName(meta: GameMeta, lang: Lang): string {
@@ -345,7 +359,7 @@ export const UI_TEXT = {
     practiceTitle: 'Unlimited Practice',
     practiceSubtitle: 'Train any game endlessly with fresh seeds, category filters, and regional scopes.',
     friendsTitle: 'Play with Friends',
-    friendsSubtitle: 'Challenge friends across all 18 games with shareable links. Same seeded puzzles, zero accounts or servers.',
+    friendsSubtitle: 'Challenge friends across all 19 games with shareable links. Same seeded puzzles, zero accounts or servers.',
     createAsync: 'Async Challenge',
     createLive: 'Live Friend Lobby',
     privateLeagues: 'Private Daily Leagues',
@@ -413,7 +427,7 @@ export const UI_TEXT = {
     practiceTitle: 'Onbeperkt Oefenen',
     practiceSubtitle: 'Oefen elk spel eindeloos met nieuwe zaden, categorie- en regiofilters.',
     friendsTitle: 'Speel met Vrienden',
-    friendsSubtitle: 'Daag vrienden uit in alle 18 spellen via deelbare links. Exact dezelfde puzzels, zonder account of server.',
+    friendsSubtitle: 'Daag vrienden uit in alle 19 spellen via deelbare links. Exact dezelfde puzzels, zonder account of server.',
     createAsync: 'Asynchrone Uitdaging',
     createLive: 'Live Vriendenlobby',
     privateLeagues: 'Privé Dagcompetities',

@@ -14,6 +14,7 @@ import { getCountryFeatureByNumeric, getWorldFeatures } from '../../utils/worldG
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { recordCountryMastery } from '../../utils/passportStorage';
 
 interface SilhouetteGameProps {
   seed: string;
@@ -133,6 +134,7 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
 
     if (fb.isCorrect) {
       playSuccess(soundEnabled);
+      recordCountryMastery(target.iso2, 'silhouette');
     } else {
       playMiss(soundEnabled);
     }

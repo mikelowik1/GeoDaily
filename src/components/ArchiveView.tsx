@@ -9,7 +9,7 @@ import {
   UI_TEXT,
   getGameName,
 } from '../data/i18n';
-import { generateMiniDailyGames } from '../engine/gameLogic';
+import { generateMiniDailyGames } from '../engine/hubHelpers';
 import { getTodayDateString } from '../engine/geoMath';
 import { DailyProgressMap } from '../utils/storage';
 

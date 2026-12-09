@@ -239,6 +239,16 @@ const GAME_DID_YOU_KNOW: Record<GameId, { nl: string[]; en: string[] }> = {
       'The Netherlands is the shared river delta of the Rhine, Meuse, and Scheldt, with roughly 26% of its land lying below sea level.',
     ],
   },
+  nlprovinces: {
+    nl: [
+      'Flevoland is de jongste van de 12 Nederlandse provincies (sinds 1986) en bestaat vrijwel volledig uit ingepolderd land in het voormalige IJsselmeer.',
+      'Nederland telt 12 provincies; de grootste in oppervlakte is Friesland (inclusief water) en Gelderland (alleen landoppervlak).',
+    ],
+    en: [
+      'Flevoland is the youngest of the 12 Dutch provinces (established in 1986), reclaimed almost entirely from the former Zuiderzee.',
+      'The Netherlands has 12 provinces; Gelderland is the largest by land area, while South Holland is the most populous.',
+    ],
+  },
 };
 
 export function getGameDidYouKnow(gameId: GameId, seed: string, lang: Lang): string {

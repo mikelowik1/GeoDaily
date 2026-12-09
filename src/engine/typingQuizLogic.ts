@@ -1,13 +1,19 @@
 import {
   CONTINENT_LABELS,
-  QUIZ_SCOPES,
   QuizScope,
   WORLD_QUIZ_COUNTRIES,
   WorldQuizCountry,
 } from '../data/worldQuizData';
 import { Lang } from '../data/i18n';
+import {
+  TypingQuizChallenge,
+  TypingQuizMode,
+  decodeTypingChallenge,
+  encodeTypingChallenge,
+} from './typingQuizCodec';
 
-export type TypingQuizMode = 'countries' | 'capitals';
+export type { TypingQuizMode, TypingQuizChallenge };
+export { encodeTypingChallenge, decodeTypingChallenge };
 
 export interface TypingQuizBestRecord {
   bestFound: number;
@@ -15,17 +21,6 @@ export interface TypingQuizBestRecord {
   bestElapsedMs: number;
   completed: boolean;
   achievedAt: number;
-}
-
-export interface TypingQuizChallenge {
-  v: 1;
-  mode: TypingQuizMode;
-  scope: QuizScope;
-  challengerName: string;
-  found: number;
-  total: number;
-  elapsedMs: number;
-  completed: boolean;
 }
 
 const BESTS_STORAGE_KEY = 'dailyglobe_typing_bests_v1';
@@ -57,9 +52,9 @@ export function getAcceptedAnswersForCountry(
   mode: TypingQuizMode
 ): string[] {
   const rawList =
-    mode === 'countries'
-      ? [country.nameEn, country.nameNl, ...(country.aliases ?? [])]
-      : [country.capitalEn, country.capitalNl, ...(country.capitalAliases ?? [])];
+    mode === 'capitals'
+      ? [country.capitalEn, country.capitalNl, ...(country.capitalAliases ?? [])]
+      : [country.nameEn, country.nameNl, ...(country.aliases ?? [])];
 
   const normalized = new Set<string>();
   for (const item of rawList) {
@@ -127,55 +122,15 @@ export function formatStopwatchShort(ms: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function toBase64Url(str: string): string {
-  const bytes = new TextEncoder().encode(str);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function fromBase64Url(token: string): string {
-  const padded = token.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((token.length + 3) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
-}
-
-export function encodeTypingChallenge(challenge: TypingQuizChallenge): string {
-  return toBase64Url(JSON.stringify(challenge));
-}
-
-export function decodeTypingChallenge(token: string): TypingQuizChallenge | null {
-  try {
-    const clean = token.trim();
-    if (!clean) return null;
-    const raw = JSON.parse(fromBase64Url(clean)) as Partial<TypingQuizChallenge>;
-    if (raw.v !== 1) return null;
-    if (raw.mode !== 'countries' && raw.mode !== 'capitals') return null;
-    if (!raw.scope || !QUIZ_SCOPES.includes(raw.scope as QuizScope)) return null;
-    if (typeof raw.found !== 'number' || typeof raw.total !== 'number' || typeof raw.elapsedMs !== 'number') {
-      return null;
-    }
-    return {
-      v: 1,
-      mode: raw.mode,
-      scope: raw.scope as QuizScope,
-      challengerName: (raw.challengerName || 'Explorer').slice(0, 32),
-      found: Math.max(0, Math.min(raw.total, Math.round(raw.found))),
-      total: Math.max(1, Math.round(raw.total)),
-      elapsedMs: Math.max(0, Math.round(raw.elapsedMs)),
-      completed: Boolean(raw.completed),
-    };
-  } catch {
-    return null;
-  }
-}
-
 export function buildTypingChallengeUrl(challenge: TypingQuizChallenge, origin?: string): string {
   const base =
     origin ?? (typeof window !== 'undefined' ? window.location.origin : 'https://dailyglobe.nl');
-  const slug = challenge.mode === 'countries' ? '/landen-quiz' : '/hoofdsteden-quiz';
+  const slug =
+    challenge.mode === 'countries'
+      ? '/landen-quiz'
+      : challenge.mode === 'capitals'
+        ? '/hoofdsteden-quiz'
+        : '/vlaggen-quiz';
   return `${base}${slug}?quiz=${encodeURIComponent(encodeTypingChallenge(challenge))}`;
 }
 
@@ -192,9 +147,13 @@ export function buildTypingShareText(
       ? lang === 'nl'
         ? `Alle Landen (${scopeLabel})`
         : `All Countries (${scopeLabel})`
-      : lang === 'nl'
-        ? `Alle Hoofdsteden (${scopeLabel})`
-        : `All Capitals (${scopeLabel})`;
+      : challenge.mode === 'capitals'
+        ? lang === 'nl'
+          ? `Alle Hoofdsteden (${scopeLabel})`
+          : `All Capitals (${scopeLabel})`
+        : lang === 'nl'
+          ? `Alle Vlaggen (${scopeLabel})`
+          : `All Flags (${scopeLabel})`;
 
   if (lang === 'nl') {
     return [

@@ -11,6 +11,7 @@ import {
 import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { recordCountryMastery } from '../../utils/passportStorage';
 
 interface HigherLowerGameProps {
   seed: string;
@@ -69,8 +70,12 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
       if (choice !== null || finished || !current) return;
       setChoice(pick);
       const isRight = pick === current.correctAnswer;
-      if (isRight) playSuccess(soundEnabled);
-      else playMiss(soundEnabled);
+      if (isRight) {
+        playSuccess(soundEnabled);
+        recordCountryMastery([current.left.iso2, current.right.iso2], 'higherlower');
+      } else {
+        playMiss(soundEnabled);
+      }
 
       const nextOutcomes = [...outcomes, isRight];
       setOutcomes(nextOutcomes);

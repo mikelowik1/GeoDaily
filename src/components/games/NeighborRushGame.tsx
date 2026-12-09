@@ -14,6 +14,7 @@ import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { recordCountryMastery } from '../../utils/passportStorage';
 
 interface NeighborRushGameProps {
   seed: string;
@@ -124,9 +125,11 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
 
     if (neighborSet.has(country.iso2)) {
       playSuccess(soundEnabled);
+      recordCountryMastery(country.iso2, 'neighborrush');
       const nextFound = [...foundIso2s, country.iso2];
       setFoundIso2s(nextFound);
       if (nextFound.length === puzzle.neighbors.length) {
+        recordCountryMastery(puzzle.target.iso2, 'neighborrush');
         finishAndEmit(nextFound, wrongIso2s);
       }
     } else {

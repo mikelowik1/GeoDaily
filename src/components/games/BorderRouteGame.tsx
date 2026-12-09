@@ -15,6 +15,7 @@ import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { recordCountryMastery } from '../../utils/passportStorage';
 
 interface BorderRouteGameProps {
   seed: string;
@@ -121,6 +122,13 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
       playSuccess(soundEnabled);
     } else {
       playMiss(soundEnabled);
+    }
+
+    if (nowSolved) {
+      recordCountryMastery(
+        [puzzle.startIso2, puzzle.endIso2, ...next.filter((iso) => puzzle.optimalPath.includes(iso))],
+        'borderroute'
+      );
     }
 
     if (nowSolved || next.length >= puzzle.maxGuesses) {

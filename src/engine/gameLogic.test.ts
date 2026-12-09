@@ -13,6 +13,7 @@ import {
   generateHigherLowerRounds,
   generateMiniDailyGames,
   generateNeighborRushPuzzle,
+  generateNlProvinceRounds,
   generateNlWaterRounds,
   generateSpoordleRounds,
   getValidCountriesForCell,
@@ -21,10 +22,13 @@ import {
   scoreCapitalSprint,
   scoreDutchStationDistance,
   scoreNeighborRush,
+  scoreNlProvinceRound,
   scoreNlWaterDistance,
   scoreSpoordleTime,
   scoreSpoordleTransfer,
 } from './gameLogic';
+import { NL_PROVINCES, NL_PROVINCE_CITIES } from '../data/nlProvincesData';
+import { getPassportQuickSummary, mergeAtlasPassport } from '../utils/passportStorage';
 import {
   COUNTRIES,
   COUNTRY_AREA_KM2,
@@ -247,15 +251,59 @@ test('NL Wateren & Landschap generates 5 unique Dutch features and scores accura
   assert.ok(scoreNlWaterDistance(160, false) < 120);
 });
 
-test('All 18 games define valid categories and Friends supports all 18 games + static challenge links', () => {
+test('NL Provincies & Steden covers all 12 provinces & 48 cities, generates 5 distinct-province rounds, and scores province + pin', () => {
+  assert.equal(NL_PROVINCES.length, 12);
+  assert.equal(NL_PROVINCE_CITIES.length, 48);
+  const provinceCounts = new Map<string, number>();
+  for (const city of NL_PROVINCE_CITIES) {
+    provinceCounts.set(city.provinceId, (provinceCounts.get(city.provinceId) ?? 0) + 1);
+  }
+  assert.equal(provinceCounts.size, 12);
+
+  const roundsA = generateNlProvinceRounds('2026-12-09', 5);
+  const roundsB = generateNlProvinceRounds('2026-12-09', 5);
+  assert.equal(roundsA.length, 5);
+  assert.deepEqual(roundsA, roundsB);
+  assert.equal(new Set(roundsA.map((c) => c.provinceId)).size, 5);
+  assert.ok(roundsA.every((c) => c.factNl.length > 25 && c.factEn.length > 25));
+
+  const perfect = scoreNlProvinceRound(true, 2, false);
+  assert.equal(perfect.provinceScore, 250);
+  assert.equal(perfect.pinScore, 750);
+  assert.equal(perfect.totalScore, 1000);
+
+  const withHint = scoreNlProvinceRound(true, 2, true);
+  assert.equal(withHint.totalScore, 900);
+
+  const wrongProvince = scoreNlProvinceRound(false, 25, false);
+  assert.equal(wrongProvince.provinceScore, 0);
+  assert.ok(wrongProvince.pinScore > 300 && wrongProvince.pinScore < 650);
+  assert.equal(wrongProvince.totalScore, wrongProvince.pinScore);
+
+  const bundle = buildDailyBundle('2026-12-09');
+  assert.equal(bundle.nlprovincesIds.length, 5);
+});
+
+test('Atlas Passport summary & merge helpers aggregate mastered countries cleanly', () => {
+  const merged = mergeAtlasPassport({
+    NL: { count: 4, modes: ['silhouette', 'flagreveal'], firstMasteredAt: 1000, lastPlayed: '2026-12-09' },
+    BE: { count: 6, modes: ['silhouette', 'typing:flags', 'heatmap'], firstMasteredAt: 2000, lastPlayed: '2026-12-09' },
+  });
+  const summary = getPassportQuickSummary(merged);
+  assert.equal(summary.discoveredCount, 2);
+  assert.equal(summary.masteredCount, 1);
+  assert.equal(summary.totalCountries, 197);
+});
+
+test('All 19 games define valid categories and Friends supports all 19 games + static challenge links', () => {
   const validCategories = new Set<GameCategory>(['maps', 'countries', 'science', 'rail']);
-  assert.equal(GAMES_CATALOG.length, 18);
+  assert.equal(GAMES_CATALOG.length, 19);
   for (const g of GAMES_CATALOG) {
     assert.ok(validCategories.has(g.category), `Invalid category on ${g.id}: ${g.category}`);
   }
 
-  assert.equal(MULTIPLAYER_GAME_IDS.length, 18);
-  assert.equal(LIVE_SINGLE_ROUND_GAME_IDS.length, 9);
+  assert.equal(MULTIPLAYER_GAME_IDS.length, 19);
+  assert.equal(LIVE_SINGLE_ROUND_GAME_IDS.length, 10);
 
   for (const gid of LIVE_SINGLE_ROUND_GAME_IDS) {
     const rounds = buildMatchRounds('ABCD12', {
@@ -275,7 +323,7 @@ test('All 18 games define valid categories and Friends supports all 18 games + s
     region: 'World',
   });
   assert.equal(partyRounds.length, 10);
-  assert.equal(new Set(partyRounds.map((r) => r.gameId)).size, 9);
+  assert.equal(new Set(partyRounds.map((r) => r.gameId)).size, 10);
 
   // 100% static URL-encoded Friend Challenge roundtrip
   const token = encodeStaticChallenge({

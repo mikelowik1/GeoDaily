@@ -13,6 +13,7 @@ import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { recordCountryMastery } from '../../utils/passportStorage';
 
 interface FlagRevealGameProps {
   seed: string;
@@ -93,8 +94,12 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
     const next = [...guesses, fb];
     setGuesses(next);
 
-    if (fb.isCorrect) playSuccess(soundEnabled);
-    else playMiss(soundEnabled);
+    if (fb.isCorrect) {
+      playSuccess(soundEnabled);
+      recordCountryMastery(target.iso2, 'flagreveal');
+    } else {
+      playMiss(soundEnabled);
+    }
 
     if (fb.isCorrect || next.length >= MAX_GUESSES) {
       const score = fb.isCorrect ? Math.max(300, 1000 - (next.length - 1) * 140) : 0;

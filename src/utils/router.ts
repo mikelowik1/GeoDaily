@@ -21,6 +21,7 @@ export const GAME_SLUGS: Record<GameId, string> = {
   physicalatlas: 'fysische-atlas',
   antipode: 'tegenvoeter',
   nlwater: 'nl-wateren',
+  nlprovinces: 'nl-provincies',
 };
 
 const SLUG_TO_GAME: Record<string, GameId> = Object.fromEntries(
@@ -52,9 +53,10 @@ export interface ParsedRoute {
   section: TopSection;
   gameId: GameId | null;
   miniDaily: boolean;
+  passport: boolean;
   joinCode: string | null;
   staticChallengeToken: string | null;
-  typingQuizMode: 'countries' | 'capitals' | null;
+  typingQuizMode: 'countries' | 'capitals' | 'flags' | null;
   typingChallengeToken: string | null;
   spoordleChallenge: {
     code: string;
@@ -64,8 +66,14 @@ export interface ParsedRoute {
   langOverride: 'nl' | 'en' | null;
 }
 
-export function getTypingQuizPath(mode: 'countries' | 'capitals'): string {
-  return mode === 'countries' ? '/landen-quiz' : '/hoofdsteden-quiz';
+export function getTypingQuizPath(mode: 'countries' | 'capitals' | 'flags'): string {
+  if (mode === 'countries') return '/landen-quiz';
+  if (mode === 'capitals') return '/hoofdsteden-quiz';
+  return '/vlaggen-quiz';
+}
+
+export function getPassportPath(): string {
+  return '/paspoort';
 }
 
 export function getGamePath(gameId: GameId): string {
@@ -86,6 +94,7 @@ export function parseRouteFromLocation(pathname: string, search: string): Parsed
     section: 'hub',
     gameId: null,
     miniDaily: false,
+    passport: false,
     joinCode: null,
     staticChallengeToken: null,
     typingQuizMode: null,
@@ -98,10 +107,12 @@ export function parseRouteFromLocation(pathname: string, search: string): Parsed
   const quizToken = params.get('quiz');
   if (quizToken && quizToken.trim().length > 0) {
     const cleanPath = pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-    const inferredMode: 'countries' | 'capitals' =
+    const inferredMode: 'countries' | 'capitals' | 'flags' =
       cleanPath === 'hoofdsteden-quiz' || cleanPath === 'capitals-quiz'
         ? 'capitals'
-        : 'countries';
+        : cleanPath === 'vlaggen-quiz' || cleanPath === 'flags-quiz'
+          ? 'flags'
+          : 'countries';
     return {
       ...base,
       section: 'practice',
@@ -161,13 +172,19 @@ export function parseRouteFromLocation(pathname: string, search: string): Parsed
     return { ...base, section: SLUG_TO_SECTION[sectionParam.toLowerCase()] };
   }
 
-  // Clean URL pathname routing: /spoor-dle, /klimaatdetective, /oefenen, /archief, /vrienden, /kleine-daily, /landen-quiz, /hoofdsteden-quiz
+  // Clean URL pathname routing: /spoor-dle, /nl-provincies, /oefenen, /archief, /vrienden, /paspoort, /kleine-daily, /landen-quiz, /hoofdsteden-quiz, /vlaggen-quiz
   const cleanSeg = pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (cleanSeg === 'paspoort' || cleanSeg === 'passport') {
+    return { ...base, passport: true };
+  }
   if (cleanSeg === 'landen-quiz' || cleanSeg === 'countries-quiz') {
     return { ...base, section: 'practice', typingQuizMode: 'countries' };
   }
   if (cleanSeg === 'hoofdsteden-quiz' || cleanSeg === 'capitals-quiz') {
     return { ...base, section: 'practice', typingQuizMode: 'capitals' };
+  }
+  if (cleanSeg === 'vlaggen-quiz' || cleanSeg === 'flags-quiz') {
+    return { ...base, section: 'practice', typingQuizMode: 'flags' };
   }
   if (cleanSeg === 'kleine-daily' || cleanSeg === 'mini-daily') {
     return { ...base, miniDaily: true };

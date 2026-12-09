@@ -1,15 +1,16 @@
 import { GAMES_CATALOG, GameId } from '../data/i18n';
 import { createSeededRng, shuffleSeeded } from './geoMath';
-import { RegionFilter } from './gameLogic';
+import { RegionFilter } from './hubHelpers';
 
 export type MultiplayerMode = 'async' | 'live';
 
-// All 18 games are now supported in Friends challenges & Party Mix
+// All 19 games are supported in Friends challenges & Party Mix
 export type MultiplayerGameId = GameId;
 
 export const MULTIPLAYER_GAME_IDS: readonly MultiplayerGameId[] = [
   'spoordle',
   'nlwater',
+  'nlprovinces',
   'pinpointer',
   'silhouette',
   'flagreveal',
@@ -32,6 +33,7 @@ export const MULTIPLAYER_GAME_IDS: readonly MultiplayerGameId[] = [
 export const LIVE_SINGLE_ROUND_GAME_IDS: readonly MultiplayerGameId[] = [
   'spoordle',
   'nlwater',
+  'nlprovinces',
   'pinpointer',
   'silhouette',
   'flagreveal',

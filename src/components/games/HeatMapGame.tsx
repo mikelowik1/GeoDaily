@@ -15,6 +15,7 @@ import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { recordCountryMastery } from '../../utils/passportStorage';
 
 interface HeatMapGameProps {
   seed: string;
@@ -106,6 +107,7 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
 
     if (fb.isCorrect) {
       playSuccess(soundEnabled);
+      recordCountryMastery(target.iso2, 'heatmap');
       const score = Math.max(200, 1000 - (next.length - 1) * 75);
       const rows = [
         next

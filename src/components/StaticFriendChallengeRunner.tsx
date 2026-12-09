@@ -10,7 +10,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { GAMES_CATALOG, GameId, Lang, getGameName } from '../data/i18n';
-import { RegionFilter } from '../engine/gameLogic';
+import { RegionFilter } from '../engine/hubHelpers';
 import {
   MatchGameSelection,
   StaticFriendChallenge,
@@ -20,7 +20,7 @@ import {
 import { PlayerProfile } from '../utils/storage';
 import { downloadOrShareScoreCardPng } from '../utils/scoreCardPng';
 
-// Lazy-load all 18 games on demand so static challenges stay lightweight
+// Lazy-load all 19 games on demand so static challenges stay lightweight
 const SpoordleGame = lazy(() =>
   import('./games/SpoordleGame').then((m) => ({ default: m.SpoordleGame }))
 );
@@ -75,6 +75,9 @@ const AntipodeGame = lazy(() =>
 const NlWaterGame = lazy(() =>
   import('./games/NlWaterGame').then((m) => ({ default: m.NlWaterGame }))
 );
+const NlProvincesGame = lazy(() =>
+  import('./games/NlProvincesGame').then((m) => ({ default: m.NlProvincesGame }))
+);
 
 interface StaticFriendChallengeRunnerProps {
   challenge: StaticFriendChallenge;
@@ -92,7 +95,12 @@ interface PlayedChallengeRound {
 }
 
 function getGameRegion(gameId: GameId, defaultRegion: RegionFilter): RegionFilter {
-  if (gameId === 'spoordle' || gameId === 'stationpinpointer' || gameId === 'nlwater') {
+  if (
+    gameId === 'spoordle' ||
+    gameId === 'stationpinpointer' ||
+    gameId === 'nlwater' ||
+    gameId === 'nlprovinces'
+  ) {
     return 'Netherlands';
   }
   return defaultRegion;
@@ -100,7 +108,7 @@ function getGameRegion(gameId: GameId, defaultRegion: RegionFilter): RegionFilte
 
 function getChallengeTitle(selection: MatchGameSelection, lang: Lang): string {
   if (selection === 'party_mix') {
-    return lang === 'nl' ? 'Party Mix (alle 18 spellen)' : 'Party Mix (all 18 games)';
+    return lang === 'nl' ? 'Party Mix (alle 19 spellen)' : 'Party Mix (all 19 games)';
   }
   const meta = GAMES_CATALOG.find((g) => g.id === selection);
   return meta ? getGameName(meta, lang) : selection;
@@ -476,6 +484,8 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
         return <AntipodeGame key={key} {...commonProps} />;
       case 'nlwater':
         return <NlWaterGame key={key} {...commonProps} />;
+      case 'nlprovinces':
+        return <NlProvincesGame key={key} {...commonProps} />;
     }
   };
 

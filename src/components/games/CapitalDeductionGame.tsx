@@ -11,6 +11,7 @@ import {
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { playMiss, playSuccess } from '../../utils/sound';
+import { recordCountryMastery } from '../../utils/passportStorage';
 
 interface CapitalDeductionGameProps {
   seed: string;
@@ -74,8 +75,12 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
     const next = [...guesses, fb];
     setGuesses(next);
 
-    if (fb.isCorrect) playSuccess(soundEnabled);
-    else playMiss(soundEnabled);
+    if (fb.isCorrect) {
+      playSuccess(soundEnabled);
+      recordCountryMastery(target.iso2, 'capitaldeduction');
+    } else {
+      playMiss(soundEnabled);
+    }
 
     if (fb.isCorrect || next.length >= MAX_GUESSES) {
       const score = fb.isCorrect ? Math.max(250, 1000 - (next.length - 1) * 125) : 0;

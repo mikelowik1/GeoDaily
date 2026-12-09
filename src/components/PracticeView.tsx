@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Clock, Globe2, Landmark, Trophy } from 'lucide-react';
+import { ArrowRight, Clock, Flag, Globe2, Landmark, Trophy } from 'lucide-react';
 import {
   GAMES_CATALOG,
   GAME_CATEGORIES,
@@ -9,7 +9,7 @@ import {
   UI_TEXT,
   getGameName,
 } from '../data/i18n';
-import { RegionFilter } from '../engine/gameLogic';
+import { RegionFilter } from '../engine/hubHelpers';
 import { CONTINENT_LABELS, QUIZ_SCOPES, QuizScope } from '../data/worldQuizData';
 import {
   TypingQuizMode,
@@ -50,6 +50,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
 
   const countriesWorldBest = typingBests[getBestRecordKey('countries', 'World')];
   const capitalsWorldBest = typingBests[getBestRecordKey('capitals', 'World')];
+  const flagsWorldBest = typingBests[getBestRecordKey('flags', 'World')];
 
   return (
     <div className="mx-auto w-full max-w-[1140px] px-4 pb-16 pt-8 sm:px-6">
@@ -80,30 +81,32 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         </div>
       </div>
 
-      {/* Featured Speed-Typing Drills: All 197 Countries & All 197 Capitals */}
+      {/* Featured Speed-Typing Drills: All 197 Countries, Capitals & Flags */}
       <section
         aria-label={
-          lang === 'nl' ? 'Sneltype-oefening: Landen & Hoofdsteden' : 'Speed-Typing Drills: Countries & Capitals'
+          lang === 'nl'
+            ? 'Sneltype-oefening: Landen, Hoofdsteden & Vlaggen'
+            : 'Speed-Typing Drills: Countries, Capitals & Flags'
         }
         className="mb-8"
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-lg font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
             {lang === 'nl'
-              ? 'Sneltype-Oefening · Alle 197 Landen & Hoofdsteden'
-              : 'Speed-Typing Drills · All 197 Countries & Capitals'}
+              ? 'Sneltype-Oefening · Alle 197 Landen, Hoofdsteden & Vlaggen'
+              : 'Speed-Typing Drills · All 197 Countries, Capitals & Flags'}
           </h2>
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             <Clock className="h-3.5 w-3.5 text-[#0D9488]" aria-hidden="true" />
             <span>
               {lang === 'nl'
-                ? 'Met timer, kaart per continent, NL & EN namen en uitdagingslink'
+                ? 'Met timer, filter per continent, NL & EN namen en uitdagingslink'
                 : 'With stopwatch, continent filters, EN & NL answers & challenge link'}
             </span>
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {/* Card 1: All Countries of the World */}
           <div className="flex flex-col justify-between rounded-2xl border border-[#D4DCE6] bg-white p-5 transition-colors hover:border-[#003082] dark:border-[#243248] dark:bg-[#111B2E] dark:hover:border-[#FFC917]">
             <div>
@@ -213,13 +216,68 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
+
+          {/* Card 3: All 197 Flags of the World */}
+          <div className="flex flex-col justify-between rounded-2xl border border-[#D4DCE6] bg-white p-5 transition-colors hover:border-[#D97706] dark:border-[#243248] dark:bg-[#111B2E] dark:hover:border-[#FFC917]">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#B45309] dark:bg-[#451A03]/70 dark:text-[#FFC917]">
+                    <Flag className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-[#0F1B2D] dark:text-white">
+                      {lang === 'nl' ? 'Alle Vlaggen (197)' : 'All Flags (197)'}
+                    </h3>
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      {lang === 'nl'
+                        ? 'Herken alle 197 vlaggen per kaart of via de vlaggenmuur'
+                        : 'Identify all 197 national flags by card sprint or full flag wall'}
+                    </p>
+                  </div>
+                </div>
+                {flagsWorldBest && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-[#ECFDF5] px-2 py-1 font-mono text-[11px] font-bold text-[#047857] dark:bg-[#064E3B] dark:text-[#6EE7B7]">
+                    <Trophy className="h-3 w-3" aria-hidden="true" />
+                    {flagsWorldBest.bestFound}/{flagsWorldBest.total} ·{' '}
+                    {formatStopwatchShort(flagsWorldBest.bestElapsedMs)}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {QUIZ_SCOPES.map((s) => (
+                  <button
+                    key={`flg-${s}`}
+                    type="button"
+                    onClick={() => onLaunchTypingQuiz('flags', s)}
+                    className="rounded-lg border border-[#D4DCE6] bg-[#F8FAFC] px-2.5 py-1 text-xs font-semibold text-[#334155] transition-colors hover:border-[#D97706] hover:bg-[#FFFBEB] hover:text-[#B45309] dark:border-[#243248] dark:bg-[#0B1220] dark:text-[#CBD5E1] dark:hover:border-[#FFC917] dark:hover:text-[#FFC917]"
+                  >
+                    {CONTINENT_LABELS[s][lang]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              data-testid="launch-typing-flags-btn"
+              onClick={() => onLaunchTypingQuiz('flags', 'World')}
+              className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#B45309] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#92400E] dark:bg-[#FFC917] dark:text-[#0F1B2D] dark:hover:bg-[#F59E0B]"
+            >
+              <span>
+                {lang === 'nl' ? 'Start Alle Vlaggen Quiz' : 'Start All Flags Quiz'}
+              </span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* Category Filter Bar for the 18 Practice Games */}
+      {/* Category Filter Bar for the 19 Practice Games */}
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-display text-lg font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
-          {lang === 'nl' ? 'Alle 18 Oefenspellen' : 'All 18 Practice Games'}
+          {lang === 'nl' ? `Alle ${GAMES_CATALOG.length} Oefenspellen` : `All ${GAMES_CATALOG.length} Practice Games`}
         </h2>
       </div>
       <div
@@ -247,7 +305,11 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {filteredGames.map((g) => {
-          const isNlRail = g.id === 'spoordle' || g.id === 'stationpinpointer' || g.id === 'nlwater';
+          const isNlRail =
+            g.id === 'spoordle' ||
+            g.id === 'stationpinpointer' ||
+            g.id === 'nlwater' ||
+            g.id === 'nlprovinces';
           const isGlobalOnly = g.id === 'antipode';
           const resolvedRegion: RegionFilter = isNlRail
             ? 'Netherlands'
