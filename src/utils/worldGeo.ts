@@ -27,8 +27,11 @@ function initWorldGeo() {
   const list: CountryGeoFeature[] = [];
 
   fc.features.forEach((f, idx) => {
-    const hasId = f.id !== undefined && f.id !== null && String(f.id).trim() !== '';
-    const num = hasId ? String(f.id).padStart(3, '0') : `un_${idx}`;
+    const rawId = f.id !== undefined && f.id !== null && String(f.id).trim() !== ''
+      ? String(f.id).padStart(3, '0')
+      : null;
+    const isKosovo = !rawId && f.properties?.name === 'Kosovo';
+    const num = rawId ?? (isKosovo ? '999' : `un_${idx}`);
     // Skip Antarctica (010) so world map framing stays crisp & balanced
     if (num === '010') return;
     const enriched: CountryGeoFeature = {
@@ -37,7 +40,7 @@ function initWorldGeo() {
       featureKey: `${num}_${idx}`,
     };
     list.push(enriched);
-    if (hasId) {
+    if (rawId || isKosovo) {
       map.set(num, enriched);
     }
   });
@@ -63,4 +66,9 @@ export function getWorldFeatureCollection(): FeatureCollection<Geometry> {
 export function getCountryFeatureByNumeric(isoNumeric: string): CountryGeoFeature | undefined {
   initWorldGeo();
   return cachedByNumeric!.get(isoNumeric.padStart(3, '0'));
+}
+
+export function hasCountryPolygon(isoNumeric: string): boolean {
+  initWorldGeo();
+  return cachedByNumeric!.has(isoNumeric.padStart(3, '0'));
 }

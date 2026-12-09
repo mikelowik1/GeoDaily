@@ -10,7 +10,7 @@ import {
   getHeatMapColor,
   pickCountryForGame,
 } from '../../engine/gameLogic';
-import { getWorldFeatures } from '../../utils/worldGeo';
+import { getWorldFeatures, hasCountryPolygon } from '../../utils/worldGeo';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
@@ -58,18 +58,26 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
   const solved = guesses.some((g) => g.isCorrect);
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
 
-  const { paths } = useMemo(() => {
+  const { paths, microstateMarkers } = useMemo(() => {
     const proj =
       region === 'Europe'
         ? geoNaturalEarth1().center([14, 53]).scale(680).translate([430, 220])
         : geoNaturalEarth1().scale(158).translate([430, 225]);
     const pathGen = geoPath(proj);
+    const markers = COUNTRIES.filter((c) => !hasCountryPolygon(c.isoNumeric))
+      .map((country) => {
+        const pt = proj([country.lon, country.lat]);
+        if (!pt) return null;
+        return { country, x: pt[0], y: pt[1] };
+      })
+      .filter((m): m is { country: CountryData; x: number; y: number } => m !== null);
     return {
       paths: worldFeatures.map((f) => ({
         feature: f,
         d: pathGen(f) ?? '',
         country: COUNTRY_BY_NUMERIC.get(f.isoNumeric),
       })),
+      microstateMarkers: markers,
     };
   }, [worldFeatures, region]);
 
@@ -197,35 +205,66 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
             resetKey={`${seed}-${region}`}
             testId="heatmap-map"
           >
-            {({ scale, shouldSuppressClick }) =>
-              paths.map(({ feature, d, country }) => {
-                const fb = country ? guessMap.get(country.iso2) : undefined;
-                const fill = fb
-                  ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind).fill
-                  : undefined;
-                return (
-                  <path
-                    key={feature.featureKey}
-                    d={d}
-                    fill={fill}
-                    strokeWidth={(fb ? 1 : 0.65) / Math.pow(scale, 0.7)}
-                    className={`stroke-[#94A3B8] dark:stroke-[#475569] ${
-                      !fb ? 'fill-[#F9FAFB] dark:fill-[#1E293B]' : ''
-                    } ${country && !solved ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}`}
-                    onMouseEnter={() => {
-                      if (country) {
-                        setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+            {({ scale, shouldSuppressClick }) => (
+              <>
+                {paths.map(({ feature, d, country }) => {
+                  const fb = country ? guessMap.get(country.iso2) : undefined;
+                  const fill = fb
+                    ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind).fill
+                    : undefined;
+                  return (
+                    <path
+                      key={feature.featureKey}
+                      d={d}
+                      fill={fill}
+                      strokeWidth={(fb ? 1 : 0.65) / Math.pow(scale, 0.7)}
+                      className={`stroke-[#94A3B8] dark:stroke-[#475569] ${
+                        !fb ? 'fill-[#F9FAFB] dark:fill-[#1E293B]' : ''
+                      } ${country && !solved ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}`}
+                      onMouseEnter={() => {
+                        if (country) {
+                          setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+                        }
+                      }}
+                      onMouseLeave={() => setHoveredName(null)}
+                      onClick={() => {
+                        if (shouldSuppressClick()) return;
+                        if (country && !solved) submitCountry(country);
+                      }}
+                    />
+                  );
+                })}
+                {/* Clickable microstate inset markers for countries absent from 110m mesh */}
+                {microstateMarkers.map(({ country, x, y }) => {
+                  const fb = guessMap.get(country.iso2);
+                  const fill = fb
+                    ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind).fill
+                    : undefined;
+                  const r = (fb ? 4.4 : 3.4) / Math.pow(scale, 0.72);
+                  return (
+                    <circle
+                      key={`ms-${country.iso2}`}
+                      cx={x}
+                      cy={y}
+                      r={r}
+                      fill={fill}
+                      strokeWidth={1.1 / Math.pow(scale, 0.72)}
+                      className={`stroke-[#0F1B2D] dark:stroke-white ${
+                        !fb ? 'fill-white dark:fill-[#334155]' : ''
+                      } ${!solved ? 'cursor-pointer transition-opacity hover:opacity-85' : ''}`}
+                      onMouseEnter={() =>
+                        setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn)
                       }
-                    }}
-                    onMouseLeave={() => setHoveredName(null)}
-                    onClick={() => {
-                      if (shouldSuppressClick()) return;
-                      if (country && !solved) submitCountry(country);
-                    }}
-                  />
-                );
-              })
-            }
+                      onMouseLeave={() => setHoveredName(null)}
+                      onClick={() => {
+                        if (shouldSuppressClick()) return;
+                        if (!solved) submitCountry(country);
+                      }}
+                    />
+                  );
+                })}
+              </>
+            )}
           </ZoomableSvgMap>
 
           {/* Subtle legend + hover readout */}

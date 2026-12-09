@@ -327,8 +327,7 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                     <path
                       key={p.id}
                       d={p.d}
-                      fill="#F9FAFB"
-                      stroke="#B6C4D4"
+                      className="fill-[#F9FAFB] stroke-[#B6C4D4] dark:fill-[#1B2A41] dark:stroke-[#334155]"
                       strokeWidth={0.7 * strokeFactor}
                     />
                   ))}
@@ -356,10 +355,14 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                   {/* Anchor City Marker (always shown) */}
                   {anchorPt && (
                     <g transform={`translate(${anchorPt[0]}, ${anchorPt[1]})`}>
-                      <circle r={11 * markerFactor} fill="#003082" opacity="0.22" />
+                      <circle
+                        r={11 * markerFactor}
+                        className="fill-[#003082] dark:fill-[#60A5FA]"
+                        opacity="0.24"
+                      />
                       <circle
                         r={6.5 * markerFactor}
-                        fill="#003082"
+                        className="fill-[#003082] dark:fill-[#60A5FA]"
                         stroke="#FFFFFF"
                         strokeWidth={2.2 * markerFactor}
                       />

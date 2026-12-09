@@ -293,8 +293,7 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
                   <path
                     key={p.id}
                     d={p.d}
-                    fill="#F9FAFB"
-                    stroke="#B6C4D4"
+                    className="fill-[#F9FAFB] stroke-[#B6C4D4] dark:fill-[#1B2A41] dark:stroke-[#334155]"
                     strokeWidth={0.7 * strokeFactor}
                   />
                 ))}
@@ -304,7 +303,7 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
                   <path
                     d={geodesicPath}
                     fill="none"
-                    stroke="#003082"
+                    className="stroke-[#003082] dark:stroke-[#FFC917]"
                     strokeWidth={2.5 * markerFactor}
                     strokeDasharray={`${6 * markerFactor} ${4 * markerFactor}`}
                   />

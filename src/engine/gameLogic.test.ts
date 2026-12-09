@@ -4,6 +4,7 @@ import {
   buildDailyBundle,
   buildEmojiShareCard,
   buildGauntletShareCard,
+  evaluateCapitalDeduction,
   findShortestBorderPath,
   generateCapitalSprintDeck,
   generateDistanceDuelRounds,
@@ -16,6 +17,7 @@ import {
   generateSpoordleRounds,
   getValidCountriesForCell,
   isBorderRouteComplete,
+  pickCountryForGame,
   scoreCapitalSprint,
   scoreDutchStationDistance,
   scoreNeighborRush,
@@ -23,6 +25,15 @@ import {
   scoreSpoordleTime,
   scoreSpoordleTransfer,
 } from './gameLogic';
+import {
+  COUNTRIES,
+  COUNTRY_AREA_KM2,
+  COUNTRY_BY_ISO2,
+  formatAreaKm2,
+  formatPopulation,
+} from '../data/countries';
+import { WORLD_QUIZ_COUNTRIES } from '../data/worldQuizData';
+import { FLAG_COUNTRY_ISO2S, FLAG_SPECS } from '../data/flags';
 import { GAMES_CATALOG, GameCategory } from '../data/i18n';
 import {
   LIVE_SINGLE_ROUND_GAME_IDS,
@@ -290,5 +301,86 @@ test('All 18 games define valid categories and Friends supports all 18 games + s
   assert.equal(staticRounds.length, 5);
   assert.equal(new Set(staticRounds.map((r) => r.gameId)).size, 5);
 });
+
+test('All 197 sovereign countries are represented everywhere with symmetric borders, 197 flags, and 197 areas', () => {
+  assert.equal(COUNTRIES.length, 197);
+  assert.equal(WORLD_QUIZ_COUNTRIES.length, 197);
+
+  const countryIso2s = new Set(COUNTRIES.map((c) => c.iso2));
+  const quizIso2s = new Set(WORLD_QUIZ_COUNTRIES.map((c) => c.iso2));
+  assert.equal(countryIso2s.size, 197);
+  assert.deepEqual(countryIso2s, quizIso2s);
+
+  // Every country has an offline SVG flag and positive area entry
+  assert.equal(FLAG_COUNTRY_ISO2S.length, 197);
+  for (const c of COUNTRIES) {
+    assert.ok(FLAG_SPECS[c.iso2], `Missing SVG flag spec for ${c.iso2} (${c.nameEn})`);
+    const area = COUNTRY_AREA_KM2[c.iso2];
+    assert.ok(typeof area === 'number' && area > 0, `Missing or invalid area for ${c.iso2}`);
+    assert.ok(c.nameEn.length > 0 && c.nameNl.length > 0, `Missing names for ${c.iso2}`);
+    assert.ok(c.capitalEn.length > 0 && c.capitalNl.length > 0, `Missing capitals for ${c.iso2}`);
+    assert.ok(c.populationM > 0, `Invalid population for ${c.iso2}`);
+
+    // Symmetric borders check (no dangling or one-way links)
+    for (const neighborIso2 of c.borders) {
+      const neighbor = COUNTRY_BY_ISO2.get(neighborIso2);
+      assert.ok(neighbor, `Unknown neighbor ${neighborIso2} on ${c.iso2}`);
+      assert.ok(
+        neighbor.borders.includes(c.iso2),
+        `Asymmetric border: ${c.iso2} lists ${neighborIso2}, but ${neighborIso2} does not list ${c.iso2}`
+      );
+    }
+  }
+
+  // Microstates exist and format cleanly without rounding to 0
+  const vatican = COUNTRY_BY_ISO2.get('VA')!;
+  const monaco = COUNTRY_BY_ISO2.get('MC')!;
+  const nauru = COUNTRY_BY_ISO2.get('NR')!;
+  const kosovo = COUNTRY_BY_ISO2.get('XK')!;
+  assert.ok(vatican && monaco && nauru && kosovo);
+  assert.equal(formatPopulation(vatican.populationM, 'en'), '800');
+  assert.equal(formatPopulation(monaco.populationM, 'nl'), '39k');
+  assert.equal(formatAreaKm2(COUNTRY_AREA_KM2.VA, 'en'), '0.49 km²');
+  assert.equal(formatAreaKm2(COUNTRY_AREA_KM2.MC, 'nl'), '2,02 km²');
+
+  // Full 197-country Capital Sprint deck builds cleanly
+  const fullDeck = generateCapitalSprintDeck('2026-12-09', 197, 'World');
+  assert.equal(fullDeck.length, 197);
+  assert.equal(new Set(fullDeck.map((q) => q.country.iso2)).size, 197);
+
+  // Flag Reveal & Silhouette can pick deterministically across all 197 nations
+  const pickedFlag = pickCountryForGame('flagreveal', '2026-12-09', 'World');
+  assert.ok(FLAG_SPECS[pickedFlag.iso2]);
+});
+
+test('Bilingual GeoGrid and Capital Deduction respect Dutch and English names & capitals', () => {
+  const austria = COUNTRY_BY_ISO2.get('AT')!; // Vienna / Wenen, Austria / Oostenrijk
+  const poland = COUNTRY_BY_ISO2.get('PL')!; // Warsaw / Warschau
+  const vatican = COUNTRY_BY_ISO2.get('VA')!;
+  const monaco = COUNTRY_BY_ISO2.get('MC')!;
+
+  // In Dutch: Wenen & Warschau both start with W; in English: Vienna (V) vs Warsaw (W)
+  const nlFb = evaluateCapitalDeduction(poland, austria, 'nl');
+  const enFb = evaluateCapitalDeduction(poland, austria, 'en');
+  assert.equal(nlFb.capitalInitialMatch, true);
+  assert.equal(enFb.capitalInitialMatch, false);
+
+  // Microstate population comparison does not collapse to equal
+  const microFb = evaluateCapitalDeduction(vatican, monaco, 'en');
+  assert.equal(microFb.populationCompare, 'higher');
+
+  // GeoGrid guarantees >=2 valid countries per cell in BOTH Dutch and English
+  for (const date of ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09']) {
+    const gridNl = generateGeoGridPuzzle(date, 'nl');
+    const gridEn = generateGeoGridPuzzle(date, 'en');
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        assert.ok(getValidCountriesForCell(gridNl.rows[r], gridNl.cols[c], 'nl').length >= 2);
+        assert.ok(getValidCountriesForCell(gridEn.rows[r], gridEn.cols[c], 'en').length >= 2);
+      }
+    }
+  }
+});
+
 
 

@@ -1,14 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, HelpCircle, Lightbulb, MapPin, Waves } from 'lucide-react';
-import {
-  NL_IJSSELMEER_COORDS,
-  NL_OUTLINE_COORDS,
-  NL_WADDEN_ISLANDS,
-} from '../../data/dutchStations';
-import {
-  NL_MAJOR_RIVER_PATHS,
-  NL_WATER_CATEGORY_LABELS,
-} from '../../data/nlWaterData';
+import { NL_WATER_CATEGORY_LABELS } from '../../data/nlWaterData';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
 import {
   buildEmojiShareCard,
@@ -17,7 +9,7 @@ import {
 } from '../../engine/gameLogic';
 import { haversineKm } from '../../engine/geoMath';
 import { GameResultSummary, GameShell } from '../GameShell';
-import { ZoomableSvgMap } from '../ZoomableSvgMap';
+import { NlLeafletPinMap } from '../NlLeafletPinMap';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 
@@ -42,45 +34,6 @@ interface NlWaterRoundResult {
   province: string;
   distanceKm: number;
   score: number;
-}
-
-const LON_MIN = 3.15;
-const LON_MAX = 7.35;
-const LAT_MIN = 50.68;
-const LAT_MAX = 53.62;
-const WIDTH = 460;
-const HEIGHT = 500;
-
-function projectNl(lon: number, lat: number): [number, number] {
-  const x = ((lon - LON_MIN) / (LON_MAX - LON_MIN)) * WIDTH;
-  const y = HEIGHT - ((lat - LAT_MIN) / (LAT_MAX - LAT_MIN)) * HEIGHT;
-  return [x, y];
-}
-
-function invertNl(x: number, y: number): [number, number] {
-  const lon = LON_MIN + (x / WIDTH) * (LON_MAX - LON_MIN);
-  const lat = LAT_MIN + ((HEIGHT - y) / HEIGHT) * (LAT_MAX - LAT_MIN);
-  return [lon, lat];
-}
-
-function polyToPath(coords: readonly [number, number][]): string {
-  return (
-    coords
-      .map(([lon, lat], i) => {
-        const [x, y] = projectNl(lon, lat);
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ') + ' Z'
-  );
-}
-
-function lineToPath(coords: readonly [number, number][]): string {
-  return coords
-    .map(([lon, lat], i) => {
-      const [x, y] = projectNl(lon, lat);
-      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
 }
 
 export const NlWaterGame: React.FC<NlWaterGameProps> = ({
@@ -113,17 +66,6 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
   const [finished, setFinished] = useState(false);
 
   const currentFeature = features[roundIdx];
-
-  const outlinePath = useMemo(() => polyToPath(NL_OUTLINE_COORDS), []);
-  const ijsselmeerPath = useMemo(() => polyToPath(NL_IJSSELMEER_COORDS), []);
-  const waddenPaths = useMemo(() => NL_WADDEN_ISLANDS.map(polyToPath), []);
-  const riverPaths = useMemo(() => NL_MAJOR_RIVER_PATHS.map(lineToPath), []);
-
-  const handleMapClick = (mapX: number, mapY: number) => {
-    if (revealed) return;
-    const [lon, lat] = invertNl(mapX, mapY);
-    setPinCoords([lon, lat]);
-  };
 
   const handleLockPin = () => {
     if (!pinCoords || revealed || !currentFeature) return;
@@ -183,11 +125,6 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
       if (!revealed && !hintUsed) setHintUsed(true);
     },
   });
-
-  const projectedPin = pinCoords ? projectNl(pinCoords[0], pinCoords[1]) : null;
-  const projectedTarget = currentFeature
-    ? projectNl(currentFeature.lon, currentFeature.lat)
-    : null;
 
   const currentDistance =
     pinCoords && currentFeature
@@ -250,108 +187,27 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
 
   const mapContent = (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Zoomable Physical Netherlands Map */}
+      {/* Real Label-Free Cartographic Leaflet Map of the Netherlands */}
       <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DBEAFE] lg:col-span-7 dark:border-[#243247] dark:bg-[#0D1E35]">
-        <ZoomableSvgMap
-          width={WIDTH}
-          height={HEIGHT}
-          svgClassName="h-[370px] w-full sm:h-[470px]"
+        <NlLeafletPinMap
+          lang={lang}
+          defaultStyle="voyager"
+          allowStyleToggle
+          pinCoords={pinCoords}
+          targetCoords={[currentFeature.lon, currentFeature.lat]}
+          targetLabel={featureName}
+          revealed={revealed}
+          resetKey={`${seed}-${roundIdx}`}
+          userPinColor={userPinColor}
+          targetPinColor={targetPinColor}
+          onPickCoords={(coords) => setPinCoords(coords)}
           ariaLabel={
             lang === 'nl'
-              ? 'Blinde fysische kaart van Nederland voor NL Wateren en Landschap'
-              : 'Label-free physical map of the Netherlands'
+              ? 'Blinde topografische kaart van Nederland voor NL Wateren en Landschap'
+              : 'Label-free topographic map of the Netherlands'
           }
-          lang={lang}
-          maxScale={8}
-          resetKey={`${seed}-${roundIdx}`}
-          cursorClass={revealed ? 'cursor-default' : 'cursor-crosshair'}
           testId="nlwater-map"
-          onMapClick={handleMapClick}
-        >
-          {({ scale }) => {
-            const strokeFactor = 1 / Math.pow(scale, 0.7);
-            const markerFactor = 1 / Math.pow(scale, 0.75);
-            return (
-              <>
-                {/* Mainland & Wadden Islands */}
-                <path
-                  d={outlinePath}
-                  fill="#F8FAF5"
-                  stroke="#64748B"
-                  strokeWidth={1.4 * strokeFactor}
-                />
-                {waddenPaths.map((p, i) => (
-                  <path
-                    key={i}
-                    d={p}
-                    fill="#F8FAF5"
-                    stroke="#64748B"
-                    strokeWidth={1.1 * strokeFactor}
-                  />
-                ))}
-                {/* IJsselmeer & Markermeer */}
-                <path
-                  d={ijsselmeerPath}
-                  fill="#BFDBFE"
-                  stroke="#60A5FA"
-                  strokeWidth={0.9 * strokeFactor}
-                />
-
-                {/* Stylized unlabeled major rivers (Rijn, Waal, Lek, IJssel, Maas) */}
-                <g
-                  fill="none"
-                  stroke="#60A5FA"
-                  strokeWidth={2.1 * strokeFactor}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity="0.72"
-                >
-                  {riverPaths.map((d, idx) => (
-                    <path key={idx} d={d} />
-                  ))}
-                </g>
-
-                {/* Error line on reveal */}
-                {revealed && projectedPin && projectedTarget && (
-                  <line
-                    x1={projectedPin[0]}
-                    y1={projectedPin[1]}
-                    x2={projectedTarget[0]}
-                    y2={projectedTarget[1]}
-                    stroke="#003082"
-                    strokeWidth={2.4 * markerFactor}
-                    strokeDasharray={`${6 * markerFactor} ${4 * markerFactor}`}
-                  />
-                )}
-
-                {/* Player Pin */}
-                {projectedPin && (
-                  <g transform={`translate(${projectedPin[0]}, ${projectedPin[1]})`}>
-                    <circle
-                      r={7 * markerFactor}
-                      fill={userPinColor}
-                      stroke="#FFFFFF"
-                      strokeWidth={2.3 * markerFactor}
-                    />
-                  </g>
-                )}
-
-                {/* True Feature Marker */}
-                {revealed && projectedTarget && (
-                  <g transform={`translate(${projectedTarget[0]}, ${projectedTarget[1]})`}>
-                    <circle r={13 * markerFactor} fill={targetPinColor} opacity="0.25" />
-                    <circle
-                      r={6.8 * markerFactor}
-                      fill={targetPinColor}
-                      stroke="#FFFFFF"
-                      strokeWidth={2.2 * markerFactor}
-                    />
-                  </g>
-                )}
-              </>
-            );
-          }}
-        </ZoomableSvgMap>
+        />
       </div>
 
       {/* Prompt, Hint, Did-You-Know Fact & Controls */}

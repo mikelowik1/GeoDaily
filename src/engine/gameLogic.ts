@@ -196,7 +196,16 @@ export interface GridCriterion {
   labelEn: string;
   labelNl: string;
   axis: 'row' | 'col' | 'both';
-  matches: (c: CountryData) => boolean;
+  matches: (c: CountryData, lang?: 'nl' | 'en') => boolean;
+}
+
+function normalizedFirstChar(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .charAt(0)
+    .toUpperCase();
 }
 
 export const GEOGRID_CRITERIA: readonly GridCriterion[] = [
@@ -214,9 +223,27 @@ export const GEOGRID_CRITERIA: readonly GridCriterion[] = [
   { id: 'french', labelEn: 'French Speaking', labelNl: 'Franstalig', axis: 'col', matches: (c) => c.languages.includes('French') },
   { id: 'english', labelEn: 'English Speaking', labelNl: 'Engelstalig', axis: 'col', matches: (c) => c.languages.includes('English') },
   { id: 'arabic', labelEn: 'Arabic Speaking', labelNl: 'Arabisch sprekend', axis: 'col', matches: (c) => c.languages.includes('Arabic') },
-  { id: 'starts_af', labelEn: 'Starts with A–F', labelNl: 'Begint met A–F', axis: 'col', matches: (c) => /^[A-F]/i.test(c.nameEn) },
-  { id: 'starts_gm', labelEn: 'Starts with G–M', labelNl: 'Begint met G–M', axis: 'col', matches: (c) => /^[G-M]/i.test(c.nameEn) },
-  { id: 'starts_nz', labelEn: 'Starts with N–Z', labelNl: 'Begint met N–Z', axis: 'col', matches: (c) => /^[N-Z]/i.test(c.nameEn) },
+  {
+    id: 'starts_af',
+    labelEn: 'Starts with A–F',
+    labelNl: 'Begint met A–F',
+    axis: 'col',
+    matches: (c, lang = 'en') => /^[A-F]$/.test(normalizedFirstChar(lang === 'nl' ? c.nameNl : c.nameEn)),
+  },
+  {
+    id: 'starts_gm',
+    labelEn: 'Starts with G–M',
+    labelNl: 'Begint met G–M',
+    axis: 'col',
+    matches: (c, lang = 'en') => /^[G-M]$/.test(normalizedFirstChar(lang === 'nl' ? c.nameNl : c.nameEn)),
+  },
+  {
+    id: 'starts_nz',
+    labelEn: 'Starts with N–Z',
+    labelNl: 'Begint met N–Z',
+    axis: 'col',
+    matches: (c, lang = 'en') => /^[N-Z]$/.test(normalizedFirstChar(lang === 'nl' ? c.nameNl : c.nameEn)),
+  },
   { id: 'borders_4', labelEn: '4+ Land Borders', labelNl: '4+ buurlanden', axis: 'col', matches: (c) => c.borders.length >= 4 },
   { id: 'north_hem', labelEn: 'Northern Hemisphere', labelNl: 'Noordelijk halfrond', axis: 'both', matches: (c) => c.lat > 0 },
   { id: 'south_hem', labelEn: 'Southern Hemisphere', labelNl: 'Zuidelijk halfrond', axis: 'both', matches: (c) => c.lat < 0 },
@@ -228,11 +255,15 @@ export interface GeoGridPuzzle {
   validCounts: number[][]; // 3x3 count of valid countries per cell
 }
 
-export function getValidCountriesForCell(row: GridCriterion, col: GridCriterion): CountryData[] {
-  return COUNTRIES.filter((c) => row.matches(c) && col.matches(c));
+export function getValidCountriesForCell(
+  row: GridCriterion,
+  col: GridCriterion,
+  lang: 'nl' | 'en' = 'en'
+): CountryData[] {
+  return COUNTRIES.filter((c) => row.matches(c, lang) && col.matches(c, lang));
 }
 
-export function generateGeoGridPuzzle(seed: string): GeoGridPuzzle {
+export function generateGeoGridPuzzle(seed: string, lang: 'nl' | 'en' = 'en'): GeoGridPuzzle {
   const rng = createSeededRng(`geogrid:${seed}`);
   const rowPool = GEOGRID_CRITERIA.filter((c) => c.axis === 'row' || c.axis === 'both');
   const colPool = GEOGRID_CRITERIA.filter((c) => c.axis === 'col' || c.axis === 'both');
@@ -254,8 +285,10 @@ export function generateGeoGridPuzzle(seed: string): GeoGridPuzzle {
     for (let r = 0; r < 3; r++) {
       const rowCounts: number[] = [];
       for (let c = 0; c < 3; c++) {
-        const matches = getValidCountriesForCell(rPick[r], cPick[c]);
-        if (matches.length < 2) {
+        const matchesEn = getValidCountriesForCell(rPick[r], cPick[c], 'en');
+        const matchesNl = getValidCountriesForCell(rPick[r], cPick[c], 'nl');
+        const matches = lang === 'nl' ? matchesNl : matchesEn;
+        if (matchesEn.length < 2 || matchesNl.length < 2) {
           allValid = false;
           break;
         }
@@ -290,7 +323,7 @@ export function generateGeoGridPuzzle(seed: string): GeoGridPuzzle {
   return {
     rows,
     cols,
-    validCounts: rows.map((r) => cols.map((c) => getValidCountriesForCell(r, c).length)),
+    validCounts: rows.map((r) => cols.map((c) => getValidCountriesForCell(r, c, lang).length)),
   };
 }
 
@@ -370,7 +403,8 @@ export interface CapitalDeductionFeedback {
 
 export function evaluateCapitalDeduction(
   guess: CountryData,
-  target: CountryData
+  target: CountryData,
+  lang: 'nl' | 'en' = 'en'
 ): CapitalDeductionFeedback {
   const isCorrect = guess.iso2 === target.iso2;
   const sharedLangs = guess.languages.filter((l) => target.languages.includes(l));
@@ -382,7 +416,8 @@ export function evaluateCapitalDeduction(
         ? 'exact'
         : 'partial';
 
-  const popDiffRatio = Math.abs(guess.populationM - target.populationM) / Math.max(target.populationM, 0.1);
+  const popDiffRatio =
+    Math.abs(guess.populationM - target.populationM) / Math.max(target.populationM, 0.0001);
   const populationCompare: 'equal' | 'higher' | 'lower' =
     isCorrect || popDiffRatio < 0.08
       ? 'equal'
@@ -390,11 +425,14 @@ export function evaluateCapitalDeduction(
         ? 'higher'
         : 'lower';
 
+  const guessCapInitial = normalizedFirstChar(lang === 'nl' ? guess.capitalNl : guess.capitalEn);
+  const targetCapInitial = normalizedFirstChar(lang === 'nl' ? target.capitalNl : target.capitalEn);
+
   return {
     guess,
     isCorrect,
     continentMatch: guess.continent === target.continent,
-    capitalInitialMatch: guess.capitalEn[0].toUpperCase() === target.capitalEn[0].toUpperCase(),
+    capitalInitialMatch: guessCapInitial === targetCapInitial,
     currencyMatch: guess.currencyCode === target.currencyCode,
     languageMatch,
     populationCompare,
@@ -493,7 +531,7 @@ export function generateHigherLowerRounds(
       const lv = metric === 'population' ? left.populationM : getCountryAreaKm2(left.iso2);
       const rv = metric === 'population' ? candidate.populationM : getCountryAreaKm2(candidate.iso2);
       if (lv === rv) continue;
-      const ratio = Math.max(lv, rv) / Math.max(0.01, Math.min(lv, rv));
+      const ratio = Math.max(lv, rv) / Math.max(0.0001, Math.min(lv, rv));
       // Prefer intriguing pairs (ratio between 1.08x and 18x) when possible
       if (ratio >= 1.08 && ratio <= 18) {
         right = candidate;

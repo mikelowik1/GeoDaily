@@ -355,8 +355,7 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
                     <path
                       key={p.id}
                       d={p.d}
-                      fill="#F9FAFB"
-                      stroke="#B6C4D4"
+                      className="fill-[#F9FAFB] stroke-[#B6C4D4] dark:fill-[#1B2A41] dark:stroke-[#334155]"
                       strokeWidth={0.7 * strokeFactor}
                     />
                   ))}

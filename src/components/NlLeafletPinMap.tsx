@@ -1,0 +1,395 @@
+import React, { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { Layers, RotateCcw } from 'lucide-react';
+import { Lang } from '../data/i18n';
+import {
+  NL_IJSSELMEER_COORDS,
+  NL_OUTLINE_COORDS,
+  NL_WADDEN_ISLANDS,
+  NS_RAIL_EDGES,
+  STATION_MAP,
+} from '../data/dutchStations';
+import { NL_MAJOR_RIVER_PATHS } from '../data/nlWaterData';
+
+export type NlBasemapStyle = 'voyager' | 'positron';
+
+interface NlLeafletPinMapProps {
+  lang: Lang;
+  defaultStyle: NlBasemapStyle;
+  allowStyleToggle?: boolean;
+  showRailOverlay?: boolean;
+  pinCoords: [number, number] | null; // [lon, lat]
+  targetCoords: [number, number] | null; // [lon, lat]
+  targetLabel?: string;
+  revealed: boolean;
+  resetKey: string;
+  userPinColor: string;
+  targetPinColor: string;
+  onPickCoords: (coords: [number, number]) => void;
+  ariaLabel: string;
+  testId?: string;
+  className?: string;
+}
+
+const NL_CENTER: [number, number] = [52.18, 5.32];
+const NL_DEFAULT_ZOOM = 7;
+const NL_MAX_BOUNDS: L.LatLngBoundsExpression = [
+  [49.8, 1.5],
+  [54.4, 9.0],
+];
+
+const TILE_URLS = {
+  voyager: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png',
+  positron: 'https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png',
+  dark: 'https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png',
+} as const;
+
+export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
+  lang,
+  defaultStyle,
+  allowStyleToggle = false,
+  showRailOverlay = false,
+  pinCoords,
+  targetCoords,
+  targetLabel,
+  revealed,
+  resetKey,
+  userPinColor,
+  targetPinColor,
+  onPickCoords,
+  ariaLabel,
+  testId,
+  className = 'h-[370px] sm:h-[470px]',
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const railLayerRef = useRef<L.LayerGroup | null>(null);
+  const pinGroupRef = useRef<L.FeatureGroup | null>(null);
+  const onPickRef = useRef(onPickCoords);
+  const revealedRef = useRef(revealed);
+
+  onPickRef.current = onPickCoords;
+  revealedRef.current = revealed;
+
+  const [basemapStyle, setBasemapStyle] = useState<NlBasemapStyle>(defaultStyle);
+  const [isDark, setIsDark] = useState<boolean>(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
+
+  // Track dark-mode class changes on <html> so tiles & rail lines swap cleanly
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains('dark'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  // Initialize Leaflet map once with offline vector fallback pane beneath tiles
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = L.map(containerRef.current, {
+      zoomControl: false,
+      attributionControl: true,
+      scrollWheelZoom: true,
+      maxBounds: NL_MAX_BOUNDS,
+      maxBoundsViscosity: 0.75,
+      minZoom: 6,
+      maxZoom: 13,
+    }).setView(NL_CENTER, NL_DEFAULT_ZOOM);
+
+    // Offline vector fallback pane sits strictly below tilePane (zIndex 200)
+    const fallbackPane = map.createPane('nlFallbackPane');
+    fallbackPane.style.zIndex = '190';
+    fallbackPane.style.pointerEvents = 'none';
+
+    const toLatLngs = (coords: readonly [number, number][]): [number, number][] =>
+      coords.map(([lon, lat]) => [lat, lon]);
+
+    L.polygon(toLatLngs(NL_OUTLINE_COORDS), {
+      pane: 'nlFallbackPane',
+      color: '#9EB3C8',
+      weight: 1.4,
+      fillColor: '#F8FAF5',
+      fillOpacity: 1,
+      interactive: false,
+    }).addTo(map);
+
+    NL_WADDEN_ISLANDS.forEach((island) => {
+      L.polygon(toLatLngs(island), {
+        pane: 'nlFallbackPane',
+        color: '#9EB3C8',
+        weight: 1.1,
+        fillColor: '#F8FAF5',
+        fillOpacity: 1,
+        interactive: false,
+      }).addTo(map);
+    });
+
+    L.polygon(toLatLngs(NL_IJSSELMEER_COORDS), {
+      pane: 'nlFallbackPane',
+      color: '#60A5FA',
+      weight: 1,
+      fillColor: '#BFDBFE',
+      fillOpacity: 1,
+      interactive: false,
+    }).addTo(map);
+
+    NL_MAJOR_RIVER_PATHS.forEach((river) => {
+      L.polyline(toLatLngs(river), {
+        pane: 'nlFallbackPane',
+        color: '#60A5FA',
+        weight: 2,
+        opacity: 0.75,
+        interactive: false,
+      }).addTo(map);
+    });
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    const railGroup = L.layerGroup().addTo(map);
+    const pinGroup = L.featureGroup().addTo(map);
+
+    map.on('click', (e: L.LeafletMouseEvent) => {
+      if (revealedRef.current) return;
+      onPickRef.current([e.latlng.lng, e.latlng.lat]);
+    });
+
+    mapRef.current = map;
+    railLayerRef.current = railGroup;
+    pinGroupRef.current = pinGroup;
+
+    const resizeObs =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => map.invalidateSize())
+        : null;
+    if (resizeObs && containerRef.current) {
+      resizeObs.observe(containerRef.current);
+    }
+
+    const timer = window.setTimeout(() => map.invalidateSize(), 120);
+
+    return () => {
+      window.clearTimeout(timer);
+      resizeObs?.disconnect();
+      map.stop();
+      map.remove();
+      mapRef.current = null;
+      tileLayerRef.current = null;
+      railLayerRef.current = null;
+      pinGroupRef.current = null;
+    };
+  }, []);
+
+  // Swap label-free CartoDB tile layer when style or theme changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
+    }
+
+    const tileUrl = isDark
+      ? TILE_URLS.dark
+      : basemapStyle === 'voyager'
+        ? TILE_URLS.voyager
+        : TILE_URLS.positron;
+
+    const layer = L.tileLayer(tileUrl, {
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>',
+      subdomains: 'abcd',
+      maxZoom: 14,
+      minZoom: 6,
+      crossOrigin: true,
+    });
+
+    layer.on('tileerror', (e) => {
+      const tile = (e as { tile?: HTMLImageElement }).tile;
+      if (tile) tile.style.opacity = '0';
+    });
+
+    layer.addTo(map);
+    tileLayerRef.current = layer;
+  }, [basemapStyle, isDark]);
+
+  // Draw optional unlabeled NS rail network corridors
+  useEffect(() => {
+    const group = railLayerRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!showRailOverlay) return;
+
+    const strokeColor = isDark ? '#60A5FA' : '#1E3A8A';
+    NS_RAIL_EDGES.forEach((edge) => {
+      const a = STATION_MAP.get(edge.from);
+      const b = STATION_MAP.get(edge.to);
+      if (!a || !b) return;
+      L.polyline(
+        [
+          [a.lat, a.lon],
+          [b.lat, b.lon],
+        ],
+        {
+          color: strokeColor,
+          weight: 2,
+          opacity: isDark ? 0.36 : 0.28,
+          interactive: false,
+        }
+      ).addTo(group);
+    });
+  }, [showRailOverlay, isDark]);
+
+  // Reset framing cleanly between rounds/seeds
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.setView(NL_CENTER, NL_DEFAULT_ZOOM, { animate: false });
+  }, [resetKey]);
+
+  // Draw player pin, error line, and revealed target marker
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = pinGroupRef.current;
+    if (!map || !group) return;
+
+    group.clearLayers();
+
+    if (revealed && pinCoords && targetCoords) {
+      L.polyline(
+        [
+          [pinCoords[1], pinCoords[0]],
+          [targetCoords[1], targetCoords[0]],
+        ],
+        {
+          color: isDark ? '#93C5FD' : '#003082',
+          weight: 3,
+          dashArray: '7, 6',
+          opacity: 0.9,
+          interactive: false,
+        }
+      ).addTo(group);
+    }
+
+    if (pinCoords) {
+      L.circleMarker([pinCoords[1], pinCoords[0]], {
+        radius: 8,
+        color: '#FFFFFF',
+        weight: 2.5,
+        fillColor: userPinColor,
+        fillOpacity: 1,
+        interactive: false,
+      }).addTo(group);
+    }
+
+    if (revealed && targetCoords) {
+      L.circleMarker([targetCoords[1], targetCoords[0]], {
+        radius: 16,
+        color: targetPinColor,
+        weight: 1.5,
+        fillColor: targetPinColor,
+        fillOpacity: 0.22,
+        interactive: false,
+      }).addTo(group);
+
+      const targetMarker = L.circleMarker([targetCoords[1], targetCoords[0]], {
+        radius: 7.5,
+        color: '#FFFFFF',
+        weight: 2.5,
+        fillColor: targetPinColor,
+        fillOpacity: 1,
+        interactive: false,
+      }).addTo(group);
+
+      if (targetLabel) {
+        targetMarker.bindTooltip(targetLabel, {
+          permanent: true,
+          direction: 'top',
+          offset: [0, -10],
+          className: 'spoor-station-tooltip',
+        });
+      }
+
+      if (pinCoords) {
+        const bounds = L.latLngBounds([
+          [pinCoords[1], pinCoords[0]],
+          [targetCoords[1], targetCoords[0]],
+        ]);
+        map.fitBounds(bounds, {
+          padding: [54, 54],
+          maxZoom: 10,
+          animate: true,
+          duration: 0.35,
+        });
+      }
+    }
+  }, [pinCoords, targetCoords, targetLabel, revealed, userPinColor, targetPinColor, isDark]);
+
+  const handleRecenter = () => {
+    mapRef.current?.setView(NL_CENTER, NL_DEFAULT_ZOOM, { animate: true });
+  };
+
+  return (
+    <div
+      data-testid={testId}
+      aria-label={ariaLabel}
+      className={`relative w-full overflow-hidden bg-[#D9E8F5] dark:bg-[#0D1E35] ${className}`}
+    >
+      <div
+        ref={containerRef}
+        className={`h-full w-full ${revealed ? '' : '[&_.leaflet-container]:cursor-crosshair'}`}
+        style={{ cursor: revealed ? 'grab' : 'crosshair' }}
+      />
+
+      {/* Top-right Map Controls (Recenter + Optional Basemap Toggle) */}
+      <div className="pointer-events-auto absolute top-3 right-3 z-[400] flex items-center gap-1.5">
+        {allowStyleToggle && !isDark && (
+          <button
+            type="button"
+            onClick={() =>
+              setBasemapStyle((s) => (s === 'voyager' ? 'positron' : 'voyager'))
+            }
+            title={lang === 'nl' ? 'Wissel kaartstijl' : 'Switch basemap style'}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white/95 px-2.5 text-xs font-semibold text-[#0F1B2D] shadow-sm transition-colors hover:bg-[#F1F4F8]"
+          >
+            <Layers className="h-3.5 w-3.5 text-[#003082]" aria-hidden="true" />
+            <span>
+              {basemapStyle === 'voyager'
+                ? lang === 'nl'
+                  ? 'Landschap'
+                  : 'Terrain'
+                : lang === 'nl'
+                  ? 'Licht'
+                  : 'Light'}
+            </span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handleRecenter}
+          title={lang === 'nl' ? 'Kaart centreren op Nederland' : 'Recenter map on the Netherlands'}
+          aria-label={lang === 'nl' ? 'Kaart centreren' : 'Recenter map'}
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#D4DCE6] bg-white/95 text-[#003082] shadow-sm transition-colors hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#111B2E]/95 dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
+        >
+          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Subtle Label-Free Hint Pill Bottom-Left */}
+      {!revealed && !pinCoords && (
+        <div className="pointer-events-none absolute bottom-3 left-3 z-[400] rounded-lg border border-[#D4DCE6] bg-white/92 px-3 py-1.5 text-xs font-medium text-[#334155] shadow-sm dark:border-[#334155] dark:bg-[#111B2E]/92 dark:text-[#CBD5E1]">
+          {lang === 'nl'
+            ? 'Klik op de kaart om je pin te plaatsen · scroll om in te zoomen'
+            : 'Click the map to drop your pin · scroll to zoom'}
+        </div>
+      )}
+    </div>
+  );
+};

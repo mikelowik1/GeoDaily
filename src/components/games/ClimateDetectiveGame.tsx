@@ -137,7 +137,11 @@ const WalterLiethClimograph: React.FC<ClimographProps> = ({ station, lang, color
                 x2={width - padR}
                 y1={y}
                 y2={y}
-                stroke={isZero ? '#64748B' : '#E2E8F0'}
+                className={
+                  isZero
+                    ? 'stroke-[#64748B] dark:stroke-[#94A3B8]'
+                    : 'stroke-[#E2E8F0] dark:stroke-[#1E293B]'
+                }
                 strokeWidth={isZero ? 1.3 : 1}
                 strokeDasharray={isZero ? '5 4' : undefined}
               />
@@ -240,7 +244,7 @@ const WalterLiethClimograph: React.FC<ClimographProps> = ({ station, lang, color
             cy={yTemp(val)}
             r="4.2"
             fill={tempColor}
-            stroke="#FFFFFF"
+            className="stroke-white dark:stroke-[#111B2E]"
             strokeWidth="1.8"
           >
             <title>
@@ -255,7 +259,7 @@ const WalterLiethClimograph: React.FC<ClimographProps> = ({ station, lang, color
           x2={width - padR}
           y1={padT + plotH}
           y2={padT + plotH}
-          stroke="#CBD5E1"
+          className="stroke-[#CBD5E1] dark:stroke-[#334155]"
           strokeWidth="1.2"
         />
         {months.map((m, idx) => (
@@ -266,7 +270,7 @@ const WalterLiethClimograph: React.FC<ClimographProps> = ({ station, lang, color
             textAnchor="middle"
             fontSize="11"
             fontWeight="600"
-            fill="#475569"
+            className="fill-[#475569] dark:fill-[#CBD5E1]"
           >
             {m}
           </text>

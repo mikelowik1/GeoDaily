@@ -1,12 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, HelpCircle, MapPin, TrainFront } from 'lucide-react';
-import {
-  NL_IJSSELMEER_COORDS,
-  NL_OUTLINE_COORDS,
-  NL_WADDEN_ISLANDS,
-  NS_RAIL_EDGES,
-  STATION_MAP,
-} from '../../data/dutchStations';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
 import {
   buildEmojiShareCard,
@@ -15,7 +8,7 @@ import {
 } from '../../engine/gameLogic';
 import { haversineKm } from '../../engine/geoMath';
 import { GameResultSummary, GameShell } from '../GameShell';
-import { ZoomableSvgMap } from '../ZoomableSvgMap';
+import { NlLeafletPinMap } from '../NlLeafletPinMap';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 
@@ -38,37 +31,6 @@ interface StationRoundResult {
   province: string;
   distanceKm: number;
   score: number;
-}
-
-// Tailored Netherlands bounds matching NetherlandsRailMap
-const LON_MIN = 3.15;
-const LON_MAX = 7.35;
-const LAT_MIN = 50.68;
-const LAT_MAX = 53.62;
-const WIDTH = 460;
-const HEIGHT = 500;
-
-function projectNl(lon: number, lat: number): [number, number] {
-  const x = ((lon - LON_MIN) / (LON_MAX - LON_MIN)) * WIDTH;
-  const y = HEIGHT - ((lat - LAT_MIN) / (LAT_MAX - LAT_MIN)) * HEIGHT;
-  return [x, y];
-}
-
-function invertNl(x: number, y: number): [number, number] {
-  const lon = LON_MIN + (x / WIDTH) * (LON_MAX - LON_MIN);
-  const lat = LAT_MIN + ((HEIGHT - y) / HEIGHT) * (LAT_MAX - LAT_MIN);
-  return [lon, lat];
-}
-
-function polyToPath(coords: readonly [number, number][]): string {
-  return (
-    coords
-      .map(([lon, lat], i) => {
-        const [x, y] = projectNl(lon, lat);
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ') + ' Z'
-  );
 }
 
 export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
@@ -96,16 +58,6 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
   const [finished, setFinished] = useState(false);
 
   const currentStation = stations[roundIdx];
-
-  const outlinePath = useMemo(() => polyToPath(NL_OUTLINE_COORDS), []);
-  const ijsselmeerPath = useMemo(() => polyToPath(NL_IJSSELMEER_COORDS), []);
-  const waddenPaths = useMemo(() => NL_WADDEN_ISLANDS.map(polyToPath), []);
-
-  const handleMapClick = (mapX: number, mapY: number) => {
-    if (revealed) return;
-    const [lon, lat] = invertNl(mapX, mapY);
-    setPinCoords([lon, lat]);
-  };
 
   const handleLockPin = () => {
     if (!pinCoords || revealed || !currentStation) return;
@@ -157,11 +109,6 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
       if (!revealed && !hintUsed) setHintUsed(true);
     },
   });
-
-  const projectedPin = pinCoords ? projectNl(pinCoords[0], pinCoords[1]) : null;
-  const projectedTarget = currentStation
-    ? projectNl(currentStation.lon, currentStation.lat)
-    : null;
 
   const currentDistance =
     pinCoords && currentStation
@@ -226,107 +173,27 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
       statsSummary={statsSummary}
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Zoomable Netherlands Rail Map */}
+        {/* Real Label-Free Leaflet Map with Unlabeled NS Rail Corridors */}
         <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8] lg:col-span-7 dark:border-[#243247] dark:bg-[#0F1E33]">
-          <ZoomableSvgMap
-            width={WIDTH}
-            height={HEIGHT}
-            svgClassName="h-[370px] w-full sm:h-[470px]"
-            ariaLabel="Label-free Netherlands rail map for pinpointing NS stations"
+          <NlLeafletPinMap
             lang={lang}
-            maxScale={8}
+            defaultStyle="positron"
+            showRailOverlay
+            pinCoords={pinCoords}
+            targetCoords={[currentStation.lon, currentStation.lat]}
+            targetLabel={currentStation.name}
+            revealed={revealed}
             resetKey={`${seed}-${roundIdx}`}
-            cursorClass={revealed ? 'cursor-default' : 'cursor-crosshair'}
+            userPinColor={userPinColor}
+            targetPinColor={targetPinColor}
+            onPickCoords={(coords) => setPinCoords(coords)}
+            ariaLabel={
+              lang === 'nl'
+                ? 'Blinde spoorwegkaart van Nederland om NS-stations te prikken'
+                : 'Label-free Netherlands rail map for pinpointing NS stations'
+            }
             testId="stationpinpointer-map"
-            onMapClick={handleMapClick}
-          >
-            {({ scale }) => {
-              const strokeFactor = 1 / Math.pow(scale, 0.7);
-              const markerFactor = 1 / Math.pow(scale, 0.75);
-              return (
-                <>
-                  {/* Mainland & Wadden Islands */}
-                  <path
-                    d={outlinePath}
-                    fill="#FFFFFF"
-                    stroke="#94A3B8"
-                    strokeWidth={1.4 * strokeFactor}
-                  />
-                  {waddenPaths.map((p, i) => (
-                    <path
-                      key={i}
-                      d={p}
-                      fill="#FFFFFF"
-                      stroke="#94A3B8"
-                      strokeWidth={1.1 * strokeFactor}
-                    />
-                  ))}
-                  {/* IJsselmeer */}
-                  <path
-                    d={ijsselmeerPath}
-                    fill="#DCE8F4"
-                    stroke="#94A3B8"
-                    strokeWidth={0.9 * strokeFactor}
-                  />
-
-                  {/* Subtle unlabeled NS rail corridors */}
-                  <g
-                    stroke="#CBD5E1"
-                    strokeWidth={1.3 * strokeFactor}
-                    strokeLinecap="round"
-                    opacity="0.85"
-                  >
-                    {NS_RAIL_EDGES.map((edge, idx) => {
-                      const a = STATION_MAP.get(edge.from);
-                      const b = STATION_MAP.get(edge.to);
-                      if (!a || !b) return null;
-                      const [x1, y1] = projectNl(a.lon, a.lat);
-                      const [x2, y2] = projectNl(b.lon, b.lat);
-                      return <line key={idx} x1={x1} y1={y1} x2={x2} y2={y2} />;
-                    })}
-                  </g>
-
-                  {/* Error line on reveal */}
-                  {revealed && projectedPin && projectedTarget && (
-                    <line
-                      x1={projectedPin[0]}
-                      y1={projectedPin[1]}
-                      x2={projectedTarget[0]}
-                      y2={projectedTarget[1]}
-                      stroke="#003082"
-                      strokeWidth={2.4 * markerFactor}
-                      strokeDasharray={`${6 * markerFactor} ${4 * markerFactor}`}
-                    />
-                  )}
-
-                  {/* Player Pin */}
-                  {projectedPin && (
-                    <g transform={`translate(${projectedPin[0]}, ${projectedPin[1]})`}>
-                      <circle
-                        r={7 * markerFactor}
-                        fill={userPinColor}
-                        stroke="#FFFFFF"
-                        strokeWidth={2.3 * markerFactor}
-                      />
-                    </g>
-                  )}
-
-                  {/* True Station Marker */}
-                  {revealed && projectedTarget && (
-                    <g transform={`translate(${projectedTarget[0]}, ${projectedTarget[1]})`}>
-                      <circle r={12 * markerFactor} fill={targetPinColor} opacity="0.25" />
-                      <circle
-                        r={6.5 * markerFactor}
-                        fill={targetPinColor}
-                        stroke="#FFFFFF"
-                        strokeWidth={2.2 * markerFactor}
-                      />
-                    </g>
-                  )}
-                </>
-              );
-            }}
-          </ZoomableSvgMap>
+          />
         </div>
 
         {/* Station Prompt & Score Panel */}
@@ -378,7 +245,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
                     {lang === 'nl' ? 'Afstand tot station' : 'Distance to station'}
                   </span>
                   <span className="font-mono text-lg font-bold text-[#0D9488] tabular-nums dark:text-[#5EEAD4]">
-                    +{currentRoundScore} pts
+                    +{currentRoundScore} {lang === 'nl' ? 'pt' : 'pts'}
                   </span>
                 </div>
                 <div className="mt-1 font-mono text-2xl font-bold text-[#0F1B2D] tabular-nums dark:text-white">

@@ -325,8 +325,7 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
                     <path
                       key={p.id}
                       d={p.d}
-                      fill="#F9FAFB"
-                      stroke="#B6C4D4"
+                      className="fill-[#F9FAFB] stroke-[#B6C4D4] dark:fill-[#1B2A41] dark:stroke-[#334155]"
                       strokeWidth={0.7 * strokeFactor}
                     />
                   ))}
@@ -349,13 +348,17 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
                     opacity="0.7"
                   />
 
-                  {/* Origin City Marker (Always Visible in NS Blue) */}
+                  {/* Origin City Marker (Always Visible in NS Blue / Sky) */}
                   {projectedOrigin && (
                     <g transform={`translate(${projectedOrigin[0]}, ${projectedOrigin[1]})`}>
-                      <circle r={11 * markerFactor} fill="#003082" opacity="0.22" />
+                      <circle
+                        r={11 * markerFactor}
+                        className="fill-[#003082] dark:fill-[#60A5FA]"
+                        opacity="0.24"
+                      />
                       <circle
                         r={6.5 * markerFactor}
-                        fill="#003082"
+                        className="fill-[#003082] dark:fill-[#60A5FA]"
                         stroke="#FFFFFF"
                         strokeWidth={2.2 * markerFactor}
                       />
@@ -367,7 +370,7 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
                     <path
                       d={geodesicPath}
                       fill="none"
-                      stroke="#003082"
+                      className="stroke-[#003082] dark:stroke-[#FFC917]"
                       strokeWidth={2.4 * markerFactor}
                       strokeDasharray={`${6 * markerFactor} ${4 * markerFactor}`}
                     />

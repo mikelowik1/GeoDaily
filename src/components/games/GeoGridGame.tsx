@@ -43,7 +43,7 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
 }) => {
   const t = UI_TEXT[lang];
   const meta = GAMES_CATALOG.find((g) => g.id === 'geogrid')!;
-  const puzzle = useMemo(() => generateGeoGridPuzzle(seed), [seed]);
+  const puzzle = useMemo(() => generateGeoGridPuzzle(seed, lang), [seed, lang]);
 
   const [cells, setCells] = useState<(CountryData | null)[][]>(() => [
     [null, null, null],
@@ -94,7 +94,7 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
     const nextAttempts = attemptsLeft - 1;
     setAttemptsLeft(nextAttempts);
 
-    if (rowCrit.matches(candidate) && colCrit.matches(candidate)) {
+    if (rowCrit.matches(candidate, lang) && colCrit.matches(candidate, lang)) {
       playSuccess(soundEnabled);
       setErrorMsg(null);
       const nextGrid = cells.map((row, ri) =>
@@ -217,7 +217,7 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
                     selectedCell !== null && selectedCell[0] === rIdx && selectedCell[1] === cIdx;
                   const sampleCount = puzzle.validCounts[rIdx][cIdx];
                   const sampleAnswer =
-                    finished && !filled ? getValidCountriesForCell(row, col)[0] : null;
+                    finished && !filled ? getValidCountriesForCell(row, col, lang)[0] : null;
 
                   return (
                     <button

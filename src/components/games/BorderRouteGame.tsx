@@ -10,7 +10,7 @@ import {
   getConnectedComponentFromEndpoints,
   isBorderRouteComplete,
 } from '../../engine/gameLogic';
-import { getWorldFeatures } from '../../utils/worldGeo';
+import { getWorldFeatures, hasCountryPolygon } from '../../utils/worldGeo';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
@@ -68,7 +68,7 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
 
   // Auto-frame projection centered on the midpoint between Start and End countries
-  const mapPaths = useMemo(() => {
+  const { mapPaths, microstateMarkers } = useMemo(() => {
     const midLon = (startCountry.lon + endCountry.lon) / 2;
     const midLat = (startCountry.lat + endCountry.lat) / 2;
     const span = Math.max(
@@ -78,11 +78,21 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
     const scale = Math.min(820, Math.max(185, 6200 / (span + 16)));
     const proj = geoNaturalEarth1().center([midLon, midLat]).scale(scale).translate([340, 175]);
     const pathGen = geoPath(proj);
-    return worldFeatures.map((f) => ({
-      feature: f,
-      d: pathGen(f) ?? '',
-      country: COUNTRY_BY_NUMERIC.get(f.isoNumeric),
-    }));
+    const markers = COUNTRIES.filter((c) => !hasCountryPolygon(c.isoNumeric) && c.borders.length > 0)
+      .map((country) => {
+        const pt = proj([country.lon, country.lat]);
+        if (!pt) return null;
+        return { country, x: pt[0], y: pt[1] };
+      })
+      .filter((m): m is { country: CountryData; x: number; y: number } => m !== null);
+    return {
+      mapPaths: worldFeatures.map((f) => ({
+        feature: f,
+        d: pathGen(f) ?? '',
+        country: COUNTRY_BY_NUMERIC.get(f.isoNumeric),
+      })),
+      microstateMarkers: markers,
+    };
   }, [worldFeatures, startCountry, endCountry]);
 
   const options = useMemo<FuzzyOption<CountryData>[]>(
@@ -205,38 +215,72 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
             enableDoubleClickZoom
             testId="borderroute-map"
           >
-            {({ scale }) =>
-              mapPaths.map(({ feature, d, country }) => {
-                const iso = country?.iso2;
-                let fill: string | undefined;
-                let extraClass = 'fill-white dark:fill-[#1E293B]';
-                if (iso === puzzle.startIso2) {
-                  extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
-                } else if (iso === puzzle.endIso2) {
-                  fill = colorblind ? '#E69F00' : '#F5B700';
-                  extraClass = '';
-                } else if (iso && guesses.includes(iso)) {
-                  fill = connectedSet.has(iso)
-                    ? colorblind
-                      ? '#0072B2'
-                      : '#0D9488'
-                    : '#94A3B8';
-                  extraClass = '';
-                } else if (done && iso && puzzle.optimalPath.includes(iso)) {
-                  fill = '#93C5FD';
-                  extraClass = '';
-                }
-                return (
-                  <path
-                    key={feature.featureKey}
-                    d={d}
-                    fill={fill}
-                    strokeWidth={0.8 / Math.pow(scale, 0.7)}
-                    className={`stroke-[#94A3B8] dark:stroke-[#475569] ${extraClass}`}
-                  />
-                );
-              })
-            }
+            {({ scale }) => (
+              <>
+                {mapPaths.map(({ feature, d, country }) => {
+                  const iso = country?.iso2;
+                  let fill: string | undefined;
+                  let extraClass = 'fill-white dark:fill-[#1E293B]';
+                  if (iso === puzzle.startIso2) {
+                    extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
+                  } else if (iso === puzzle.endIso2) {
+                    fill = colorblind ? '#E69F00' : '#F5B700';
+                    extraClass = '';
+                  } else if (iso && guesses.includes(iso)) {
+                    fill = connectedSet.has(iso)
+                      ? colorblind
+                        ? '#0072B2'
+                        : '#0D9488'
+                      : '#94A3B8';
+                    extraClass = '';
+                  } else if (done && iso && puzzle.optimalPath.includes(iso)) {
+                    fill = '#93C5FD';
+                    extraClass = '';
+                  }
+                  return (
+                    <path
+                      key={feature.featureKey}
+                      d={d}
+                      fill={fill}
+                      strokeWidth={0.8 / Math.pow(scale, 0.7)}
+                      className={`stroke-[#94A3B8] dark:stroke-[#475569] ${extraClass}`}
+                    />
+                  );
+                })}
+                {microstateMarkers.map(({ country, x, y }) => {
+                  const iso = country.iso2;
+                  let fill: string | undefined;
+                  let extraClass = 'fill-white dark:fill-[#334155]';
+                  if (iso === puzzle.startIso2) {
+                    extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
+                  } else if (iso === puzzle.endIso2) {
+                    fill = colorblind ? '#E69F00' : '#F5B700';
+                    extraClass = '';
+                  } else if (guesses.includes(iso)) {
+                    fill = connectedSet.has(iso)
+                      ? colorblind
+                        ? '#0072B2'
+                        : '#0D9488'
+                      : '#94A3B8';
+                    extraClass = '';
+                  } else if (done && puzzle.optimalPath.includes(iso)) {
+                    fill = '#93C5FD';
+                    extraClass = '';
+                  }
+                  return (
+                    <circle
+                      key={`ms-${iso}`}
+                      cx={x}
+                      cy={y}
+                      r={4 / Math.pow(scale, 0.72)}
+                      fill={fill}
+                      strokeWidth={1.1 / Math.pow(scale, 0.72)}
+                      className={`stroke-[#0F1B2D] dark:stroke-white ${extraClass}`}
+                    />
+                  );
+                })}
+              </>
+            )}
           </ZoomableSvgMap>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-4 py-2 text-xs text-[#526075] dark:border-[#243247] dark:bg-[#111B2E] dark:text-[#94A3B8]">

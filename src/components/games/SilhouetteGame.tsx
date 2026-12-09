@@ -10,7 +10,7 @@ import {
   evaluateCountryGuess,
   pickCountryForGame,
 } from '../../engine/gameLogic';
-import { getCountryFeatureByNumeric } from '../../utils/worldGeo';
+import { getCountryFeatureByNumeric, getWorldFeatures } from '../../utils/worldGeo';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { playMiss, playSuccess } from '../../utils/sound';
@@ -71,6 +71,8 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
     [target.isoNumeric]
   );
 
+  const worldFeatures = useMemo(() => getWorldFeatures(), []);
+
   const silhouettePath = useMemo(() => {
     if (!countryFeature) return '';
     const proj = geoMercator().fitExtent(
@@ -83,6 +85,31 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
     const pathGen = geoPath(proj);
     return pathGen(countryFeature) ?? '';
   }, [countryFeature]);
+
+  // Zoomed regional cartographic inset for microstates/atolls absent from 110m mesh
+  const microstateInset = useMemo(() => {
+    if (countryFeature) return null;
+    const scale =
+      target.continent === 'Oceania'
+        ? 460
+        : target.continent === 'North America'
+          ? 1600
+          : target.continent === 'Europe'
+            ? 1850
+            : 1100;
+    const proj = geoMercator()
+      .center([target.lon, target.lat])
+      .scale(scale)
+      .translate([200, 160]);
+    const pathGen = geoPath(proj);
+    const contextPaths = worldFeatures
+      .map((f) => ({
+        key: f.featureKey,
+        d: pathGen(f) ?? '',
+      }))
+      .filter((item) => item.d.length > 0);
+    return { contextPaths };
+  }, [countryFeature, target, worldFeatures]);
 
   const options = useMemo<FuzzyOption<CountryData>[]>(
     () =>
@@ -169,7 +196,13 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
       <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-6">
         <div className="mb-3 flex items-center justify-between">
           <span className="text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
-            {lang === 'nl' ? 'Geïsoleerde Natural Earth omtrek' : 'Isolated Natural Earth outline'}
+            {countryFeature
+              ? lang === 'nl'
+                ? 'Geïsoleerde Natural Earth omtrek'
+                : 'Isolated Natural Earth outline'
+              : lang === 'nl'
+                ? 'Regionale uitsnede (microstaat)'
+                : 'Regional zoom inset (microstate)'}
           </span>
           <div className="flex items-center gap-1.5">
             <button
@@ -199,12 +232,16 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
           </div>
         </div>
 
-        <div className="flex h-[300px] items-center justify-center overflow-hidden rounded-xl border border-[#E2E7EE] bg-[#F7F8FA] dark:border-[#243247] dark:bg-[#0F1E33]">
+        <div className="relative flex h-[300px] items-center justify-center overflow-hidden rounded-xl border border-[#E2E7EE] bg-[#EAF1F8] dark:border-[#243247] dark:bg-[#0F1E33]">
           <svg
             viewBox="0 0 400 320"
             className="h-full w-full"
             role="img"
-            aria-label="Mystery country silhouette"
+            aria-label={
+              countryFeature
+                ? 'Mystery country silhouette'
+                : 'Regional inset locating mystery microstate'
+            }
           >
             <g
               style={{
@@ -212,17 +249,79 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
                 transition: 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1)',
               }}
             >
-              <path
-                d={silhouettePath}
-                strokeWidth="1"
-                className={
-                  solved
-                    ? colorblind
-                      ? 'fill-[#0072B2] stroke-white dark:fill-[#38BDF8] dark:stroke-[#0F1E33]'
-                      : 'fill-[#0D9488] stroke-white dark:fill-[#14B8A6] dark:stroke-[#0F1E33]'
-                    : 'fill-[#0F1B2D] stroke-white dark:fill-[#E2E8F0] dark:stroke-[#0F1E33]'
-                }
-              />
+              {countryFeature ? (
+                <path
+                  d={silhouettePath}
+                  strokeWidth="1"
+                  className={
+                    solved
+                      ? colorblind
+                        ? 'fill-[#0072B2] stroke-white dark:fill-[#38BDF8] dark:stroke-[#0F1E33]'
+                        : 'fill-[#0D9488] stroke-white dark:fill-[#14B8A6] dark:stroke-[#0F1E33]'
+                      : 'fill-[#0F1B2D] stroke-white dark:fill-[#E2E8F0] dark:stroke-[#0F1E33]'
+                  }
+                />
+              ) : (
+                <>
+                  {/* Subtle cartographic crosshair lines */}
+                  <line
+                    x1="200"
+                    y1="0"
+                    x2="200"
+                    y2="320"
+                    strokeDasharray="4 4"
+                    className="stroke-[#94A3B8]/50 dark:stroke-[#475569]/60"
+                    strokeWidth="1"
+                  />
+                  <line
+                    x1="0"
+                    y1="160"
+                    x2="400"
+                    y2="160"
+                    strokeDasharray="4 4"
+                    className="stroke-[#94A3B8]/50 dark:stroke-[#475569]/60"
+                    strokeWidth="1"
+                  />
+                  {/* Surrounding land / bordering coastlines in muted cartographic tone */}
+                  {microstateInset?.contextPaths.map((p) => (
+                    <path
+                      key={p.key}
+                      d={p.d}
+                      strokeWidth="0.9"
+                      className="fill-[#CBD5E1] stroke-[#94A3B8] dark:fill-[#1E293B] dark:stroke-[#475569]"
+                    />
+                  ))}
+                  {/* Highlighted microstate precision reticle */}
+                  <circle
+                    cx="200"
+                    cy="160"
+                    r="24"
+                    fill="none"
+                    strokeWidth="1.75"
+                    strokeDasharray="5 3"
+                    className={
+                      solved
+                        ? colorblind
+                          ? 'stroke-[#0072B2] dark:stroke-[#38BDF8]'
+                          : 'stroke-[#0D9488] dark:stroke-[#2DD4BF]'
+                        : 'stroke-[#003082] dark:stroke-[#F5B700]'
+                    }
+                  />
+                  <circle
+                    cx="200"
+                    cy="160"
+                    r="8"
+                    strokeWidth="2.5"
+                    className={
+                      solved
+                        ? colorblind
+                          ? 'fill-[#0072B2] stroke-white dark:fill-[#38BDF8] dark:stroke-[#0F1E33]'
+                          : 'fill-[#0D9488] stroke-white dark:fill-[#14B8A6] dark:stroke-[#0F1E33]'
+                        : 'fill-[#DC2626] stroke-white dark:fill-[#F5B700] dark:stroke-[#0F1E33]'
+                    }
+                  />
+                </>
+              )}
             </g>
           </svg>
         </div>

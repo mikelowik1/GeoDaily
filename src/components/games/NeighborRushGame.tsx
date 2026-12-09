@@ -9,7 +9,7 @@ import {
   generateNeighborRushPuzzle,
   scoreNeighborRush,
 } from '../../engine/gameLogic';
-import { getWorldFeatures } from '../../utils/worldGeo';
+import { getWorldFeatures, hasCountryPolygon } from '../../utils/worldGeo';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
@@ -63,18 +63,28 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
 
   // Auto-frame map centered cleanly on the target country and its surrounding region
-  const mapPaths = useMemo(() => {
+  const { mapPaths, microstateMarkers } = useMemo(() => {
     const scale = puzzle.target.continent === 'Europe' ? 760 : 460;
     const proj = geoNaturalEarth1()
       .center([puzzle.target.lon, puzzle.target.lat])
       .scale(scale)
       .translate([340, 185]);
     const pathGen = geoPath(proj);
-    return worldFeatures.map((f) => ({
-      feature: f,
-      d: pathGen(f) ?? '',
-      country: COUNTRY_BY_NUMERIC.get(f.isoNumeric),
-    }));
+    const markers = COUNTRIES.filter((c) => !hasCountryPolygon(c.isoNumeric))
+      .map((country) => {
+        const pt = proj([country.lon, country.lat]);
+        if (!pt) return null;
+        return { country, x: pt[0], y: pt[1] };
+      })
+      .filter((m): m is { country: CountryData; x: number; y: number } => m !== null);
+    return {
+      mapPaths: worldFeatures.map((f) => ({
+        feature: f,
+        d: pathGen(f) ?? '',
+        country: COUNTRY_BY_NUMERIC.get(f.isoNumeric),
+      })),
+      microstateMarkers: markers,
+    };
   }, [worldFeatures, puzzle.target]);
 
   const guessedSet = useMemo(
@@ -232,42 +242,79 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
             resetKey={`${seed}-${region}`}
             testId="neighborrush-map"
           >
-            {({ scale, shouldSuppressClick }) =>
-              mapPaths.map(({ feature, d, country }) => {
-                const iso = country?.iso2;
-                let fill: string | undefined;
-                let extraClass = 'fill-white dark:fill-[#1E293B]';
-                if (iso === puzzle.target.iso2) {
-                  extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
-                } else if (iso && foundIso2s.includes(iso)) {
-                  fill = foundColor;
-                  extraClass = '';
-                } else if (iso && wrongIso2s.includes(iso)) {
-                  fill = wrongColor;
-                  extraClass = '';
-                } else if (done && iso && neighborSet.has(iso)) {
-                  fill = '#93C5FD';
-                  extraClass = '';
-                }
+            {({ scale, shouldSuppressClick }) => (
+              <>
+                {mapPaths.map(({ feature, d, country }) => {
+                  const iso = country?.iso2;
+                  let fill: string | undefined;
+                  let extraClass = 'fill-white dark:fill-[#1E293B]';
+                  if (iso === puzzle.target.iso2) {
+                    extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
+                  } else if (iso && foundIso2s.includes(iso)) {
+                    fill = foundColor;
+                    extraClass = '';
+                  } else if (iso && wrongIso2s.includes(iso)) {
+                    fill = wrongColor;
+                    extraClass = '';
+                  } else if (done && iso && neighborSet.has(iso)) {
+                    fill = '#93C5FD';
+                    extraClass = '';
+                  }
 
-                const clickable = Boolean(country && !done && !guessedSet.has(country.iso2));
-                return (
-                  <path
-                    key={feature.featureKey}
-                    d={d}
-                    fill={fill}
-                    strokeWidth={0.8 / Math.pow(scale, 0.7)}
-                    className={`stroke-[#94A3B8] dark:stroke-[#475569] ${extraClass} ${
-                      clickable ? 'cursor-pointer transition-opacity hover:opacity-80' : ''
-                    }`}
-                    onClick={() => {
-                      if (shouldSuppressClick()) return;
-                      if (country && clickable) submitCountry(country);
-                    }}
-                  />
-                );
-              })
-            }
+                  const clickable = Boolean(country && !done && !guessedSet.has(country.iso2));
+                  return (
+                    <path
+                      key={feature.featureKey}
+                      d={d}
+                      fill={fill}
+                      strokeWidth={0.8 / Math.pow(scale, 0.7)}
+                      className={`stroke-[#94A3B8] dark:stroke-[#475569] ${extraClass} ${
+                        clickable ? 'cursor-pointer transition-opacity hover:opacity-80' : ''
+                      }`}
+                      onClick={() => {
+                        if (shouldSuppressClick()) return;
+                        if (country && clickable) submitCountry(country);
+                      }}
+                    />
+                  );
+                })}
+                {microstateMarkers.map(({ country, x, y }) => {
+                  const iso = country.iso2;
+                  let fill: string | undefined;
+                  let extraClass = 'fill-white dark:fill-[#334155]';
+                  if (iso === puzzle.target.iso2) {
+                    extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
+                  } else if (foundIso2s.includes(iso)) {
+                    fill = foundColor;
+                    extraClass = '';
+                  } else if (wrongIso2s.includes(iso)) {
+                    fill = wrongColor;
+                    extraClass = '';
+                  } else if (done && neighborSet.has(iso)) {
+                    fill = '#93C5FD';
+                    extraClass = '';
+                  }
+                  const clickable = !done && !guessedSet.has(iso);
+                  return (
+                    <circle
+                      key={`ms-${iso}`}
+                      cx={x}
+                      cy={y}
+                      r={4.2 / Math.pow(scale, 0.72)}
+                      fill={fill}
+                      strokeWidth={1.1 / Math.pow(scale, 0.72)}
+                      className={`stroke-[#0F1B2D] dark:stroke-white ${extraClass} ${
+                        clickable ? 'cursor-pointer transition-opacity hover:opacity-85' : ''
+                      }`}
+                      onClick={() => {
+                        if (shouldSuppressClick()) return;
+                        if (clickable) submitCountry(country);
+                      }}
+                    />
+                  );
+                })}
+              </>
+            )}
           </ZoomableSvgMap>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-4 py-2 text-xs text-[#526075] dark:border-[#243247] dark:bg-[#111B2E] dark:text-[#94A3B8]">

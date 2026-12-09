@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, XCircle } from 'lucide-react';
+import { formatAreaKm2, formatPopulation } from '../../data/countries';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
 import {
   HigherLowerMetric,
@@ -28,14 +29,9 @@ interface HigherLowerGameProps {
 
 function formatStat(value: number, metric: HigherLowerMetric, lang: Lang): string {
   if (metric === 'population') {
-    if (value >= 1000) {
-      return `${(value / 1000).toFixed(2)} ${lang === 'nl' ? 'mld' : 'B'}`;
-    }
-    return `${value.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-US', {
-      maximumFractionDigits: 1,
-    })} ${lang === 'nl' ? 'mln' : 'M'}`;
+    return formatPopulation(value, lang);
   }
-  return `${Math.round(value).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-US')} km²`;
+  return formatAreaKm2(value, lang);
 }
 
 export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({

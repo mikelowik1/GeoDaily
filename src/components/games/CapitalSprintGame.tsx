@@ -27,6 +27,8 @@ interface CapitalSprintGameProps {
 }
 
 const SPRINT_SECONDS = 60;
+const SPRINT_DURATION_MS = SPRINT_SECONDS * 1000;
+const FEEDBACK_FLASH_MS = 140;
 
 export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
   seed,
@@ -44,12 +46,12 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
 }) => {
   const meta = GAMES_CATALOG.find((g) => g.id === 'capitalsprint')!;
   const deck = useMemo(
-    () => generateCapitalSprintDeck(seed, 45, region),
+    () => generateCapitalSprintDeck(seed, 197, region),
     [seed, region]
   );
 
   const [started, setStarted] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(SPRINT_SECONDS);
+  const [remainingMs, setRemainingMs] = useState(SPRINT_DURATION_MS);
   const [index, setIndex] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
   const [answeredCount, setAnsweredCount] = useState(0);
@@ -58,7 +60,12 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
   const [flash, setFlash] = useState<{ iso2: string; ok: boolean } | null>(null);
   const [finished, setFinished] = useState(false);
 
+  const deadlineRef = useRef<number | null>(null);
+  const advanceTimerRef = useRef<number | null>(null);
   const completedRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+
   const latestStatsRef = useRef({ correctCount: 0, answeredCount: 0, bestStreak: 0 });
   latestStatsRef.current = { correctCount, answeredCount, bestStreak };
 
@@ -66,32 +73,59 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
     (finalCorrect: number, finalAnswered: number, finalBestStreak: number) => {
       if (completedRef.current) return;
       completedRef.current = true;
+      if (advanceTimerRef.current !== null) {
+        window.clearTimeout(advanceTimerRef.current);
+        advanceTimerRef.current = null;
+      }
+      setFlash(null);
       setFinished(true);
       const finalScore = scoreCapitalSprint(finalCorrect, finalBestStreak);
       const accuracy = finalAnswered > 0 ? Math.round((finalCorrect / finalAnswered) * 100) : 0;
-      onComplete?.(finalScore, 1000, [
+      onCompleteRef.current?.(finalScore, 1000, [
         `⚡ ${finalCorrect}/${finalAnswered} (${accuracy}%) · Streak ${finalBestStreak}`,
       ]);
     },
-    [onComplete]
+    []
   );
 
-  // Countdown timer
+  const startSprint = useCallback(() => {
+    if (started || finished) return;
+    deadlineRef.current = performance.now() + SPRINT_DURATION_MS;
+    setRemainingMs(SPRINT_DURATION_MS);
+    setStarted(true);
+  }, [started, finished]);
+
+  // Continuous wall-clock countdown — never resets or stalls during question transitions
   useEffect(() => {
     if (!started || finished) return;
-    const id = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(id);
-          const s = latestStatsRef.current;
-          finalizeSprint(s.correctCount, s.answeredCount, s.bestStreak);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
+    if (deadlineRef.current === null) {
+      deadlineRef.current = performance.now() + SPRINT_DURATION_MS;
+    }
+
+    const tick = () => {
+      const deadline = deadlineRef.current;
+      if (deadline === null) return;
+      const left = Math.max(0, deadline - performance.now());
+      setRemainingMs(left);
+      if (left <= 0) {
+        const s = latestStatsRef.current;
+        finalizeSprint(s.correctCount, s.answeredCount, s.bestStreak);
+      }
+    };
+
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => window.clearInterval(id);
   }, [started, finished, finalizeSprint]);
+
+  // Clean up any pending question-advance timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (advanceTimerRef.current !== null) {
+        window.clearTimeout(advanceTimerRef.current);
+      }
+    };
+  }, []);
 
   const currentQ = deck[index];
 
@@ -107,20 +141,27 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
       const nextStreak = ok ? streak + 1 : 0;
       const nextBestStreak = Math.max(bestStreak, nextStreak);
 
+      latestStatsRef.current = {
+        correctCount: nextCorrect,
+        answeredCount: nextAnswered,
+        bestStreak: nextBestStreak,
+      };
       setCorrectCount(nextCorrect);
       setAnsweredCount(nextAnswered);
       setStreak(nextStreak);
       setBestStreak(nextBestStreak);
       setFlash({ iso2: optionIso2, ok });
 
-      setTimeout(() => {
+      advanceTimerRef.current = window.setTimeout(() => {
+        advanceTimerRef.current = null;
+        if (completedRef.current) return;
         setFlash(null);
         if (index + 1 >= deck.length) {
           finalizeSprint(nextCorrect, nextAnswered, nextBestStreak);
         } else {
           setIndex((i) => i + 1);
         }
-      }, 240);
+      }, FEEDBACK_FLASH_MS);
     },
     [
       started,
@@ -138,10 +179,17 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
     ]
   );
 
-  // Keyboard shortcuts 1–4 for rapid play
+  // Keyboard shortcuts: Enter/Space to start, 1–4 for rapid answers
   useEffect(() => {
-    if (!started || finished || !currentQ) return;
     const onKey = (e: KeyboardEvent) => {
+      if (!started && !finished) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          startSprint();
+        }
+        return;
+      }
+      if (!started || finished || !currentQ) return;
       const n = Number(e.key);
       if (n >= 1 && n <= 4 && currentQ.options[n - 1]) {
         e.preventDefault();
@@ -150,8 +198,11 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [started, finished, currentQ, handleSelectOption]);
+  }, [started, finished, currentQ, startSprint, handleSelectOption]);
 
+  const secondsDisplay = (remainingMs / 1000).toFixed(1);
+  const progressPct = Math.max(0, Math.min(100, (remainingMs / SPRINT_DURATION_MS) * 100));
+  const isUrgent = remainingMs <= 10_000;
   const liveScore = scoreCapitalSprint(correctCount, bestStreak);
   const accuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0;
 
@@ -201,80 +252,81 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
       statsSummary={statsSummary}
     >
       {!started ? (
-        <div className="mx-auto max-w-xl rounded-2xl border border-[#D4DCE6] bg-white p-8 text-center dark:border-[#243247] dark:bg-[#111B2E]">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF3FA] text-[#003082] dark:bg-[#1E3A5F] dark:text-[#93C5FD]">
-            <Timer className="h-7 w-7" aria-hidden="true" />
+        <div className="mx-auto max-w-md rounded-2xl border border-[#D4DCE6] bg-white p-7 text-center dark:border-[#243247] dark:bg-[#111B2E]">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF3FA] text-[#003082] dark:bg-[#1E3A5F] dark:text-[#93C5FD]">
+            <Timer className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h2 className="mt-4 font-display text-2xl font-bold text-[#0F1B2D] dark:text-white">
-            {lang === 'nl' ? '60 Seconden Hoofdsteden Sprint' : '60-Second Capital Sprint'}
+          <h2 className="mt-3.5 font-display text-2xl font-bold text-[#0F1B2D] dark:text-white">
+            {lang === 'nl' ? '60s Hoofdsteden Sprint' : '60s Capital Sprint'}
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#526075] dark:text-[#CBD5E1]">
+          <p className="mt-1.5 text-sm text-[#526075] dark:text-[#94A3B8]">
             {lang === 'nl'
-              ? 'Kies zo snel mogelijk de juiste hoofdstad bij elk land. Gebruik je muis of toetsen 1 t/m 4 voor extra snelheid.'
-              : 'Match each country to its capital as quickly as you can. Click options or press keys 1–4 for rapid answers.'}
+              ? 'Alle landen · klik of druk 1–4'
+              : 'All countries · click or press 1–4'}
           </p>
           <button
             type="button"
-            onClick={() => setStarted(true)}
-            className="mt-6 inline-flex h-12 items-center gap-2 rounded-xl bg-[#003082] px-7 text-sm font-bold text-white transition-colors hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
+            onClick={startSprint}
+            className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#003082] px-6 text-sm font-bold text-white transition-colors hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
           >
             <Play className="h-4 w-4 text-[#FFC917]" aria-hidden="true" />
-            <span>{lang === 'nl' ? 'Start Sprint (60s)' : 'Start 60s Sprint'}</span>
+            <span>{lang === 'nl' ? 'Start Sprint' : 'Start Sprint'}</span>
           </button>
         </div>
       ) : (
-        <div className="mx-auto max-w-2xl space-y-5">
-          {/* Live Timer & Combo HUD */}
-          <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E]">
-            <div className="flex items-center justify-between text-sm">
-              <div className="flex items-center gap-2 font-mono font-bold tabular-nums">
-                <Timer
-                  className={`h-4 w-4 ${secondsLeft <= 10 ? 'text-[#DC2626]' : 'text-[#003082] dark:text-[#93C5FD]'}`}
-                  aria-hidden="true"
-                />
-                <span className={secondsLeft <= 10 ? 'text-[#DC2626]' : 'text-[#0F1B2D] dark:text-white'}>
-                  {secondsLeft}s
-                </span>
-              </div>
+        <div className="mx-auto max-w-xl overflow-hidden rounded-2xl border border-[#D4DCE6] bg-white dark:border-[#243247] dark:bg-[#111B2E]">
+          {/* Flush Top Continuous Timer Bar */}
+          <div className="h-2 w-full bg-[#E2E8F0] dark:bg-[#1E293B]">
+            <div
+              className={`h-full transition-[width] duration-100 ease-linear ${
+                isUrgent ? 'bg-[#DC2626]' : 'bg-[#003082] dark:bg-[#3B82F6]'
+              }`}
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
 
-              <div className="flex items-center gap-4 font-mono text-xs tabular-nums">
-                <span className="inline-flex items-center gap-1 font-semibold text-[#D97706] dark:text-[#FBBF24]">
-                  <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-                  {streak}
-                </span>
-                <span className="font-bold text-[#003082] dark:text-[#93C5FD]">
-                  {correctCount} {lang === 'nl' ? 'goed' : 'correct'}
-                </span>
-                <span className="font-bold text-[#0F1B2D] dark:text-white">{liveScore} pts</span>
-              </div>
+          {/* Compact Single-Row HUD */}
+          <div className="flex items-center justify-between border-b border-[#EDF1F6] px-5 py-3 dark:border-[#243247]">
+            <div className="flex items-center gap-2 font-mono text-lg font-bold tabular-nums">
+              <Timer
+                className={`h-4 w-4 ${isUrgent ? 'text-[#DC2626]' : 'text-[#003082] dark:text-[#93C5FD]'}`}
+                aria-hidden="true"
+              />
+              <span
+                data-testid="sprint-timer"
+                className={isUrgent ? 'text-[#DC2626]' : 'text-[#0F1B2D] dark:text-white'}
+              >
+                {secondsDisplay}s
+              </span>
             </div>
 
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0] dark:bg-[#1E293B]">
-              <div
-                className={`h-full transition-all duration-500 ${
-                  secondsLeft <= 10 ? 'bg-[#DC2626]' : 'bg-[#003082] dark:bg-[#3B82F6]'
-                }`}
-                style={{ width: `${(secondsLeft / SPRINT_SECONDS) * 100}%` }}
-              />
+            <div className="flex items-center gap-4 font-mono text-sm tabular-nums">
+              <span className="inline-flex items-center gap-1 font-bold text-[#D97706] dark:text-[#FBBF24]">
+                <Flame className="h-4 w-4" aria-hidden="true" />
+                {streak}
+              </span>
+              <span className="font-bold text-[#003082] dark:text-[#93C5FD]">
+                {correctCount}/{answeredCount}
+              </span>
+              <span className="font-bold text-[#0F1B2D] dark:text-white">
+                {liveScore} {lang === 'nl' ? 'pt' : 'pts'}
+              </span>
             </div>
           </div>
 
-          {/* Active Question Card */}
+          {/* Minimal Fast Focal Card */}
           {currentQ && (
-            <div className="rounded-2xl border border-[#D4DCE6] bg-white p-6 dark:border-[#243247] dark:bg-[#111B2E]">
+            <div className="p-6">
               <div className="flex flex-col items-center text-center">
-                <div className="h-16 w-24 overflow-hidden rounded-xl border border-[#DCE3EC] shadow-xs dark:border-[#243247]">
+                <div className="h-14 w-21 overflow-hidden rounded-lg border border-[#DCE3EC] shadow-xs dark:border-[#243247]">
                   <SvgFlag iso2={currentQ.country.iso2} />
                 </div>
-                <p className="mt-3 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
-                  {lang === 'nl' ? 'Wat is de hoofdstad van' : 'What is the capital of'}
-                </p>
-                <h2 className="mt-1 font-display text-3xl font-bold text-[#0F1B2D] dark:text-white">
+                <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#0F1B2D] dark:text-white">
                   {lang === 'nl' ? currentQ.country.nameNl : currentQ.country.nameEn}
                 </h2>
               </div>
 
-              <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {currentQ.options.map((opt, idx) => {
                   const isPicked = flash?.iso2 === opt.iso2;
                   const isCorrectOpt = flash !== null && opt.iso2 === currentQ.correctIso2;
@@ -292,28 +344,18 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
                       type="button"
                       disabled={finished}
                       onClick={() => handleSelectOption(opt.iso2)}
-                      className={`flex items-center justify-between rounded-xl border-2 px-4 py-3.5 text-left font-semibold transition-colors ${stateStyle}`}
+                      className={`flex h-13 items-center justify-between gap-2 rounded-xl border-2 px-4 text-left text-sm font-semibold transition-colors ${stateStyle}`}
                     >
-                      <span>{lang === 'nl' ? opt.capitalNl : opt.capitalEn}</span>
-                      <kbd className="rounded border border-[#CBD5E1] bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[11px] text-[#64748B] dark:border-[#334155] dark:bg-[#0B1220] dark:text-[#94A3B8]">
+                      <span className="truncate">
+                        {lang === 'nl' ? opt.capitalNl : opt.capitalEn}
+                      </span>
+                      <kbd className="shrink-0 rounded border border-[#CBD5E1] bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[11px] text-[#64748B] dark:border-[#334155] dark:bg-[#0B1220] dark:text-[#94A3B8]">
                         {idx + 1}
                       </kbd>
                     </button>
                   );
                 })}
               </div>
-
-              {!finished && (
-                <div className="mt-4 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => finalizeSprint(correctCount, answeredCount, bestStreak)}
-                    className="text-xs font-medium text-[#64748B] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-white"
-                  >
-                    {lang === 'nl' ? 'Sprint vroegtijdig afronden' : 'Finish sprint early'}
-                  </button>
-                </div>
-              )}
             </div>
           )}
         </div>

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { COUNTRIES, CountryData } from '../../data/countries';
+import { COUNTRIES, CountryData, formatPopulation } from '../../data/countries';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
 import {
   CapitalDeductionFeedback,
@@ -70,7 +70,7 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
 
   const handleGuess = (opt: FuzzyOption<CountryData>) => {
     if (done) return;
-    const fb = evaluateCapitalDeduction(opt.value, target);
+    const fb = evaluateCapitalDeduction(opt.value, target, lang);
     const next = [...guesses, fb];
     setGuesses(next);
 
@@ -104,7 +104,7 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
         score: finalScore,
         maxScore: 1000,
         headline: `${targetName} — ${targetCap}`,
-        subline: `${target.continent} · ${target.currency} (${target.currencyCode}) · ${target.populationM}M`,
+        subline: `${target.continent} · ${target.currency} (${target.currencyCode}) · ${formatPopulation(target.populationM, lang)}`,
         emojiPreviewRows: guesses.map(
           (g) =>
             `${g.continentMatch ? '🟩' : '⬜'}${g.capitalInitialMatch ? '🟩' : '⬜'}${g.currencyMatch ? '🟩' : '⬜'}${g.languageMatch === 'exact' ? '🟩' : g.languageMatch === 'partial' ? '🟨' : '⬜'}${g.populationCompare === 'equal' ? '🟩' : g.populationCompare === 'higher' ? '⬆️' : '⬇️'}`
@@ -228,7 +228,7 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
                         }`}
                       >
                         {g.capitalInitialMatch ? '✓ ' : ''}
-                        {g.guess.capitalEn[0]}
+                        {(lang === 'nl' ? g.guess.capitalNl : g.guess.capitalEn).charAt(0).toUpperCase()}
                       </div>
                     </td>
                     <td className="px-2 py-2.5">
@@ -265,7 +265,7 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
                           g.populationCompare === 'equal' ? matchClass : missClass
                         }`}
                       >
-                        {g.guess.populationM}M{' '}
+                        {formatPopulation(g.guess.populationM, lang)}{' '}
                         {g.populationCompare === 'higher'
                           ? '↑'
                           : g.populationCompare === 'lower'

@@ -58,7 +58,6 @@ import {
   loadDailyProgress,
   loadPrefs,
   loadProfile,
-  loadSavedLeagueCodes,
   prefetchNext7DaysOffline,
   saveDailyResult,
   savePrefs,
@@ -219,6 +218,15 @@ function getTimeToMidnight(): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+const MidnightCountdown: React.FC = () => {
+  const [value, setValue] = useState(() => getTimeToMidnight());
+  useEffect(() => {
+    const id = window.setInterval(() => setValue(getTimeToMidnight()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return <>{value}</>;
+};
+
 function resolveBootFromLocation(
   today: string,
   pathname: string,
@@ -228,7 +236,6 @@ function resolveBootFromLocation(
   activeSession: ActiveGameSession | null;
   gauntletQueue: GameId[] | null;
   gauntletMode: GauntletMode;
-  initialJoinCode: string | null;
   initialStaticChallenge: string | null;
   activeTypingQuiz: {
     mode: TypingQuizMode;
@@ -271,7 +278,6 @@ function resolveBootFromLocation(
     activeSession: null as ActiveGameSession | null,
     gauntletQueue: null as GameId[] | null,
     gauntletMode: 'full' as GauntletMode,
-    initialJoinCode: parsed.joinCode,
     initialStaticChallenge: parsed.staticChallengeToken,
     activeTypingQuiz,
     langOverride: parsed.langOverride,
@@ -361,9 +367,7 @@ export default function App() {
   const [gauntletIndex, setGauntletIndex] = useState(0);
   const [summaryModalMode, setSummaryModalMode] = useState<GauntletMode | null>(null);
   const [copiedGauntlet, setCopiedGauntlet] = useState(false);
-  const [countdown, setCountdown] = useState(() => getTimeToMidnight());
   const [cachedDaysCount, setCachedDaysCount] = useState(8);
-  const [initialJoinCode, setInitialJoinCode] = useState<string | null>(initialBoot.initialJoinCode);
   const [initialStaticChallenge, setInitialStaticChallenge] = useState<string | null>(
     initialBoot.initialStaticChallenge
   );
@@ -399,9 +403,8 @@ export default function App() {
   useEffect(() => {
     if (!hasMountedRouteRef.current) {
       hasMountedRouteRef.current = true;
-      // Preserve incoming challenge/join query params on first paint; otherwise normalize clean path
+      // Preserve incoming challenge query params on first paint; otherwise normalize clean path
       if (
-        !initialBoot.initialJoinCode &&
         !initialBoot.initialStaticChallenge &&
         !initialBoot.activeSession?.spoordleChallenge &&
         !initialBoot.activeTypingQuiz?.challenge
@@ -437,7 +440,6 @@ export default function App() {
       setActiveTypingQuiz(boot.activeTypingQuiz);
       setGauntletQueue(boot.gauntletQueue);
       setGauntletMode(boot.gauntletMode);
-      setInitialJoinCode(boot.initialJoinCode);
       setInitialStaticChallenge(boot.initialStaticChallenge);
     };
     window.addEventListener('popstate', onPopState);
@@ -473,12 +475,6 @@ export default function App() {
     getCachedDailyBundle(today);
     prefetchNext7DaysOffline(today).then((n) => setCachedDaysCount(n));
   }, [today]);
-
-  // Live countdown to local midnight
-  useEffect(() => {
-    const id = setInterval(() => setCountdown(getTimeToMidnight()), 1000);
-    return () => clearInterval(id);
-  }, []);
 
   const updatePrefs = (patch: Partial<UserPrefs>) => {
     const next = { ...prefs, ...patch };
@@ -683,24 +679,6 @@ export default function App() {
       completedAt: Date.now(),
     });
     setDailyProgress(updated);
-
-    // Automatically sync completed today scores to any saved private daily leagues
-    if (dateKey === today) {
-      const leagueCodes = loadSavedLeagueCodes();
-      leagueCodes.forEach((code) => {
-        fetch(`/api/v1/leagues/${code}/sync-score`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: profile.userId,
-            displayName: profile.displayName,
-            avatarColor: profile.avatarColor,
-            date: today,
-            scores: { [gameId]: score },
-          }),
-        }).catch(() => {});
-      });
-    }
   };
 
   const handleGameComplete = (score: number, maxScore: number, emojiRows: string[]) => {
@@ -1056,9 +1034,6 @@ export default function App() {
             soundEnabled={prefs.soundEnabled}
             profile={profile}
             onUpdateProfile={handleUpdateProfile}
-            dailyProgress={dailyProgress}
-            initialJoinCode={initialJoinCode}
-            onClearInitialJoinCode={() => setInitialJoinCode(null)}
             initialStaticChallengeToken={initialStaticChallenge}
             onClearInitialStaticChallenge={() => setInitialStaticChallenge(null)}
           />
@@ -1071,7 +1046,7 @@ export default function App() {
                 <span>
                   {t.nextResetIn}{' '}
                   <strong className="font-mono text-[#0F1B2D] tabular-nums dark:text-[#F8FAFC]">
-                    {countdown}
+                    <MidnightCountdown />
                   </strong>
                 </span>
                 <span aria-hidden="true">·</span>

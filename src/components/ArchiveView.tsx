@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Check, Zap } from 'lucide-react';
 import {
   GAMES_CATALOG,
@@ -42,38 +42,17 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<GameCategoryFilter>('all');
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
-  const [entries, setEntries] = useState<ArchiveEntry[]>([]);
-
   const monthStr = `${year}-${String(month).padStart(2, '0')}`;
 
-  useEffect(() => {
-    let active = true;
-    const apiId = selectedMode === 'mini_daily' ? 'spoordle' : selectedMode;
-
-    const buildFallback = () => {
-      const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-      const list: ArchiveEntry[] = [];
-      for (let d = 1; d <= daysInMonth; d++) {
-        const ds = `${monthStr}-${String(d).padStart(2, '0')}`;
-        list.push({ date: ds, available: ds <= today });
-      }
-      return list;
-    };
-
-    fetch(`/api/v1/archive/${apiId}?month=${monthStr}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { entries?: ArchiveEntry[] } | null) => {
-        if (!active) return;
-        setEntries(data?.entries ?? buildFallback());
-      })
-      .catch(() => {
-        if (!active) return;
-        setEntries(buildFallback());
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedMode, monthStr, year, month, today]);
+  const entries = useMemo<ArchiveEntry[]>(() => {
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const list: ArchiveEntry[] = [];
+    for (let d = 1; d <= daysInMonth; d++) {
+      const ds = `${monthStr}-${String(d).padStart(2, '0')}`;
+      list.push({ date: ds, available: ds <= today });
+    }
+    return list;
+  }, [monthStr, year, month, today]);
 
   const shiftMonth = (delta: number) => {
     const dt = new Date(Date.UTC(year, month - 1 + delta, 1));
