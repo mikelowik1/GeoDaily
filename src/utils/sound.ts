@@ -68,3 +68,43 @@ export function playMiss(enabled: boolean): void {
   osc.start();
   osc.stop(ctx.currentTime + 0.17);
 }
+
+export function playBullseye(enabled: boolean): void {
+  if (!enabled) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const notes = [587.33, 739.99, 880.0, 1174.66];
+  notes.forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const t = ctx.currentTime + i * 0.055;
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0.065, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.28);
+  });
+}
+
+export function playRankUp(enabled: boolean): void {
+  if (!enabled) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const t = ctx.currentTime + i * 0.09;
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0.07, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.36);
+  });
+}

@@ -19,7 +19,8 @@ export type GameId =
   | 'physicalatlas'
   | 'antipode'
   | 'nlwater'
-  | 'nlprovinces';
+  | 'nlprovinces'
+  | 'landmarks';
 
 export type GameCategory = 'maps' | 'countries' | 'science' | 'rail';
 export type GameCategoryFilter = 'all' | GameCategory;
@@ -298,6 +299,19 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
       'Kies in 5 dagelijkse rondes eerst de juiste Nederlandse provincie (+250 pt) bij een provinciehoofdstad of regionale stad en plaats daarna je pin op de blinde kaart van Nederland (+750 pt binnen 6 km). Een optionele regiohint kost 100 punten.',
     maxScore: 5000,
   },
+  {
+    id: 'landmarks',
+    category: 'maps',
+    nameEn: 'World Landmarks',
+    nameNl: 'Wereldwonderen',
+    subtitleEn: 'Pinpoint 5 iconic UNESCO sites, monuments & natural wonders',
+    subtitleNl: 'Prik 5 beroemde wereldwonderen, monumenten en UNESCO-erfgoed',
+    rulesEn:
+      'Zoom and drop pins on a label-free world map to pinpoint 5 famous monuments, ancient sites, and natural wonders across the globe. Within 45 km awards 1,000 points; optional country hints cost 150 points.',
+    rulesNl:
+      'Zoom in en plaats pinnen op een blinde wereldkaart bij 5 beroemde monumenten, erfgoedlocaties en natuurwonderen. Binnen 45 km levert 1.000 punten op; een optionele landhint kost 150 punten.',
+    maxScore: 5000,
+  },
 ];
 
 export function getGameName(meta: GameMeta, lang: Lang): string {
@@ -359,7 +373,7 @@ export const UI_TEXT = {
     practiceTitle: 'Unlimited Practice',
     practiceSubtitle: 'Train any game endlessly with fresh seeds, category filters, and regional scopes.',
     friendsTitle: 'Play with Friends',
-    friendsSubtitle: 'Challenge friends across all 19 games with shareable links. Same seeded puzzles, zero accounts or servers.',
+    friendsSubtitle: 'Challenge friends across all 20 games or build custom shareable playlists. Same seeded puzzles, zero accounts or servers.',
     createAsync: 'Async Challenge',
     createLive: 'Live Friend Lobby',
     privateLeagues: 'Private Daily Leagues',
@@ -427,7 +441,7 @@ export const UI_TEXT = {
     practiceTitle: 'Onbeperkt Oefenen',
     practiceSubtitle: 'Oefen elk spel eindeloos met nieuwe zaden, categorie- en regiofilters.',
     friendsTitle: 'Speel met Vrienden',
-    friendsSubtitle: 'Daag vrienden uit in alle 19 spellen via deelbare links. Exact dezelfde puzzels, zonder account of server.',
+    friendsSubtitle: 'Daag vrienden uit in alle 20 spellen of stel een eigen afspeellijst samen via een deelbare link. Exact dezelfde puzzels, zonder account of server.',
     createAsync: 'Asynchrone Uitdaging',
     createLive: 'Live Vriendenlobby',
     privateLeagues: 'Privé Dagcompetities',

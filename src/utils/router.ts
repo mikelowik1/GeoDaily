@@ -22,6 +22,7 @@ export const GAME_SLUGS: Record<GameId, string> = {
   antipode: 'tegenvoeter',
   nlwater: 'nl-wateren',
   nlprovinces: 'nl-provincies',
+  landmarks: 'wereldwonderen',
 };
 
 const SLUG_TO_GAME: Record<string, GameId> = Object.fromEntries(
@@ -56,6 +57,8 @@ export interface ParsedRoute {
   passport: boolean;
   joinCode: string | null;
   staticChallengeToken: string | null;
+  customPlaylistToken: string | null;
+  openPlaylistBuilder: boolean;
   typingQuizMode: 'countries' | 'capitals' | 'flags' | null;
   typingChallengeToken: string | null;
   spoordleChallenge: {
@@ -97,6 +100,8 @@ export function parseRouteFromLocation(pathname: string, search: string): Parsed
     passport: false,
     joinCode: null,
     staticChallengeToken: null,
+    customPlaylistToken: null,
+    openPlaylistBuilder: false,
     typingQuizMode: null,
     typingChallengeToken: null,
     spoordleChallenge: null,
@@ -118,6 +123,16 @@ export function parseRouteFromLocation(pathname: string, search: string): Parsed
       section: 'practice',
       typingQuizMode: inferredMode,
       typingChallengeToken: quizToken.trim(),
+    };
+  }
+
+  // Custom static playlist link (?playlist=<token>)
+  const playlistToken = params.get('playlist');
+  if (playlistToken && playlistToken.trim().length > 0) {
+    return {
+      ...base,
+      section: 'friends',
+      customPlaylistToken: playlistToken.trim(),
     };
   }
 
@@ -185,6 +200,9 @@ export function parseRouteFromLocation(pathname: string, search: string): Parsed
   }
   if (cleanSeg === 'vlaggen-quiz' || cleanSeg === 'flags-quiz') {
     return { ...base, section: 'practice', typingQuizMode: 'flags' };
+  }
+  if (cleanSeg === 'playlist' || cleanSeg === 'afspeellijst') {
+    return { ...base, section: 'friends', openPlaylistBuilder: true };
   }
   if (cleanSeg === 'kleine-daily' || cleanSeg === 'mini-daily') {
     return { ...base, miniDaily: true };

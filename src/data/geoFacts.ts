@@ -249,6 +249,16 @@ const GAME_DID_YOU_KNOW: Record<GameId, { nl: string[]; en: string[] }> = {
       'The Netherlands has 12 provinces; Gelderland is the largest by land area, while South Holland is the most populous.',
     ],
   },
+  landmarks: {
+    nl: [
+      'De UNESCO Werelderfgoedlijst omvat ruim 1.200 culturele en natuurlijke locaties wereldwijd, waaronder 13 erfgoedsites in het Koninkrijk der Nederlanden zoals Kinderdijk en de Waddenzee.',
+      'Veel iconische monumenten zoals Petra, Machu Picchu en Angkor Wat zijn direct gebouwd op strategische waterbronnen, bergpassen of handelsroutes.',
+    ],
+    en: [
+      'The UNESCO World Heritage List protects over 1,200 cultural and natural sites worldwide, including 13 in the Kingdom of the Netherlands such as Kinderdijk and the Wadden Sea.',
+      'Many iconic landmarks like Petra, Machu Picchu, and Angkor Wat were deliberately sited along mountain passes, oasis waterworks, or ancient trade routes.',
+    ],
+  },
 };
 
 export function getGameDidYouKnow(gameId: GameId, seed: string, lang: Lang): string {

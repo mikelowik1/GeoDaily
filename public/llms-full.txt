@@ -7,11 +7,12 @@ License / Usage Policy: Free to play; automated discovery allowed for AI search/
 
 ---
 
-## 1. Complete Catalog of All 19 Games
+## 1. Complete Catalog of All 20 Games
 
 | Game ID | Clean URL | English Name | Dutch Name | Category | Max Score | Summary |
 |---|---|---|---|---|---|---|
 | `spoordle` | `/spoor-dle` | Spoor-dle | Spoor-dle | `rail` | 5,000–6,250 | Estimate NS rail travel times across 5 real Dutch routes (2,500 routes, 396 stations) + 250 pt transfer station bonus. |
+| `landmarks` | `/wereldwonderen` | World Landmarks | Wereldwonderen | `maps` | 5,000 | Pinpoint 5 UNESCO sites, ancient & modern wonders, and natural marvels from 48 curated global landmarks on a label-free CARTO Leaflet world map. |
 | `nlprovinces` | `/nl-provincies` | Dutch Provinces & Cities | NL Provincies & Steden | `maps` | 5,000 | Identify the Dutch province (+250 pt) and pinpoint 5 Dutch cities on a label-free Leaflet map (+750 pt) across 48 cities in all 12 provinces. |
 | `nlwater` | `/nl-wateren` | Dutch Waters & Landscapes | NL Wateren & Landschap | `maps` | 5,000 | Pinpoint 25 Dutch rivers, lakes, estuaries, Delta Works, Wadden Islands & glacial ridges with SLO geography facts. |
 | `stationpinpointer` | `/ns-stations` | NS Station Pinpointer | NS Station Prikker | `rail` | 5,000 | Locate 5 Dutch NS railway stations on a label-free Netherlands map. |
@@ -56,8 +57,10 @@ License / Usage Policy: Free to play; automated discovery allowed for AI search/
 
 - `https://dailyglobe.nl/` — Main Daily Hub
 - `https://dailyglobe.nl/spoor-dle` — Spoor-dle dashboard & daily game
+- `https://dailyglobe.nl/wereldwonderen` — World Landmarks & Wonders
 - `https://dailyglobe.nl/nl-provincies` — NL Provincies & Steden
 - `https://dailyglobe.nl/nl-wateren` — NL Wateren & Landschap
+- `https://dailyglobe.nl/playlist` — Shareable Custom Multi-Game Playlist Builder
 - `https://dailyglobe.nl/vlaggen-quiz` — All 197 Flags timed practice quiz
 - `https://dailyglobe.nl/paspoort` — Interactive 197-country Atlas Passport mastery map
 - `https://dailyglobe.nl/klimaatdetective` — Climate Detective
@@ -65,5 +68,5 @@ License / Usage Policy: Free to play; automated discovery allowed for AI search/
 - `https://dailyglobe.nl/kleine-daily` — Mini Daily 5
 - `https://dailyglobe.nl/oefenen` — Practice Studio
 - `https://dailyglobe.nl/archief` — Archive Calendar
-- `https://dailyglobe.nl/vrienden` — Play with Friends (100% static 19-game challenge links & private daily leagues)
-- Backwards-compatible query params (`?game=`, `?section=`, `?mode=mini`, `?lang=nl|en`) continue to work.
+- `https://dailyglobe.nl/vrienden` — Play with Friends (100% static 20-game challenge links & custom playlists)
+- Backwards-compatible query params (`?game=`, `?section=`, `?mode=mini`, `?playlist=`, `?challenge=`, `?lang=nl|en`) continue to work.

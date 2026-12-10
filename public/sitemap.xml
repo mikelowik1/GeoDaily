@@ -112,6 +112,16 @@
     <priority>0.92</priority>
   </url>
   <url>
+    <loc>https://dailyglobe.nl/wereldwonderen</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.92</priority>
+  </url>
+  <url>
+    <loc>https://dailyglobe.nl/playlist</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
     <loc>https://dailyglobe.nl/vlaggen-quiz</loc>
     <changefreq>weekly</changefreq>
     <priority>0.88</priority>

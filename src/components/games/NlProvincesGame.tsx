@@ -22,7 +22,7 @@ import {
 import { haversineKm } from '../../engine/geoMath';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { NlLeafletPinMap } from '../NlLeafletPinMap';
-import { playMiss, playSuccess, playTick } from '../../utils/sound';
+import { playBullseye, playMiss, playSuccess, playTick } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 
 interface NlProvincesGameProps {
@@ -31,6 +31,8 @@ interface NlProvincesGameProps {
   lang: Lang;
   colorblind: boolean;
   soundEnabled: boolean;
+  hardMode?: boolean;
+  onToggleHardMode?: () => void;
   onBack: () => void;
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
@@ -62,6 +64,8 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
   lang,
   colorblind,
   soundEnabled,
+  hardMode = false,
+  onToggleHardMode,
   onBack,
   onComplete,
   onPlayNewSeed,
@@ -88,6 +92,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
 
   const currentCity = cities[roundIdx];
   const correctProvince = currentCity ? NL_PROVINCE_BY_ID.get(currentCity.provinceId) : undefined;
+  const hardModeLocked = roundIdx > 0 || revealed || results.length > 0;
 
   const canSubmit = Boolean(selectedProvince && pinCoords && !revealed && currentCity);
 
@@ -96,9 +101,10 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
     const [pinLon, pinLat] = pinCoords;
     const distanceKm = haversineKm(pinLat, pinLon, currentCity.lat, currentCity.lon);
     const provinceCorrect = selectedProvince === currentCity.provinceId;
-    const breakdown = scoreNlProvinceRound(provinceCorrect, distanceKm, hintUsed);
+    const breakdown = scoreNlProvinceRound(provinceCorrect, distanceKm, hardMode ? false : hintUsed);
 
-    if (breakdown.totalScore >= 700) playSuccess(soundEnabled);
+    if (provinceCorrect && distanceKm <= 10) playBullseye(soundEnabled);
+    else if (breakdown.totalScore >= 700) playSuccess(soundEnabled);
     else playMiss(soundEnabled);
 
     setRevealed(true);
@@ -296,7 +302,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
           </div>
 
           {/* Optional Hint Button */}
-          {!revealed && !hintUsed && (
+          {!revealed && !hintUsed && !hardMode && (
             <button
               type="button"
               onClick={() => setHintUsed(true)}
@@ -491,6 +497,9 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
       onNextGauntlet={onNextGauntlet}
       gauntletProgress={gauntletProgress}
       statsSummary={statsSummary}
+      hardMode={hardMode}
+      hardModeLocked={hardModeLocked}
+      onToggleHardMode={onToggleHardMode}
     >
       {content}
     </GameShell>

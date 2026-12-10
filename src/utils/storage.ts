@@ -6,6 +6,11 @@ import {
   loadAtlasPassport,
   mergeAtlasPassport,
 } from './passportStorage';
+import {
+  MilestoneMeta,
+  loadMilestoneMeta,
+  mergeMilestoneMeta,
+} from '../engine/progressionLogic';
 
 const KEYS = {
   PROFILE: 'atlas_spoor_profile_v1',
@@ -32,6 +37,7 @@ export interface UserPrefs {
   soundEnabled: boolean;
   reminderEnabled: boolean;
   theme: ThemeMode;
+  hardMode?: boolean;
 }
 
 export interface DailyGameResult {
@@ -42,6 +48,7 @@ export interface DailyGameResult {
   maxScore: number;
   emojiRows?: string[];
   completedAt?: number;
+  hardMode?: boolean;
 }
 
 export type DailyProgressMap = Record<string, Record<string, DailyGameResult>>; // date -> gameId -> result
@@ -128,6 +135,7 @@ export function loadPrefs(): UserPrefs {
     soundEnabled: parsed.soundEnabled ?? true,
     reminderEnabled: Boolean(parsed.reminderEnabled),
     theme: resolvedTheme,
+    hardMode: Boolean(parsed.hardMode),
   };
 }
 
@@ -411,6 +419,7 @@ export interface RecoveryPayload {
   spoordleHistory?: unknown;
   spoordleSurvivalBest?: number;
   atlasPassport?: AtlasPassportMap;
+  milestoneMeta?: MilestoneMeta;
 }
 
 function toBase64Url(str: string): string {
@@ -438,6 +447,7 @@ export function exportRecoveryCode(): string {
     spoordleHistory: safeParse(localStorage.getItem('spoordle_history_v1'), {}),
     spoordleSurvivalBest: Number(localStorage.getItem('spoordle_survival_best_v1') || '0') || 0,
     atlasPassport: loadAtlasPassport(),
+    milestoneMeta: loadMilestoneMeta(),
   };
   return `DG1.${toBase64Url(JSON.stringify(payload))}`;
 }
@@ -508,6 +518,10 @@ export function importRecoveryCode(rawCode: string): {
 
     if (parsed.atlasPassport && typeof parsed.atlasPassport === 'object') {
       mergeAtlasPassport(parsed.atlasPassport);
+    }
+
+    if (parsed.milestoneMeta && typeof parsed.milestoneMeta === 'object') {
+      mergeMilestoneMeta(parsed.milestoneMeta);
     }
 
     return {

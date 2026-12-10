@@ -23,11 +23,13 @@ interface SilhouetteGameProps {
   lang: Lang;
   colorblind: boolean;
   soundEnabled: boolean;
+  hardMode?: boolean;
+  onToggleHardMode?: () => void;
   onBack: () => void;
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
   singleRoundMode?: boolean;
   onMultiplayerSubmit?: (payload: { guessesCount: number; solved: boolean; score: number }) => void;
@@ -42,6 +44,8 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
   lang,
   colorblind,
   soundEnabled,
+  hardMode = false,
+  onToggleHardMode,
   onBack,
   onComplete,
   onPlayNewSeed,
@@ -59,6 +63,13 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
     [seed, region]
   );
 
+  const hardModeAngle = useMemo(() => {
+    let h = 0;
+    const key = `rot:${seed}:${target.iso2}`;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return 45 + (h % 7) * 45; // 45..315 deg
+  }, [seed, target.iso2]);
+
   const [guesses, setGuesses] = useState<CountryGuessFeedback[]>([]);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -66,6 +77,8 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
   const solved = guesses.some((g) => g.isCorrect);
   const failed = !solved && guesses.length >= MAX_GUESSES;
   const done = solved || failed;
+  const effectiveRotation = hardMode && !done ? hardModeAngle : rotation;
+  const hardModeLocked = guesses.length > 0;
 
   const countryFeature = useMemo(
     () => getCountryFeatureByNumeric(target.isoNumeric),
@@ -180,7 +193,7 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
             return `${'🟩'.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.bearing.arrow}`;
           }),
           shareText: buildEmojiShareCard({
-            gameName: lang === 'nl' ? 'Omtrek-Raadspel' : 'Silhouette Guesser',
+            gameName: `${lang === 'nl' ? 'Omtrek-Raadspel' : 'Silhouette Guesser'}${hardMode ? ' 🔥 Hard' : ''}`,
             dateLabel: modeLabel,
             score: finalScore,
             maxScore: 1000,
@@ -223,14 +236,16 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
-            <button
-              type="button"
-              aria-label="Rotate silhouette"
-              onClick={() => setRotation((r) => (r + 45) % 360)}
-              className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8] dark:border-[#334155] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]"
-            >
-              <RotateCw className="h-3.5 w-3.5" />
-            </button>
+            {(!hardMode || done) && (
+              <button
+                type="button"
+                aria-label="Rotate silhouette"
+                onClick={() => setRotation((r) => (r + 45) % 360)}
+                className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8] dark:border-[#334155] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]"
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -247,7 +262,7 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
           >
             <g
               style={{
-                transform: `translate(200px, 160px) scale(${zoom}) rotate(${rotation}deg) translate(-200px, -160px)`,
+                transform: `translate(200px, 160px) scale(${zoom}) rotate(${effectiveRotation}deg) translate(-200px, -160px)`,
                 transition: 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1)',
               }}
             >
@@ -383,7 +398,7 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
                     {g.isCorrect ? '0 km' : `${g.distanceKm.toLocaleString()} km`}
                   </span>
                   <span className="w-9 text-center font-semibold text-[#003082] dark:text-[#93C5FD]">
-                    {g.isCorrect ? '✓' : `${g.bearing.arrow} ${g.bearing.cardinal}`}
+                    {g.isCorrect ? '✓' : hardMode ? '•' : `${g.bearing.arrow} ${g.bearing.cardinal}`}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <div className="h-2 w-14 overflow-hidden rounded-full bg-[#DCE3EC] dark:bg-[#243247]">
@@ -418,6 +433,9 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
       onNextGauntlet={onNextGauntlet}
       gauntletProgress={gauntletProgress}
       statsSummary={statsSummary}
+      hardMode={hardMode}
+      hardModeLocked={hardModeLocked}
+      onToggleHardMode={onToggleHardMode}
     >
       {body}
     </GameShell>

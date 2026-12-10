@@ -6,6 +6,7 @@ import {
   Check,
   Copy,
   Download,
+  Flame,
   Lightbulb,
   RefreshCw,
   ArrowRight,
@@ -38,6 +39,9 @@ interface GameShellProps {
   onNextGauntlet?: () => void;
   gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
+  hardMode?: boolean;
+  hardModeLocked?: boolean;
+  onToggleHardMode?: () => void;
 }
 
 export const GameShell: React.FC<GameShellProps> = ({
@@ -51,6 +55,9 @@ export const GameShell: React.FC<GameShellProps> = ({
   onNextGauntlet,
   gauntletProgress,
   statsSummary,
+  hardMode = false,
+  hardModeLocked = false,
+  onToggleHardMode,
 }) => {
   const t = UI_TEXT[lang];
   const [showRules, setShowRules] = useState(false);
@@ -131,7 +138,42 @@ export const GameShell: React.FC<GameShellProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onToggleHardMode && (
+            <button
+              type="button"
+              disabled={hardModeLocked}
+              onClick={onToggleHardMode}
+              title={
+                hardModeLocked
+                  ? lang === 'nl'
+                    ? 'Hard Mode kan alleen vóór je eerste zet worden gewisseld'
+                    : 'Hard Mode can only be toggled before your first move'
+                  : lang === 'nl'
+                    ? 'Hard Mode: geen hints, geen hulplijnen of gedraaide omtrek (+25% XP)'
+                    : 'Hard Mode: no hints, blind maps, or rotated outlines (+25% XP)'
+              }
+              aria-pressed={hardMode}
+              data-testid="gameshell-hardmode-toggle"
+              className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                hardMode
+                  ? 'border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C] dark:border-[#F97316] dark:bg-[#2A150E] dark:text-[#FDBA74]'
+                  : 'border-[#D4DCE6] bg-white text-[#0F1B2D] hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#E2E8F0] dark:hover:bg-[#162238]'
+              }`}
+            >
+              <Flame
+                className={`h-4 w-4 ${hardMode ? 'text-[#DC2626] dark:text-[#F97316]' : 'text-[#64748B] dark:text-[#94A3B8]'}`}
+                aria-hidden="true"
+              />
+              <span className="whitespace-nowrap">
+                {hardMode
+                  ? 'Hard Mode'
+                  : lang === 'nl'
+                    ? 'Normaal'
+                    : 'Standard'}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowRules(true)}
@@ -162,8 +204,16 @@ export const GameShell: React.FC<GameShellProps> = ({
         >
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-start">
             <div className="space-y-2">
-              <p className="text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
-                {getGameName(meta, lang)} · {modeLabel}
+              <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+                <span>
+                  {getGameName(meta, lang)} · {modeLabel}
+                </span>
+                {hardMode && (
+                  <span className="inline-flex items-center gap-1 rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[11px] font-bold text-[#B91C1C] dark:bg-[#2A150E] dark:text-[#FDBA74]">
+                    <Flame className="h-3 w-3" aria-hidden="true" />
+                    Hard Mode
+                  </span>
+                )}
               </p>
               <h2 className="font-display text-2xl font-bold text-[#0F1B2D] sm:text-3xl dark:text-[#F1F5F9]">
                 {result.headline}

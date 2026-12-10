@@ -25,7 +25,7 @@ export default defineConfig(() => {
           name: 'dailyglobe.nl — Daily Geography Games & Spoor-dle',
           short_name: 'DailyGlobe',
           description:
-            'Play 18 daily geography & Dutch rail puzzles including Spoor-dle, NL Wateren, Climate Detective, Physical Atlas, Mini Daily 5, Archive, and Friend Challenges.',
+            'Play 19 daily geography & Dutch rail puzzles including Spoor-dle, NL Provincies, NL Wateren, 197 Flags Quiz, Atlas Passport, Mini Daily 5, Archive, and Friend Challenges.',
           lang: 'nl',
           dir: 'ltr',
           theme_color: '#003082',
@@ -87,7 +87,7 @@ export default defineConfig(() => {
             {
               name: 'Speel met Vrienden',
               short_name: 'Vrienden',
-              description: 'Daag vrienden uit met een directe link voor alle 18 spellen',
+              description: 'Daag vrienden uit met een directe link voor alle 19 spellen',
               url: '/vrienden',
               icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
             },
@@ -138,10 +138,10 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\/\/(service\.pdok\.nl|[a-d]\.basemaps\.cartocdn\.com|[a-c]\.tile\.openstreetmap\.org)\/.*/i,
+              urlPattern: /^https:\/\/(service\.pdok\.nl|(?:[a-d]\.)?basemaps\.cartocdn\.com|[a-c]\.tile\.openstreetmap\.org)\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'map-tiles-cache',
+                cacheName: 'map-tiles-cache-v2',
                 expiration: {
                   maxEntries: 320,
                   maxAgeSeconds: 60 * 60 * 24 * 14,

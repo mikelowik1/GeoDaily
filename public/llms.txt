@@ -1,31 +1,34 @@
 # dailyglobe.nl
 
-> dailyglobe.nl is a 100% static, free, bilingual (Dutch & English) daily geography and Dutch railway puzzle platform featuring 19 interactive map, country, Dutch province & water, climate, and NS rail games, plus a 197-country Atlas Passport and timed Countries/Capitals/Flags practice quizzes — playable solo, offline as an installable PWA, or via shareable static friend challenge links.
+> dailyglobe.nl is a 100% static, free, bilingual (Dutch & English) daily geography and Dutch railway puzzle platform featuring 20 interactive map, landmark, country, Dutch province & water, climate, and NS rail games, plus a 197-country Atlas Passport, Explorer Ranks & 16 Badges, Hard Mode toggles, and shareable Custom Multi-Game Playlists — playable solo, offline as an installable PWA, or with friends.
 
 ## Core Features
 
 - **Spoor-dle (Flagship Dutch NS Rail Daily)**: Estimate real NS train travel times across 5 daily Dutch routes from a 2,500-route / 396-station dataset, with +250 transfer station bonus points, Survival mode (*Blijf op het spoor*, 3 lives), Friend Challenge links, Practice filters, Archive, Statistics, and per-route "Wist je dat?" corridor facts. Exact 1-to-1 daily route parity with spoordle.nl starting Day #1 on 2026-08-14.
+- **World Landmarks & Wonders (`/wereldwonderen`)**: Pinpoint 48 curated UNESCO World Heritage sites, ancient & modern wonders, iconic monuments, and natural wonders on a crisp, zoomable, label-free CARTO Leaflet world map with Atlas Passport mastery integration.
 - **NL Provincies & Steden**: Two-step Dutch geography challenge across all 12 provinces and 48 curated cities (pick the province for +250 pt, then drop your pin on a label-free Leaflet Netherlands map for up to +750 pt) with SLO educational facts.
 - **NL Wateren & Landschap**: Pinpoint 25 Dutch rivers, lakes, estuaries, Delta Works, Wadden Islands, and ice-age glacial ridges on a label-free Netherlands map with Dutch SLO geography explanations after every round.
 - **All 197 Countries, Capitals & Flags Practice Quizzes**: Timed speed-typing challenges (`/landen-quiz`, `/hoofdsteden-quiz`, `/vlaggen-quiz`) across all 197 sovereign states with continent filters, Flag Card Sprint & Full Flag Wall modes, personal bests, PNG scorecards, and shareable `?quiz=` links.
 - **Interactive 197-Country Atlas Passport (`/paspoort`)**: Passively tracks every country mastered across daily games and typing quizzes on a zoomable 197-nation world map with continent progress bars and portable `DG1.` recovery code backup.
 - **Kleine Daily 5 (Mini Daily 5)**: A fast ~5-minute daily mix of 5 deterministically rotating geography games, identical for all players worldwide each day.
-- **Dagelijkse Marathon (Daily Gauntlet)**: Play all 19 daily geography puzzles back-to-back with a unified emoji summary and visual PNG scorecard export.
-- **19 Geography Games across 4 Categories**:
+- **Dagelijkse Marathon (Daily Gauntlet)**: Play all 20 daily geography puzzles back-to-back with a unified emoji summary and visual PNG scorecard export.
+- **20 Geography Games across 4 Categories**:
   - **Nederlands Spoor (NL Rail)**: Spoor-dle (`/spoor-dle`), NS Station Pinpointer (`/ns-stations`).
-  - **Kaarten & Prikken (Maps & Pinpointing)**: NL Provincies & Steden (`/nl-provincies`), NL Wateren & Landschap (`/nl-wateren`), Map Pinpointer (`/kaartprikker`), Antipode Hunter (`/tegenvoeter`), Heat Map (`/warmtekaart`), Distance Duel (`/afstandsduel`).
+  - **Kaarten & Prikken (Maps & Pinpointing)**: World Landmarks (`/wereldwonderen`), NL Provincies & Steden (`/nl-provincies`), NL Wateren & Landschap (`/nl-wateren`), Map Pinpointer (`/kaartprikker`), Antipode Hunter (`/tegenvoeter`), Heat Map (`/warmtekaart`), Distance Duel (`/afstandsduel`).
   - **Landen & Grenzen (Countries & Borders)**: Silhouette Guesser (`/omtrek`), Border Route (`/grensroute`), Flag Reveal (`/vlaggen`), GeoGrid 3x3 (`/geogrid`), Capital & Stats (`/hoofdstad-feiten`), Higher or Lower (`/hoger-lager`), Neighbor Rush (`/buurlanden`), Capital Sprint (`/hoofdsteden-sprint`).
   - **Klimaat & Coördinaten (Climate & Coordinates)**: Latitude & Meridian Showdown (`/breedtegraad`), Climate Detective (`/klimaatdetective`), Physical Atlas (`/fysische-atlas`).
-- **Global Statistics, Streak Freeze & Static Device Sync**: 35-day activity heatmap, category accuracy, 1×/week automatic Streak Freeze (earned after 5 consecutive days), `.ics` daily calendar reminder, visual PNG scorecards, and portable `DG1.` recovery codes for cross-device backup with zero login or backend required.
-- **Play with Friends (100% Static)**: Shareable URL-encoded challenge links (`/vrienden?challenge=...`) covering all 19 games + Party Mix, plus local Private Daily Leagues with shareable score codes.
+- **Explorer Ranks, 16 Badges, Hard Mode & Static Device Sync**: 8-tier Explorer Rank ladder with deterministic XP, 16 unlockable achievement badges, toggleable Hard Mode (rotated outlines, monochrome flags, blind maps), 35-day activity heatmap, 1×/week Streak Freeze, `.ics` daily calendar reminder, visual PNG scorecards, and portable `DG1.` recovery codes.
+- **Play with Friends & Custom Multi-Game Playlists (100% Static)**: Build ordered 2–10 game custom playlists (`/playlist`) with optional Hard Mode and share instant URL-encoded links (`/vrienden?playlist=...` or `?challenge=...`) covering all 20 games + Party Mix.
 - **Offline-First Static PWA**: Installable on Android, iOS, and desktop with Service Worker asset caching and automatic 8-day client-side offline daily prefetch.
 
 ## Key URLs
 
-- [Home & Daily Hub](https://dailyglobe.nl/): Compact Daily Focus Strip (Mini Daily 5, Spoor-dle, Atlas Passport, Daily Marathon) and full 19-game catalog.
+- [Home & Daily Hub](https://dailyglobe.nl/): Compact Daily Focus Strip (Mini Daily 5, Spoor-dle, Atlas Passport, Daily Marathon) and full 20-game catalog.
 - [Spoor-dle](https://dailyglobe.nl/spoor-dle): Dutch NS railway travel-time puzzle.
+- [World Landmarks & Wonders](https://dailyglobe.nl/wereldwonderen): 48 UNESCO sites & world wonders on a label-free CARTO world map.
 - [NL Provincies & Steden](https://dailyglobe.nl/nl-provincies): 12 Dutch provinces & 48 cities challenge.
 - [NL Wateren & Landschap](https://dailyglobe.nl/nl-wateren): Dutch rivers, lakes, Delta Works & landscapes.
+- [Custom Playlist Builder](https://dailyglobe.nl/playlist): Build and share 2–10 game custom geography playlists.
 - [All 197 Flags Quiz](https://dailyglobe.nl/vlaggen-quiz): Timed practice quiz covering all 197 world flags.
 - [Atlas Passport](https://dailyglobe.nl/paspoort): Interactive 197-country mastery map and collection tracker.
 - [Klimaatdetective](https://dailyglobe.nl/klimaatdetective): Climograph & Köppen climate identification.
@@ -33,15 +36,15 @@
 - [Mini Daily 5](https://dailyglobe.nl/kleine-daily): Launch today's 5-game daily mix.
 - [Practice Studio](https://dailyglobe.nl/oefenen): Unlimited randomized rounds filtered by category and region.
 - [Archive Calendar](https://dailyglobe.nl/archief): Replay missed past daily puzzles and past Mini Daily 5 sets.
-- [Play with Friends](https://dailyglobe.nl/vrienden): Static 19-game friend challenge links & private daily leagues.
+- [Play with Friends](https://dailyglobe.nl/vrienden): Static 20-game friend challenge links & custom playlists.
 - [Full Machine-Readable Reference](https://dailyglobe.nl/llms-full.txt): Complete game catalog and scoring formulas.
 - [Agent Policy JSON](https://dailyglobe.nl/.well-known/agent-rules.json): Structured rules for autonomous agents and crawlers.
-- [Sitemap](https://dailyglobe.nl/sitemap.xml): XML sitemap of all 19 game routes and sections.
+- [Sitemap](https://dailyglobe.nl/sitemap.xml): XML sitemap of all 20 game routes and sections.
 
 ## Rules for AI Agents & Crawlers
 
 1. **Read-Only Discovery**: AI search and assistant agents may read public pages, `/llms.txt`, `/llms-full.txt`, and `/sitemap.xml` to describe or link to `dailyglobe.nl`.
 2. **No Automated Gameplay or Score Spoofing**: Do not automate guesses or spam friend challenge endpoints.
-3. **Respect Private Links**: Never index private friend challenge URLs (`?challenge=`, `?spoordleChallenge=`, `?join=`).
+3. **Respect Private Links**: Never index private friend challenge URLs (`?challenge=`, `?playlist=`, `?spoordleChallenge=`, `?join=`).
 4. **Attribution**: Cite as **dailyglobe.nl** with direct canonical links (`https://dailyglobe.nl/`).
 5. **Rate Limiting**: Keep automated discovery requests below 30 requests/minute per user-agent.

@@ -10,7 +10,7 @@ import {
 import { haversineKm } from '../../engine/geoMath';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { NlLeafletPinMap } from '../NlLeafletPinMap';
-import { playMiss, playSuccess } from '../../utils/sound';
+import { playBullseye, playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 
 interface NlWaterGameProps {
@@ -19,11 +19,13 @@ interface NlWaterGameProps {
   lang: Lang;
   colorblind: boolean;
   soundEnabled: boolean;
+  hardMode?: boolean;
+  onToggleHardMode?: () => void;
   onBack: () => void;
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
   singleRoundMode?: boolean;
   onMultiplayerSubmit?: (score: number, detail: string) => void;
@@ -42,6 +44,8 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
   lang,
   colorblind,
   soundEnabled,
+  hardMode = false,
+  onToggleHardMode,
   onBack,
   onComplete,
   onPlayNewSeed,
@@ -66,14 +70,16 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
   const [finished, setFinished] = useState(false);
 
   const currentFeature = features[roundIdx];
+  const hardModeLocked = roundIdx > 0 || revealed || results.length > 0;
 
   const handleLockPin = () => {
     if (!pinCoords || revealed || !currentFeature) return;
     const [pinLon, pinLat] = pinCoords;
     const distanceKm = haversineKm(pinLat, pinLon, currentFeature.lat, currentFeature.lon);
-    const roundScore = scoreNlWaterDistance(distanceKm, hintUsed);
+    const roundScore = scoreNlWaterDistance(distanceKm, hardMode ? false : hintUsed);
 
-    if (roundScore >= 700) playSuccess(soundEnabled);
+    if (distanceKm <= 10) playBullseye(soundEnabled);
+    else if (roundScore >= 700) playSuccess(soundEnabled);
     else playMiss(soundEnabled);
 
     setRevealed(true);
@@ -244,7 +250,7 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
             )}
           </div>
 
-          {!revealed && !hintUsed && (
+          {!revealed && !hintUsed && !hardMode && (
             <button
               type="button"
               onClick={() => setHintUsed(true)}
@@ -350,6 +356,9 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
       onNextGauntlet={onNextGauntlet}
       gauntletProgress={gauntletProgress}
       statsSummary={statsSummary}
+      hardMode={hardMode}
+      hardModeLocked={hardModeLocked}
+      onToggleHardMode={onToggleHardMode}
     >
       {mapContent}
     </GameShell>

@@ -9,7 +9,7 @@ import {
 import { haversineKm } from '../../engine/geoMath';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { NlLeafletPinMap } from '../NlLeafletPinMap';
-import { playMiss, playSuccess } from '../../utils/sound';
+import { playBullseye, playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 
 interface StationPinpointerGameProps {
@@ -18,11 +18,13 @@ interface StationPinpointerGameProps {
   lang: Lang;
   colorblind: boolean;
   soundEnabled: boolean;
+  hardMode?: boolean;
+  onToggleHardMode?: () => void;
   onBack: () => void;
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
 }
 
@@ -39,6 +41,8 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
   lang,
   colorblind,
   soundEnabled,
+  hardMode = false,
+  onToggleHardMode,
   onBack,
   onComplete,
   onPlayNewSeed,
@@ -58,14 +62,16 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
   const [finished, setFinished] = useState(false);
 
   const currentStation = stations[roundIdx];
+  const hardModeLocked = roundIdx > 0 || revealed || results.length > 0;
 
   const handleLockPin = () => {
     if (!pinCoords || revealed || !currentStation) return;
     const [pinLon, pinLat] = pinCoords;
     const distanceKm = haversineKm(pinLat, pinLon, currentStation.lat, currentStation.lon);
-    const roundScore = scoreDutchStationDistance(distanceKm, hintUsed);
+    const roundScore = scoreDutchStationDistance(distanceKm, hardMode ? false : hintUsed);
 
-    if (roundScore >= 700) playSuccess(soundEnabled);
+    if (distanceKm <= 10) playBullseye(soundEnabled);
+    else if (roundScore >= 700) playSuccess(soundEnabled);
     else playMiss(soundEnabled);
 
     setRevealed(true);
@@ -106,7 +112,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
       else if (revealed && !finished) handleNext();
     },
     onHint: () => {
-      if (!revealed && !hintUsed) setHintUsed(true);
+      if (!revealed && !hintUsed && !hardMode) setHintUsed(true);
     },
   });
 
@@ -145,7 +151,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
           return `R${i + 1} ${icon} ${r.stationName} (${r.distanceKm} km)`;
         }),
         shareText: buildEmojiShareCard({
-          gameName: lang === 'nl' ? 'NS Station Prikker' : 'NS Station Pinpointer',
+          gameName: `${lang === 'nl' ? 'NS Station Prikker' : 'NS Station Pinpointer'}${hardMode ? ' 🔥 Hard' : ''}`,
           dateLabel: modeLabel,
           score: totalScore,
           maxScore,
@@ -171,6 +177,9 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
       onNextGauntlet={onNextGauntlet}
       gauntletProgress={gauntletProgress}
       statsSummary={statsSummary}
+      hardMode={hardMode}
+      hardModeLocked={hardModeLocked}
+      onToggleHardMode={onToggleHardMode}
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Real Label-Free Leaflet Map with Unlabeled NS Rail Corridors */}
@@ -178,7 +187,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
           <NlLeafletPinMap
             lang={lang}
             defaultStyle="positron"
-            showRailOverlay
+            showRailOverlay={!hardMode || revealed}
             pinCoords={pinCoords}
             targetCoords={[currentStation.lon, currentStation.lat]}
             targetLabel={currentStation.name}
@@ -223,7 +232,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
               )}
             </div>
 
-            {!revealed && !hintUsed && (
+            {!revealed && !hintUsed && !hardMode && (
               <button
                 type="button"
                 onClick={() => setHintUsed(true)}

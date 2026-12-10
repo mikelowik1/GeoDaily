@@ -28,6 +28,11 @@ import {
   scoreSpoordleTransfer,
 } from './gameLogic';
 import { NL_PROVINCES, NL_PROVINCE_CITIES } from '../data/nlProvincesData';
+import {
+  WORLD_LANDMARKS,
+  generateLandmarkRounds,
+  scoreLandmarkDistance,
+} from '../data/worldLandmarksData';
 import { getPassportQuickSummary, mergeAtlasPassport } from '../utils/passportStorage';
 import {
   COUNTRIES,
@@ -40,13 +45,19 @@ import { WORLD_QUIZ_COUNTRIES } from '../data/worldQuizData';
 import { FLAG_COUNTRY_ISO2S, FLAG_SPECS } from '../data/flags';
 import { GAMES_CATALOG, GameCategory } from '../data/i18n';
 import {
+  CURATED_PLAYLIST_PRESETS,
   LIVE_SINGLE_ROUND_GAME_IDS,
   MULTIPLAYER_GAME_IDS,
+  buildCustomPlaylistRounds,
   buildMatchRounds,
   buildStaticChallengeRounds,
+  decodeCustomPlaylist,
   decodeStaticChallenge,
+  encodeCustomPlaylist,
   encodeStaticChallenge,
 } from './multiplayerTypes';
+import { EXPLORER_RANKS, evaluateProgression } from './progressionLogic';
+import { computeGlobalStats, DailyProgressMap } from '../utils/storage';
 import {
   DAILY_ROUNDS,
   HINT_PENALTY,
@@ -295,15 +306,33 @@ test('Atlas Passport summary & merge helpers aggregate mastered countries cleanl
   assert.equal(summary.totalCountries, 197);
 });
 
-test('All 19 games define valid categories and Friends supports all 19 games + static challenge links', () => {
+test('World Landmarks & Wonders covers 48 curated UNESCO sites, generates deterministic 5-round sets, and scores distances', () => {
+  assert.equal(WORLD_LANDMARKS.length, 48);
+  const roundsA = generateLandmarkRounds('2026-12-10', 5, 'World');
+  const roundsB = generateLandmarkRounds('2026-12-10', 5, 'World');
+  assert.equal(roundsA.length, 5);
+  assert.deepEqual(roundsA, roundsB);
+  assert.equal(new Set(roundsA.map((l) => l.id)).size, 5);
+  assert.ok(roundsA.every((l) => l.factNl.length > 25 && l.factEn.length > 25 && l.countryIso2.length === 2));
+
+  assert.equal(scoreLandmarkDistance(15, 'World', false), 1000);
+  assert.equal(scoreLandmarkDistance(15, 'World', true), 850);
+  assert.ok(scoreLandmarkDistance(300, 'World', false) > 650 && scoreLandmarkDistance(300, 'World', false) < 950);
+  assert.ok(scoreLandmarkDistance(6000, 'World', false) < 120);
+
+  const bundle = buildDailyBundle('2026-12-10');
+  assert.equal(bundle.landmarksIds.length, 5);
+});
+
+test('All 20 games define valid categories, Friends supports all 20 games, and Custom Playlists roundtrip safely', () => {
   const validCategories = new Set<GameCategory>(['maps', 'countries', 'science', 'rail']);
-  assert.equal(GAMES_CATALOG.length, 19);
+  assert.equal(GAMES_CATALOG.length, 20);
   for (const g of GAMES_CATALOG) {
     assert.ok(validCategories.has(g.category), `Invalid category on ${g.id}: ${g.category}`);
   }
 
-  assert.equal(MULTIPLAYER_GAME_IDS.length, 19);
-  assert.equal(LIVE_SINGLE_ROUND_GAME_IDS.length, 10);
+  assert.equal(MULTIPLAYER_GAME_IDS.length, 20);
+  assert.equal(LIVE_SINGLE_ROUND_GAME_IDS.length, 11);
 
   for (const gid of LIVE_SINGLE_ROUND_GAME_IDS) {
     const rounds = buildMatchRounds('ABCD12', {
@@ -348,6 +377,82 @@ test('All 19 games define valid categories and Friends supports all 19 games + s
   const staticRounds = buildStaticChallengeRounds('seed-xyz', 'party_mix', 5);
   assert.equal(staticRounds.length, 5);
   assert.equal(new Set(staticRounds.map((r) => r.gameId)).size, 5);
+
+  // 100% static Custom Multi-Game Playlist roundtrip + presets + malformed rejection
+  assert.equal(CURATED_PLAYLIST_PRESETS.length, 4);
+  const plToken = encodeCustomPlaylist({
+    v: 2,
+    seed: 'pl-2026',
+    title: 'Wereldkaarten Pro',
+    games: ['landmarks', 'pinpointer', 'physicalatlas', 'antipode'],
+    region: 'World',
+    hardMode: true,
+    hostName: 'Sanne',
+    hostColor: '#003082',
+    hostScore: 3450,
+    hostMaxScore: 4000,
+    hostRoundScores: [920, 880, 850, 800],
+  });
+  const decodedPl = decodeCustomPlaylist(plToken);
+  assert.ok(decodedPl);
+  assert.equal(decodedPl.title, 'Wereldkaarten Pro');
+  assert.deepEqual(decodedPl.games, ['landmarks', 'pinpointer', 'physicalatlas', 'antipode']);
+  assert.equal(decodedPl.hardMode, true);
+  assert.equal(decodedPl.hostScore, 3450);
+
+  const plRounds = buildCustomPlaylistRounds(decodedPl);
+  assert.equal(plRounds.length, 4);
+  assert.equal(plRounds[0].gameId, 'landmarks');
+  assert.equal(decodeCustomPlaylist('not-a-valid-token!!!'), null);
+});
+
+test('Explorer Ranks & 16 Achievement Badges evaluate XP, Hard Mode, Landmarks & Playlists deterministically', () => {
+  assert.equal(EXPLORER_RANKS.length, 8);
+  const progress: DailyProgressMap = {
+    '2026-12-08': {
+      spoordle: { gameId: 'spoordle', date: '2026-12-08', status: 'completed', score: 4800, maxScore: 5000, completedAt: 1 },
+      landmarks: { gameId: 'landmarks', date: '2026-12-08', status: 'completed', score: 4600, maxScore: 5000, completedAt: 2, hardMode: true },
+    },
+    '2026-12-09': {
+      spoordle: { gameId: 'spoordle', date: '2026-12-09', status: 'completed', score: 4200, maxScore: 5000, completedAt: 3 },
+      nlprovinces: { gameId: 'nlprovinces', date: '2026-12-09', status: 'completed', score: 4900, maxScore: 5000, completedAt: 4 },
+    },
+    '2026-12-10': {
+      spoordle: { gameId: 'spoordle', date: '2026-12-10', status: 'completed', score: 4400, maxScore: 5000, completedAt: 5 },
+      nlwater: { gameId: 'nlwater', date: '2026-12-10', status: 'completed', score: 4800, maxScore: 5000, completedAt: 6 },
+      pinpointer: { gameId: 'pinpointer', date: '2026-12-10', status: 'completed', score: 4500, maxScore: 5000, completedAt: 7 },
+      silhouette: { gameId: 'silhouette', date: '2026-12-10', status: 'completed', score: 1000, maxScore: 1000, completedAt: 8 },
+      flagreveal: { gameId: 'flagreveal', date: '2026-12-10', status: 'completed', score: 900, maxScore: 1000, completedAt: 9 },
+    },
+  };
+  const stats = computeGlobalStats(progress, '2026-12-10');
+  const summary = evaluateProgression({
+    dailyProgress: progress,
+    stats,
+    passport: {},
+    meta: {
+      hardModeClears: 1,
+      hardModeGameIds: ['landmarks'],
+      seenBadgeIds: [],
+      highestSeenRank: 1,
+      playlistsCompleted: 1,
+    },
+    todayStr: '2026-12-10',
+  });
+
+  assert.equal(summary.totalBadges, 16);
+  assert.ok(summary.xp >= 750);
+  assert.ok(summary.rank.level >= 3);
+  const unlockedIds = new Set(summary.badges.filter((b) => b.unlocked).map((b) => b.id));
+  assert.ok(unlockedIds.has('first-day'));
+  assert.ok(unlockedIds.has('streak-3'));
+  assert.ok(unlockedIds.has('daily-five'));
+  assert.ok(unlockedIds.has('hard-mode-debut'));
+  assert.ok(unlockedIds.has('rail-conductor'));
+  assert.ok(unlockedIds.has('rail-pro'));
+  assert.ok(unlockedIds.has('lowlands-expert'));
+  assert.ok(unlockedIds.has('playlist-host'));
+  assert.ok(unlockedIds.has('landmarks-scout'));
 });
 
 test('All 197 sovereign countries are represented everywhere with symmetric borders, 197 flags, and 197 areas', () => {

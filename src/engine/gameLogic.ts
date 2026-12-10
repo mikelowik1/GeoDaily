@@ -9,6 +9,7 @@ import {
 import { DUTCH_STATIONS, DutchStation } from '../data/dutchStations';
 import { NL_WATER_FEATURES, NlWaterFeature } from '../data/nlWaterData';
 import { DutchCityTarget, NL_PROVINCE_CITIES } from '../data/nlProvincesData';
+import { generateLandmarkRounds } from '../data/worldLandmarksData';
 import { FLAG_COUNTRY_ISO2S } from '../data/flags';
 import {
   BearingResult,
@@ -825,6 +826,7 @@ export interface DailyBundlePayload {
   antipodeIds: string[];
   nlwaterIds: string[];
   nlprovincesIds: string[];
+  landmarksIds: string[];
 }
 
 export function buildDailyBundle(dateStr: string): DailyBundlePayload {
@@ -850,6 +852,7 @@ export function buildDailyBundle(dateStr: string): DailyBundlePayload {
     antipodeIds: generateAntipodeRounds(dateStr, 5).map((r) => r.origin.id),
     nlwaterIds: generateNlWaterRounds(dateStr, 5).map((f) => f.id),
     nlprovincesIds: generateNlProvinceRounds(dateStr, 5).map((c) => c.id),
+    landmarksIds: generateLandmarkRounds(dateStr, 5).map((l) => l.id),
   };
 }
 

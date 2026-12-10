@@ -1,0 +1,531 @@
+import React, { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { geoInterpolate } from 'd3-geo';
+import { Layers, RotateCcw } from 'lucide-react';
+import { Lang } from '../data/i18n';
+import { RegionFilter } from '../engine/hubHelpers';
+import { getWorldFeatures } from '../utils/worldGeo';
+
+export type WorldBasemapStyle = 'voyager' | 'positron';
+
+interface WorldLeafletPinMapProps {
+  lang: Lang;
+  region?: RegionFilter;
+  defaultStyle?: WorldBasemapStyle;
+  allowStyleToggle?: boolean;
+  showEquator?: boolean;
+  showTropics?: boolean;
+  showPrimeMeridian?: boolean;
+  originCoords?: [number, number] | null; // [lon, lat] (e.g. Antipode origin)
+  originLabel?: string;
+  originPinColor?: string;
+  pinCoords: [number, number] | null; // [lon, lat]
+  targetCoords: [number, number] | null; // [lon, lat]
+  targetLabel?: string;
+  revealed: boolean;
+  resetKey: string;
+  userPinColor: string;
+  targetPinColor: string;
+  onPickCoords: (coords: [number, number]) => void;
+  ariaLabel: string;
+  testId?: string;
+  className?: string;
+}
+
+const WORLD_CENTER: [number, number] = [20, 10];
+const WORLD_ZOOM = 2;
+const EUROPE_CENTER: [number, number] = [52.5, 13.5];
+const EUROPE_ZOOM = 4;
+
+const WORLD_MAX_BOUNDS: L.LatLngBoundsExpression = [
+  [-82, -210],
+  [84, 210],
+];
+
+// Scoped public browser key for CARTO raster basemaps (overridable via VITE_CARTO_API_KEY at build time)
+const CARTO_API_KEY =
+  (import.meta.env.VITE_CARTO_API_KEY as string | undefined)?.trim() ||
+  'cb1_2b8h_1_f695c68a91cceef9f3bc4843';
+
+const CARTO_KEY_QUERY = CARTO_API_KEY ? `?key=${encodeURIComponent(CARTO_API_KEY)}` : '';
+
+const TILE_URLS = {
+  voyager: `https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png${CARTO_KEY_QUERY}`,
+  positron: `https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png${CARTO_KEY_QUERY}`,
+  dark: `https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png${CARTO_KEY_QUERY}`,
+} as const;
+
+function normalizeLon(lon: number): number {
+  const wrapped = ((((lon + 180) % 360) + 360) % 360) - 180;
+  return wrapped === -180 && lon > 0 ? 180 : wrapped;
+}
+
+/**
+ * Generates geodesic great-circle polyline segments in [lat, lon] format,
+ * splitting cleanly whenever consecutive longitudes cross the antimeridian (±180°).
+ */
+function buildGeodesicSegments(
+  from: [number, number],
+  to: [number, number],
+  steps = 48
+): [number, number][][] {
+  const interp = geoInterpolate(from, to);
+  const segments: [number, number][][] = [];
+  let current: [number, number][] = [];
+  let prevLon: number | null = null;
+
+  for (let i = 0; i <= steps; i++) {
+    const [rawLon, lat] = interp(i / steps);
+    const lon = normalizeLon(rawLon);
+    if (prevLon !== null && Math.abs(lon - prevLon) > 180) {
+      if (current.length > 1) segments.push(current);
+      current = [[lat, lon]];
+    } else {
+      current.push([lat, lon]);
+    }
+    prevLon = lon;
+  }
+  if (current.length > 1) segments.push(current);
+  return segments;
+}
+
+export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
+  lang,
+  region = 'World',
+  defaultStyle = 'voyager',
+  allowStyleToggle = true,
+  showEquator = false,
+  showTropics = false,
+  showPrimeMeridian = false,
+  originCoords = null,
+  originLabel,
+  originPinColor = '#003082',
+  pinCoords,
+  targetCoords,
+  targetLabel,
+  revealed,
+  resetKey,
+  userPinColor,
+  targetPinColor,
+  onPickCoords,
+  ariaLabel,
+  testId,
+  className = 'h-[370px] sm:h-[460px]',
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const graticuleGroupRef = useRef<L.LayerGroup | null>(null);
+  const pinGroupRef = useRef<L.FeatureGroup | null>(null);
+  const onPickRef = useRef(onPickCoords);
+  const revealedRef = useRef(revealed);
+
+  onPickRef.current = onPickCoords;
+  revealedRef.current = revealed;
+
+  const [basemapStyle, setBasemapStyle] = useState<WorldBasemapStyle>(defaultStyle);
+  const [isDark, setIsDark] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
+
+  // Sync with dark-mode class changes on <html>
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains('dark'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  const getDefaultView = (): { center: [number, number]; zoom: number } =>
+    region === 'Europe'
+      ? { center: EUROPE_CENTER, zoom: EUROPE_ZOOM }
+      : { center: WORLD_CENTER, zoom: WORLD_ZOOM };
+
+  // Initialize Leaflet map once with Natural Earth offline vector fallback beneath tiles
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const initial =
+      region === 'Europe'
+        ? { center: EUROPE_CENTER, zoom: EUROPE_ZOOM }
+        : { center: WORLD_CENTER, zoom: WORLD_ZOOM };
+
+    const map = L.map(containerRef.current, {
+      zoomControl: false,
+      attributionControl: true,
+      scrollWheelZoom: true,
+      worldCopyJump: true,
+      maxBounds: WORLD_MAX_BOUNDS,
+      maxBoundsViscosity: 0.7,
+      minZoom: 2,
+      maxZoom: 11,
+    }).setView(initial.center, initial.zoom);
+
+    // Offline Natural Earth vector fallback pane sits strictly below tilePane (zIndex 200)
+    const fallbackPane = map.createPane('worldFallbackPane');
+    fallbackPane.style.zIndex = '190';
+    fallbackPane.style.pointerEvents = 'none';
+
+    try {
+      const worldFeatures = getWorldFeatures();
+      L.geoJSON(
+        {
+          type: 'FeatureCollection',
+          features: worldFeatures,
+        } as GeoJSON.FeatureCollection,
+        {
+          pane: 'worldFallbackPane',
+          interactive: false,
+          style: {
+            color: '#9EB3C8',
+            weight: 0.8,
+            fillColor: '#F4F6F9',
+            fillOpacity: 1,
+          },
+        }
+      ).addTo(map);
+    } catch {
+      // Ignore fallback mesh failure if geometry is unavailable
+    }
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    const graticuleGroup = L.layerGroup().addTo(map);
+    const pinGroup = L.featureGroup().addTo(map);
+
+    map.on('click', (e: L.LeafletMouseEvent) => {
+      if (revealedRef.current) return;
+      const lat = Math.max(-85, Math.min(85, e.latlng.lat));
+      const lon = normalizeLon(e.latlng.lng);
+      onPickRef.current([lon, lat]);
+    });
+
+    mapRef.current = map;
+    graticuleGroupRef.current = graticuleGroup;
+    pinGroupRef.current = pinGroup;
+
+    const resizeObs =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => map.invalidateSize())
+        : null;
+    if (resizeObs && containerRef.current) {
+      resizeObs.observe(containerRef.current);
+    }
+
+    const timer = window.setTimeout(() => map.invalidateSize(), 120);
+
+    return () => {
+      window.clearTimeout(timer);
+      resizeObs?.disconnect();
+      map.stop();
+      map.remove();
+      mapRef.current = null;
+      tileLayerRef.current = null;
+      graticuleGroupRef.current = null;
+      pinGroupRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Swap label-free CARTO tile layer when style or theme changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
+    }
+
+    const tileUrl = isDark
+      ? TILE_URLS.dark
+      : basemapStyle === 'voyager'
+        ? TILE_URLS.voyager
+        : TILE_URLS.positron;
+
+    const layer = L.tileLayer(tileUrl, {
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>',
+      subdomains: 'abcd',
+      maxZoom: 12,
+      minZoom: 2,
+      crossOrigin: true,
+    });
+
+    layer.on('tileerror', (e) => {
+      const tile = (e as { tile?: HTMLImageElement }).tile;
+      if (tile) tile.style.opacity = '0';
+    });
+
+    layer.addTo(map);
+    tileLayerRef.current = layer;
+  }, [basemapStyle, isDark]);
+
+  // Draw optional geographic graticules (Equator, Tropics, Prime Meridian)
+  useEffect(() => {
+    const group = graticuleGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+
+    if (showEquator) {
+      L.polyline(
+        [
+          [0, -180],
+          [0, 180],
+        ],
+        {
+          color: isDark ? '#F59E0B' : '#B45309',
+          weight: 1.4,
+          dashArray: '6, 5',
+          opacity: isDark ? 0.55 : 0.48,
+          interactive: false,
+        }
+      ).addTo(group);
+    }
+
+    if (showTropics) {
+      const tropicColor = isDark ? '#64748B' : '#64748B';
+      [23.436, -23.436].forEach((lat) => {
+        L.polyline(
+          [
+            [lat, -180],
+            [lat, 180],
+          ],
+          {
+            color: tropicColor,
+            weight: 1,
+            dashArray: '3, 5',
+            opacity: isDark ? 0.45 : 0.4,
+            interactive: false,
+          }
+        ).addTo(group);
+      });
+    }
+
+    if (showPrimeMeridian) {
+      L.polyline(
+        [
+          [-82, 0],
+          [82, 0],
+        ],
+        {
+          color: isDark ? '#60A5FA' : '#1D4ED8',
+          weight: 1.2,
+          dashArray: '4, 5',
+          opacity: isDark ? 0.45 : 0.35,
+          interactive: false,
+        }
+      ).addTo(group);
+    }
+  }, [showEquator, showTropics, showPrimeMeridian, isDark]);
+
+  // Reset view cleanly between rounds or region changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const view = getDefaultView();
+    map.setView(view.center, view.zoom, { animate: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey, region]);
+
+  // Draw origin marker (if any), player pin, geodesic error arc, and revealed target marker
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = pinGroupRef.current;
+    if (!map || !group) return;
+
+    group.clearLayers();
+
+    // Optional origin marker (e.g., Antipode start city)
+    if (originCoords) {
+      const [oLon, oLat] = originCoords;
+      L.circleMarker([oLat, oLon], {
+        radius: 13,
+        color: originPinColor,
+        weight: 1.5,
+        fillColor: originPinColor,
+        fillOpacity: 0.18,
+        interactive: false,
+      }).addTo(group);
+
+      const originMarker = L.circleMarker([oLat, oLon], {
+        radius: 6.5,
+        color: '#FFFFFF',
+        weight: 2.5,
+        fillColor: originPinColor,
+        fillOpacity: 1,
+        interactive: false,
+      }).addTo(group);
+
+      if (originLabel) {
+        originMarker.bindTooltip(originLabel, {
+          permanent: true,
+          direction: 'top',
+          offset: [0, -10],
+          className: 'spoor-station-tooltip',
+        });
+      }
+    }
+
+    // Geodesic great-circle error line on reveal
+    if (revealed && pinCoords && targetCoords) {
+      const segments = buildGeodesicSegments(pinCoords, targetCoords, 52);
+      segments.forEach((seg) => {
+        L.polyline(seg, {
+          color: isDark ? '#93C5FD' : '#003082',
+          weight: 2.8,
+          dashArray: '7, 6',
+          opacity: 0.92,
+          interactive: false,
+        }).addTo(group);
+      });
+    }
+
+    // Player dropped pin
+    if (pinCoords) {
+      L.circleMarker([pinCoords[1], pinCoords[0]], {
+        radius: 8,
+        color: '#FFFFFF',
+        weight: 2.5,
+        fillColor: userPinColor,
+        fillOpacity: 1,
+        interactive: false,
+      }).addTo(group);
+    }
+
+    // Revealed true target location
+    if (revealed && targetCoords) {
+      L.circleMarker([targetCoords[1], targetCoords[0]], {
+        radius: 16,
+        color: targetPinColor,
+        weight: 1.5,
+        fillColor: targetPinColor,
+        fillOpacity: 0.22,
+        interactive: false,
+      }).addTo(group);
+
+      const targetMarker = L.circleMarker([targetCoords[1], targetCoords[0]], {
+        radius: 7.5,
+        color: '#FFFFFF',
+        weight: 2.5,
+        fillColor: targetPinColor,
+        fillOpacity: 1,
+        interactive: false,
+      }).addTo(group);
+
+      if (targetLabel) {
+        targetMarker.bindTooltip(targetLabel, {
+          permanent: true,
+          direction: 'top',
+          offset: [0, -10],
+          className: 'spoor-station-tooltip',
+        });
+      }
+
+      if (pinCoords) {
+        const lonDelta = Math.abs(pinCoords[0] - targetCoords[0]);
+        if (lonDelta <= 170) {
+          const bounds = L.latLngBounds([
+            [pinCoords[1], pinCoords[0]],
+            [targetCoords[1], targetCoords[0]],
+          ]);
+          map.fitBounds(bounds, {
+            padding: [56, 56],
+            maxZoom: region === 'Europe' ? 6 : 5,
+            animate: true,
+            duration: 0.35,
+          });
+        } else {
+          // Cross-antimeridian reveal: zoom to world view centered near target
+          map.setView([targetCoords[1], targetCoords[0]], 2, { animate: true });
+        }
+      }
+    }
+  }, [
+    originCoords,
+    originLabel,
+    originPinColor,
+    pinCoords,
+    targetCoords,
+    targetLabel,
+    revealed,
+    userPinColor,
+    targetPinColor,
+    isDark,
+    region,
+  ]);
+
+  const handleRecenter = () => {
+    const view = getDefaultView();
+    mapRef.current?.setView(view.center, view.zoom, { animate: true });
+  };
+
+  return (
+    <div
+      data-testid={testId}
+      aria-label={ariaLabel}
+      className={`relative w-full overflow-hidden bg-[#D9E8F5] dark:bg-[#0D1E35] ${className}`}
+    >
+      <div
+        ref={containerRef}
+        className={`h-full w-full ${revealed ? '' : '[&_.leaflet-container]:cursor-crosshair'}`}
+        style={{ cursor: revealed ? 'grab' : 'crosshair' }}
+      />
+
+      {/* Top-right Map Controls (44px touch targets) */}
+      <div className="pointer-events-auto absolute top-3 right-3 z-[400] flex items-center gap-1.5">
+        {allowStyleToggle && !isDark && (
+          <button
+            type="button"
+            onClick={() =>
+              setBasemapStyle((s) => (s === 'voyager' ? 'positron' : 'voyager'))
+            }
+            title={lang === 'nl' ? 'Wissel kaartstijl' : 'Switch basemap style'}
+            className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white/95 px-3 text-xs font-semibold text-[#0F1B2D] shadow-sm transition-colors hover:bg-[#F1F4F8]"
+          >
+            <Layers className="h-4 w-4 text-[#003082]" aria-hidden="true" />
+            <span>
+              {basemapStyle === 'voyager'
+                ? lang === 'nl'
+                  ? 'Landschap'
+                  : 'Terrain'
+                : lang === 'nl'
+                  ? 'Licht'
+                  : 'Light'}
+            </span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handleRecenter}
+          title={
+            region === 'Europe'
+              ? lang === 'nl'
+                ? 'Kaart centreren op Europa'
+                : 'Recenter map on Europe'
+              : lang === 'nl'
+                ? 'Kaart centreren op wereld'
+                : 'Recenter world map'
+          }
+          aria-label={lang === 'nl' ? 'Kaart centreren' : 'Recenter map'}
+          className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#D4DCE6] bg-white/95 text-[#003082] shadow-sm transition-colors hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#111B2E]/95 dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
+        >
+          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Subtle Label-Free Hint Bottom-Left */}
+      {!revealed && !pinCoords && (
+        <div className="pointer-events-none absolute bottom-3 left-3 z-[400] max-w-[78%] rounded-lg border border-[#D4DCE6] bg-white/92 px-3 py-1.5 text-xs font-medium text-[#334155] shadow-sm dark:border-[#334155] dark:bg-[#111B2E]/92 dark:text-[#CBD5E1]">
+          {lang === 'nl'
+            ? 'Klik op de kaart om je pin te plaatsen · scroll om in te zoomen'
+            : 'Click the map to drop your pin · scroll to zoom'}
+        </div>
+      )}
+    </div>
+  );
+};

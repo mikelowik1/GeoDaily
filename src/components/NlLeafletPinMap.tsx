@@ -39,10 +39,17 @@ const NL_MAX_BOUNDS: L.LatLngBoundsExpression = [
   [54.4, 9.0],
 ];
 
+// Scoped public browser key for CARTO raster basemaps (overridable via VITE_CARTO_API_KEY at build time)
+const CARTO_API_KEY =
+  (import.meta.env.VITE_CARTO_API_KEY as string | undefined)?.trim() ||
+  'cb1_2b8h_1_f695c68a91cceef9f3bc4843';
+
+const CARTO_KEY_QUERY = CARTO_API_KEY ? `?key=${encodeURIComponent(CARTO_API_KEY)}` : '';
+
 const TILE_URLS = {
-  voyager: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png',
-  positron: 'https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png',
-  dark: 'https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png',
+  voyager: `https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png${CARTO_KEY_QUERY}`,
+  positron: `https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png${CARTO_KEY_QUERY}`,
+  dark: `https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png${CARTO_KEY_QUERY}`,
 } as const;
 
 export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
@@ -357,9 +364,9 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
               setBasemapStyle((s) => (s === 'voyager' ? 'positron' : 'voyager'))
             }
             title={lang === 'nl' ? 'Wissel kaartstijl' : 'Switch basemap style'}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white/95 px-2.5 text-xs font-semibold text-[#0F1B2D] shadow-sm transition-colors hover:bg-[#F1F4F8]"
+            className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white/95 px-3 text-xs font-semibold text-[#0F1B2D] shadow-sm transition-colors hover:bg-[#F1F4F8]"
           >
-            <Layers className="h-3.5 w-3.5 text-[#003082]" aria-hidden="true" />
+            <Layers className="h-4 w-4 text-[#003082]" aria-hidden="true" />
             <span>
               {basemapStyle === 'voyager'
                 ? lang === 'nl'
@@ -376,7 +383,7 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
           onClick={handleRecenter}
           title={lang === 'nl' ? 'Kaart centreren op Nederland' : 'Recenter map on the Netherlands'}
           aria-label={lang === 'nl' ? 'Kaart centreren' : 'Recenter map'}
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#D4DCE6] bg-white/95 text-[#003082] shadow-sm transition-colors hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#111B2E]/95 dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
+          className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#D4DCE6] bg-white/95 text-[#003082] shadow-sm transition-colors hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#111B2E]/95 dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
         >
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
         </button>

@@ -1,13 +1,16 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Award,
   BarChart3,
   Building2,
   Check,
   Copy,
   Download,
   Flame,
+  Keyboard,
   Shield,
+  Sparkles,
   TrainFront,
   Volume2,
   VolumeX,
@@ -54,6 +57,7 @@ import {
   DailyProgressMap,
   PlayerProfile,
   UserPrefs,
+  computeGlobalStats,
   computeStreakInfo,
   loadDailyProgress,
   loadPrefs,
@@ -63,7 +67,14 @@ import {
   savePrefs,
   saveProfile,
 } from './utils/storage';
-import { getPassportQuickSummary } from './utils/passportStorage';
+import { getPassportQuickSummary, loadAtlasPassport } from './utils/passportStorage';
+import {
+  claimNewMilestones,
+  evaluateProgression,
+  loadMilestoneMeta,
+  recordHardModeClear,
+} from './engine/progressionLogic';
+import { playRankUp } from './utils/sound';
 import type { SpoordleFriendChallenge } from './components/games/SpoordleGame';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -155,6 +166,9 @@ const NlWaterGame = lazy(() =>
 const NlProvincesGame = lazy(() =>
   import('./components/games/NlProvincesGame').then((m) => ({ default: m.NlProvincesGame }))
 );
+const WorldLandmarksGame = lazy(() =>
+  import('./components/games/WorldLandmarksGame').then((m) => ({ default: m.WorldLandmarksGame }))
+);
 const ArchiveView = lazy(() =>
   import('./components/ArchiveView').then((m) => ({ default: m.ArchiveView }))
 );
@@ -201,6 +215,7 @@ const GAME_ICONS: Record<GameId, React.ComponentType<{ className?: string }>> = 
   antipode: Orbit,
   nlwater: Waves,
   nlprovinces: Building2,
+  landmarks: Sparkles,
 };
 
 const REGION_NL_LABELS: Record<RegionFilter, string> = {
@@ -239,6 +254,8 @@ function resolveBootFromLocation(
   gauntletQueue: GameId[] | null;
   gauntletMode: GauntletMode;
   initialStaticChallenge: string | null;
+  initialCustomPlaylist: string | null;
+  openPlaylistBuilder: boolean;
   activeTypingQuiz: {
     mode: TypingQuizMode;
     scope: TypingQuizScope;
@@ -282,6 +299,8 @@ function resolveBootFromLocation(
     gauntletQueue: null as GameId[] | null,
     gauntletMode: 'full' as GauntletMode,
     initialStaticChallenge: parsed.staticChallengeToken,
+    initialCustomPlaylist: parsed.customPlaylistToken,
+    openPlaylistBuilder: parsed.openPlaylistBuilder,
     activeTypingQuiz,
     showPassport: parsed.passport && !activeTypingQuiz,
     langOverride: parsed.langOverride,
@@ -378,6 +397,12 @@ export default function App() {
   const [initialStaticChallenge, setInitialStaticChallenge] = useState<string | null>(
     initialBoot.initialStaticChallenge
   );
+  const [initialCustomPlaylist, setInitialCustomPlaylist] = useState<string | null>(
+    initialBoot.initialCustomPlaylist
+  );
+  const [openPlaylistBuilder, setOpenPlaylistBuilder] = useState<boolean>(
+    initialBoot.openPlaylistBuilder
+  );
   const [activeTypingQuiz, setActiveTypingQuiz] = useState<{
     mode: TypingQuizMode;
     scope: TypingQuizScope;
@@ -387,6 +412,14 @@ export default function App() {
   const [passportSummary, setPassportSummary] = useState(() => getPassportQuickSummary());
   const [hubCategory, setHubCategory] = useState<GameCategoryFilter>('all');
   const [showGlobalStats, setShowGlobalStats] = useState(false);
+  const [statsInitialTab, setStatsInitialTab] = useState<'overview' | 'ranks'>('overview');
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [progressionVersion, setProgressionVersion] = useState(0);
+  const [milestoneToast, setMilestoneToast] = useState<{
+    title: string;
+    subtitle: string;
+    kind: 'rank' | 'badge';
+  } | null>(null);
   const hasMountedRouteRef = useRef(false);
   const skipNextPushRef = useRef(false);
 
@@ -395,7 +428,10 @@ export default function App() {
 
   // Keep Atlas Passport summary live when any country game or typing quiz records mastery
   useEffect(() => {
-    const refreshPassport = () => setPassportSummary(getPassportQuickSummary());
+    const refreshPassport = () => {
+      setPassportSummary(getPassportQuickSummary());
+      setProgressionVersion((v) => v + 1);
+    };
     window.addEventListener('dailyglobe:passport-updated', refreshPassport);
     return () => window.removeEventListener('dailyglobe:passport-updated', refreshPassport);
   }, []);
@@ -409,6 +445,38 @@ export default function App() {
     }
   }, [isDark]);
 
+  // Global '?' Keyboard Shortcuts modal toggle (ignores active text inputs)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === '?') {
+        e.preventDefault();
+        setShowShortcutsModal((prev) => !prev);
+      } else if (e.key === 'Escape' && showShortcutsModal) {
+        setShowShortcutsModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showShortcutsModal]);
+
+  // Auto-dismiss milestone toast
+  useEffect(() => {
+    if (!milestoneToast) return;
+    const timer = window.setTimeout(() => setMilestoneToast(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [milestoneToast]);
+
   // Close summary modal on Escape
   useGameHotkeys({
     enabled: Boolean(summaryModalMode),
@@ -419,9 +487,10 @@ export default function App() {
   useEffect(() => {
     if (!hasMountedRouteRef.current) {
       hasMountedRouteRef.current = true;
-      // Preserve incoming challenge query params on first paint; otherwise normalize clean path
+      // Preserve incoming challenge/playlist query params on first paint; otherwise normalize clean path
       if (
         !initialBoot.initialStaticChallenge &&
+        !initialBoot.initialCustomPlaylist &&
         !initialBoot.activeSession?.spoordleChallenge &&
         !initialBoot.activeTypingQuiz?.challenge
       ) {
@@ -462,6 +531,8 @@ export default function App() {
       setGauntletQueue(boot.gauntletQueue);
       setGauntletMode(boot.gauntletMode);
       setInitialStaticChallenge(boot.initialStaticChallenge);
+      setInitialCustomPlaylist(boot.initialCustomPlaylist);
+      setOpenPlaylistBuilder(boot.openPlaylistBuilder);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -542,6 +613,65 @@ export default function App() {
     [dailyProgress, today]
   );
   const streak = streakInfo.current;
+
+  const progression = useMemo(
+    () =>
+      evaluateProgression({
+        dailyProgress,
+        stats: computeGlobalStats(dailyProgress, today),
+        passport: loadAtlasPassport(),
+        meta: loadMilestoneMeta(),
+        todayStr: today,
+      }),
+    [dailyProgress, today, passportSummary.discoveredCount, progressionVersion]
+  );
+
+  const openStatsTab = (tab: 'overview' | 'ranks') => {
+    setStatsInitialTab(tab);
+    setShowGlobalStats(true);
+  };
+
+  const evaluateAndCelebrateMilestones = (nextProgress: DailyProgressMap) => {
+    const summary = evaluateProgression({
+      dailyProgress: nextProgress,
+      stats: computeGlobalStats(nextProgress, today),
+      passport: loadAtlasPassport(),
+      meta: loadMilestoneMeta(),
+      todayStr: today,
+    });
+    const { newBadges, rankedUpTo } = claimNewMilestones(summary);
+    setProgressionVersion((v) => v + 1);
+    if (rankedUpTo) {
+      playRankUp(prefs.soundEnabled);
+      setMilestoneToast({
+        kind: 'rank',
+        title:
+          prefs.lang === 'nl'
+            ? `Rang omhoog · Level ${rankedUpTo.level}`
+            : `Rank Up · Level ${rankedUpTo.level}`,
+        subtitle: prefs.lang === 'nl' ? rankedUpTo.titleNl : rankedUpTo.titleEn,
+      });
+    } else if (newBadges.length > 0) {
+      playRankUp(prefs.soundEnabled);
+      const first = newBadges[0];
+      setMilestoneToast({
+        kind: 'badge',
+        title:
+          prefs.lang === 'nl'
+            ? newBadges.length > 1
+              ? `${newBadges.length} Badges ontgrendeld!`
+              : 'Badge ontgrendeld!'
+            : newBadges.length > 1
+              ? `${newBadges.length} Badges Unlocked!`
+              : 'Badge Unlocked!',
+        subtitle: prefs.lang === 'nl' ? first.titleNl : first.titleEn,
+      });
+    }
+  };
+
+  const handleToggleHardMode = () => {
+    updatePrefs({ hardMode: !prefs.hardMode });
+  };
 
   // Lightweight daily metadata (zero heavy route/country imports on the landing bundle)
   const todaySpoordleDayNum = useMemo(() => getSpoordleDayNumber(today), [today]);
@@ -720,6 +850,10 @@ export default function App() {
     maxScore: number,
     emojiRows: string[]
   ) => {
+    const isHard = Boolean(prefs.hardMode);
+    if (isHard) {
+      recordHardModeClear(gameId);
+    }
     const updated = saveDailyResult({
       gameId,
       date: dateKey,
@@ -728,14 +862,19 @@ export default function App() {
       maxScore,
       emojiRows,
       completedAt: Date.now(),
+      hardMode: isHard,
     });
     setDailyProgress(updated);
+    evaluateAndCelebrateMilestones(updated);
   };
 
   const handleGameComplete = (score: number, maxScore: number, emojiRows: string[]) => {
     if (!activeSession) return;
     if (activeSession.dateKey) {
       syncGameResultForDate(activeSession.gameId, activeSession.dateKey, score, maxScore, emojiRows);
+    } else if (prefs.hardMode) {
+      recordHardModeClear(activeSession.gameId);
+      evaluateAndCelebrateMilestones(dailyProgress);
     }
   };
 
@@ -828,6 +967,11 @@ export default function App() {
       statsSummary: getStatsForGame(activeSession.gameId),
     };
 
+    const hardModeProps = {
+      hardMode: Boolean(prefs.hardMode),
+      onToggleHardMode: handleToggleHardMode,
+    };
+
     switch (activeSession.gameId) {
       case 'spoordle':
         return (
@@ -844,15 +988,15 @@ export default function App() {
           />
         );
       case 'silhouette':
-        return <SilhouetteGame key={sessionKey} {...commonProps} />;
+        return <SilhouetteGame key={sessionKey} {...commonProps} {...hardModeProps} />;
       case 'heatmap':
         return <HeatMapGame key={sessionKey} {...commonProps} />;
       case 'borderroute':
         return <BorderRouteGame key={sessionKey} {...commonProps} />;
       case 'flagreveal':
-        return <FlagRevealGame key={sessionKey} {...commonProps} />;
+        return <FlagRevealGame key={sessionKey} {...commonProps} {...hardModeProps} />;
       case 'pinpointer':
-        return <MapPinpointerGame key={sessionKey} {...commonProps} />;
+        return <MapPinpointerGame key={sessionKey} {...commonProps} {...hardModeProps} />;
       case 'geogrid':
         return <GeoGridGame key={sessionKey} {...commonProps} />;
       case 'capitaldeduction':
@@ -866,23 +1010,25 @@ export default function App() {
       case 'capitalsprint':
         return <CapitalSprintGame key={sessionKey} {...commonProps} />;
       case 'stationpinpointer':
-        return <StationPinpointerGame key={sessionKey} {...commonProps} />;
+        return <StationPinpointerGame key={sessionKey} {...commonProps} {...hardModeProps} />;
       case 'coordduel':
         return <CoordDuelGame key={sessionKey} {...commonProps} />;
       case 'climatedetective':
         return <ClimateDetectiveGame key={sessionKey} {...commonProps} />;
       case 'physicalatlas':
-        return <PhysicalAtlasGame key={sessionKey} {...commonProps} />;
+        return <PhysicalAtlasGame key={sessionKey} {...commonProps} {...hardModeProps} />;
       case 'antipode':
-        return <AntipodeGame key={sessionKey} {...commonProps} />;
+        return <AntipodeGame key={sessionKey} {...commonProps} {...hardModeProps} />;
       case 'nlwater':
-        return <NlWaterGame key={sessionKey} {...commonProps} />;
+        return <NlWaterGame key={sessionKey} {...commonProps} {...hardModeProps} />;
       case 'nlprovinces':
-        return <NlProvincesGame key={sessionKey} {...commonProps} />;
+        return <NlProvincesGame key={sessionKey} {...commonProps} {...hardModeProps} />;
+      case 'landmarks':
+        return <WorldLandmarksGame key={sessionKey} {...commonProps} {...hardModeProps} />;
     }
   };
 
-  // Show all 19 games in 'All', or filter cleanly by category
+  // Show all 20 games in 'All', or filter cleanly by category
   const filteredSuitePool =
     hubCategory === 'all'
       ? GAMES_CATALOG
@@ -1105,7 +1251,14 @@ export default function App() {
             profile={profile}
             onUpdateProfile={handleUpdateProfile}
             initialStaticChallengeToken={initialStaticChallenge}
-            onClearInitialStaticChallenge={() => setInitialStaticChallenge(null)}
+            initialCustomPlaylistToken={initialCustomPlaylist}
+            initialOpenPlaylistBuilder={openPlaylistBuilder}
+            onClearInitialStaticChallenge={() => {
+              setInitialStaticChallenge(null);
+              setInitialCustomPlaylist(null);
+              setOpenPlaylistBuilder(false);
+            }}
+            onPlaylistCompleted={() => evaluateAndCelebrateMilestones(dailyProgress)}
           />
         ) : (
           /* DAILY HUB DASHBOARD */
@@ -1159,11 +1312,30 @@ export default function App() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {/* Explorer Rank & Badges Chip */}
+                <button
+                  type="button"
+                  data-testid="explorer-rank-btn"
+                  onClick={() => openStatsTab('ranks')}
+                  title={
+                    prefs.lang === 'nl'
+                      ? `${progression.rank.titleNl} · ${progression.xp} XP · ${progression.unlockedCount}/${progression.totalBadges} badges`
+                      : `${progression.rank.titleEn} · ${progression.xp} XP · ${progression.unlockedCount}/${progression.totalBadges} badges`
+                  }
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-2.5 text-xs font-semibold text-[#0F1B2D] transition-colors hover:border-[#003082] hover:bg-[#EEF3FA] whitespace-nowrap dark:border-[#334155] dark:bg-[#151F32] dark:text-[#F1F5F9] dark:hover:border-[#FFC917] dark:hover:bg-[#1E293B]"
+                >
+                  <Award className="h-3.5 w-3.5 text-[#D97706] dark:text-[#FFC917]" aria-hidden="true" />
+                  <span className="font-mono tabular-nums">L{progression.rank.level}</span>
+                  <span className="hidden lg:inline">
+                    {prefs.lang === 'nl' ? progression.rank.titleNl : progression.rank.titleEn}
+                  </span>
+                </button>
+
                 {/* Compact Global Statistics & Recovery Code Button */}
                 <button
                   type="button"
                   data-testid="global-stats-btn"
-                  onClick={() => setShowGlobalStats(true)}
+                  onClick={() => openStatsTab('overview')}
                   className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-2.5 text-xs font-semibold text-[#003082] transition-colors hover:bg-[#EEF3FA] whitespace-nowrap dark:border-[#334155] dark:bg-[#151F32] dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
                 >
                   <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1242,6 +1414,18 @@ export default function App() {
                   ) : (
                     <VolumeX className="h-3.5 w-3.5 text-[#94A3B8]" />
                   )}
+                </button>
+
+                {/* Keyboard Shortcuts Modal Button (?) */}
+                <button
+                  type="button"
+                  data-testid="shortcuts-help-btn"
+                  aria-label={prefs.lang === 'nl' ? 'Sneltoetsen (?)' : 'Keyboard shortcuts (?)'}
+                  title={prefs.lang === 'nl' ? 'Sneltoetsen (?)' : 'Keyboard shortcuts (?)'}
+                  onClick={() => setShowShortcutsModal(true)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#D4DCE6] bg-white text-[#334155] hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#151F32] dark:text-[#E2E8F0] dark:hover:bg-[#1E293B]"
+                >
+                  <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
 
                 {/* Compact PWA Install Button (only visible when installable) */}
@@ -1762,13 +1946,14 @@ export default function App() {
         </Suspense>
       </main>
 
-      {/* Global Statistics, Streak Freeze & Static Backup Modal */}
+      {/* Global Statistics, Explorer Ranks, Streak Freeze & Static Backup Modal */}
       {showGlobalStats && (
         <Suspense fallback={null}>
           <GlobalStatsModal
             lang={prefs.lang}
             dailyProgress={dailyProgress}
             today={today}
+            initialTab={statsInitialTab}
             onClose={() => setShowGlobalStats(false)}
             onOpenPassport={() => {
               setShowGlobalStats(false);
@@ -1781,9 +1966,120 @@ export default function App() {
               setPrefs(data.prefs ?? loadPrefs());
               setProfile(data.profile ?? loadProfile());
               setPassportSummary(getPassportQuickSummary());
+              setProgressionVersion((v) => v + 1);
             }}
           />
         </Suspense>
+      )}
+
+      {/* Keyboard Shortcuts Modal (?) */}
+      {showShortcutsModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={prefs.lang === 'nl' ? 'Sneltoetsen' : 'Keyboard Shortcuts'}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1B2D]/45 p-4 backdrop-blur-xs"
+          onClick={() => setShowShortcutsModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#D4DCE6] bg-white p-6 shadow-xl dark:border-[#243247] dark:bg-[#111B2E]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Keyboard className="h-5 w-5 text-[#003082] dark:text-[#FFC917]" aria-hidden="true" />
+                <h2 className="font-display text-lg font-bold text-[#0F1B2D] dark:text-white">
+                  {prefs.lang === 'nl' ? 'Sneltoetsen' : 'Keyboard Shortcuts'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label={prefs.lang === 'nl' ? 'Sluiten' : 'Close'}
+                onClick={() => setShowShortcutsModal(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#526075] hover:bg-[#F1F4F8] dark:text-[#94A3B8] dark:hover:bg-[#1E293B]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2.5 text-sm">
+              {[
+                {
+                  key: 'Enter',
+                  en: 'Confirm pin / submit guess / next round',
+                  nl: 'Bevestig pin / verstuur gok / volgende ronde',
+                },
+                {
+                  key: '1 – 4',
+                  en: 'Select multiple-choice answers quickly',
+                  nl: 'Kies direct meerkeuze-antwoorden',
+                },
+                {
+                  key: 'H',
+                  en: 'Reveal a hint (when available in Normal mode)',
+                  nl: 'Toon een hint (indien beschikbaar in Normale modus)',
+                },
+                {
+                  key: 'Esc',
+                  en: 'Close open modals or return from dialogs',
+                  nl: 'Sluit geopende vensters of dialogen',
+                },
+                {
+                  key: '?',
+                  en: 'Open or close this shortcuts guide',
+                  nl: 'Open of sluit dit sneltoetsen-overzicht',
+                },
+              ].map((item) => (
+                <div
+                  key={item.key}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E7EE] bg-[#F8FAFC] px-3 py-2 dark:border-[#1E293B] dark:bg-[#0D1627]"
+                >
+                  <span className="text-xs text-[#334155] dark:text-[#CBD5E1]">
+                    {prefs.lang === 'nl' ? item.nl : item.en}
+                  </span>
+                  <kbd className="shrink-0 rounded-md border border-[#CBD5E1] bg-white px-2 py-0.5 font-mono text-xs font-semibold text-[#003082] dark:border-[#334155] dark:bg-[#151F32] dark:text-[#FFC917]">
+                    {item.key}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Milestone / Rank-Up Celebration Toast */}
+      {milestoneToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="milestone-toast"
+          className="fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-3 rounded-2xl border border-[#F5B700]/60 bg-[#003082] px-4 py-3 text-white shadow-xl dark:border-[#FFC917]/60 dark:bg-[#111B2E]"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFC917] text-[#0F1B2D]">
+            {milestoneToast.kind === 'rank' ? (
+              <Trophy className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Award className="h-5 w-5" aria-hidden="true" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-bold tracking-wide text-[#FFC917] uppercase">
+              {milestoneToast.title}
+            </p>
+            <p className="truncate font-display text-sm font-bold text-white">
+              {milestoneToast.subtitle}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setMilestoneToast(null);
+              openStatsTab('ranks');
+            }}
+            className="shrink-0 rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/25"
+          >
+            {prefs.lang === 'nl' ? 'Bekijk' : 'View'}
+          </button>
+        </div>
       )}
 
       {/* Mini Daily 5 & Full Daily Gauntlet Combined Summary Modal */}

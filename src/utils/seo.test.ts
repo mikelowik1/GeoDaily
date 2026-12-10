@@ -24,6 +24,8 @@ test('buildPageSeoMeta generates properly sized titles, descriptions & clean pat
     { section: 'hub', gameId: 'spoordle', lang: 'en' },
     { section: 'hub', gameId: 'nlwater', lang: 'nl' },
     { section: 'hub', gameId: 'nlprovinces', lang: 'nl' },
+    { section: 'hub', gameId: 'landmarks', lang: 'nl' },
+    { section: 'hub', gameId: 'landmarks', lang: 'en' },
     { section: 'hub', gameId: 'climatedetective', lang: 'nl' },
     { section: 'hub', gameId: 'antipode', lang: 'en' },
   ];
@@ -57,15 +59,20 @@ test('Clean path router parses clean landing routes, legacy query params, and st
   assert.equal(getGamePath('spoordle'), '/spoor-dle');
   assert.equal(getGamePath('nlwater'), '/nl-wateren');
   assert.equal(getGamePath('nlprovinces'), '/nl-provincies');
+  assert.equal(getGamePath('landmarks'), '/wereldwonderen');
   assert.equal(getSectionPath('friends'), '/vrienden');
 
   assert.equal(parseRouteFromLocation('/spoor-dle', '').gameId, 'spoordle');
   assert.equal(parseRouteFromLocation('/nl-wateren', '').gameId, 'nlwater');
   assert.equal(parseRouteFromLocation('/nl-provincies', '').gameId, 'nlprovinces');
+  assert.equal(parseRouteFromLocation('/wereldwonderen', '').gameId, 'landmarks');
   assert.equal(parseRouteFromLocation('/klimaatdetective', '').gameId, 'climatedetective');
   assert.equal(parseRouteFromLocation('/oefenen', '').section, 'practice');
   assert.equal(parseRouteFromLocation('/archief', '').section, 'archive');
   assert.equal(parseRouteFromLocation('/vrienden', '').section, 'friends');
+  assert.equal(parseRouteFromLocation('/playlist', '').section, 'friends');
+  assert.equal(parseRouteFromLocation('/playlist', '').openPlaylistBuilder, true);
+  assert.equal(parseRouteFromLocation('/afspeellijst', '').openPlaylistBuilder, true);
   assert.equal(parseRouteFromLocation('/kleine-daily', '').miniDaily, true);
   assert.equal(parseRouteFromLocation('/paspoort', '').passport, true);
   assert.equal(parseRouteFromLocation('/passport', '').passport, true);
@@ -76,6 +83,7 @@ test('Clean path router parses clean landing routes, legacy query params, and st
   assert.equal(parseRouteFromLocation('/', '?section=archive&lang=en').section, 'archive');
   assert.equal(parseRouteFromLocation('/', '?section=archive&lang=en').langOverride, 'en');
   assert.equal(parseRouteFromLocation('/vrienden', '?challenge=abc123').staticChallengeToken, 'abc123');
+  assert.equal(parseRouteFromLocation('/vrienden', '?playlist=plXYZ').customPlaylistToken, 'plXYZ');
 });
 
 test('Streak Freeze automatically protects 1 missed day per week after 5 consecutive active days', () => {
@@ -112,7 +120,7 @@ test('Streak Freeze automatically protects 1 missed day per week after 5 consecu
   assert.ok(ics.includes('https://dailyglobe.nl/'));
 });
 
-test('index.html has valid Schema.org JSON-LD (19 games), OpenGraph, Twitter, canonical, and PWA meta tags', () => {
+test('index.html has valid Schema.org JSON-LD (20 games), OpenGraph, Twitter, canonical, and PWA meta tags', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf-8');
 
   assert.ok(html.includes('<link rel="canonical" href="https://dailyglobe.nl/" />'));
@@ -135,7 +143,7 @@ test('index.html has valid Schema.org JSON-LD (19 games), OpenGraph, Twitter, ca
   assert.ok(types.has('ItemList'));
   assert.ok(types.has('FAQPage'));
   const itemList = parsed['@graph'].find((n) => n['@type'] === 'ItemList');
-  assert.equal(itemList?.numberOfItems, 19);
+  assert.equal(itemList?.numberOfItems, 20);
 });
 
 test('AI agent rules, robots.txt, llms.txt, llms-full.txt, _redirects, and sitemap.xml are complete and valid', () => {
@@ -176,6 +184,8 @@ test('AI agent rules, robots.txt, llms.txt, llms-full.txt, _redirects, and sitem
   assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/spoor-dle</loc>'));
   assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/nl-wateren</loc>'));
   assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/nl-provincies</loc>'));
+  assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/wereldwonderen</loc>'));
+  assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/playlist</loc>'));
   assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/vlaggen-quiz</loc>'));
   assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/paspoort</loc>'));
   assert.ok(sitemap.includes('<loc>https://dailyglobe.nl/llms.txt</loc>'));

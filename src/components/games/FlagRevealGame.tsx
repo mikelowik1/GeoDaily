@@ -22,11 +22,13 @@ interface FlagRevealGameProps {
   lang: Lang;
   colorblind: boolean;
   soundEnabled: boolean;
+  hardMode?: boolean;
+  onToggleHardMode?: () => void;
   onBack: () => void;
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
   singleRoundMode?: boolean;
   onMultiplayerSubmit?: (payload: { guessesCount: number; solved: boolean; score: number }) => void;
@@ -41,6 +43,8 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
   lang,
   colorblind,
   soundEnabled,
+  hardMode = false,
+  onToggleHardMode,
   onBack,
   onComplete,
   onPlayNewSeed,
@@ -68,6 +72,7 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
   const solved = guesses.some((g) => g.isCorrect);
   const failed = !solved && guesses.length >= MAX_GUESSES;
   const done = solved || failed;
+  const hardModeLocked = guesses.length > 0;
 
   // Start with 1 tile revealed; each wrong guess reveals 1 more tile; done reveals all 6
   const revealedTileSet = useMemo(() => {
@@ -136,7 +141,7 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
               '⬜'.repeat(Math.max(0, MAX_GUESSES - guesses.length)),
           ],
           shareText: buildEmojiShareCard({
-            gameName: lang === 'nl' ? 'Vlag Onthullen' : 'Flag Reveal',
+            gameName: `${lang === 'nl' ? 'Vlag Onthullen' : 'Flag Reveal'}${hardMode ? ' 🔥 Hard' : ''}`,
             dateLabel: modeLabel,
             score: finalScore,
             maxScore: 1000,
@@ -159,7 +164,11 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
           {done && <span className="font-semibold text-[#003082] dark:text-[#93C5FD]">{targetName}</span>}
         </div>
 
-        <div className="relative mx-auto aspect-[3/2] w-full max-w-[460px] overflow-hidden rounded-xl border border-[#CBD5E1] bg-[#E2E8F0] shadow-xs dark:border-[#334155] dark:bg-[#1E293B]">
+        <div
+          className={`relative mx-auto aspect-[3/2] w-full max-w-[460px] overflow-hidden rounded-xl border border-[#CBD5E1] bg-[#E2E8F0] shadow-xs transition-all duration-300 dark:border-[#334155] dark:bg-[#1E293B] ${
+            hardMode && !done ? 'grayscale contrast-110' : ''
+          }`}
+        >
           <SvgFlag iso2={target.iso2} title={done ? targetName : 'Hidden mystery flag'} />
 
           {/* 3x2 animated tile mask */}
@@ -228,10 +237,10 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
                   }`}
                 >
                   {g.isCorrect
-                    ? lang === 'nl'
-                      ? '✓ Correct'
-                      : '✓ Correct'
-                    : `${g.distanceKm.toLocaleString()} km · ${g.bearing.arrow} ${g.bearing.cardinal} · ${g.proximity}%`}
+                    ? '✓ Correct'
+                    : hardMode
+                      ? `${g.distanceKm.toLocaleString()} km · ${g.proximity}%`
+                      : `${g.distanceKm.toLocaleString()} km · ${g.bearing.arrow} ${g.bearing.cardinal} · ${g.proximity}%`}
                 </span>
               </div>
             );
@@ -254,6 +263,9 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
       onNextGauntlet={onNextGauntlet}
       gauntletProgress={gauntletProgress}
       statsSummary={statsSummary}
+      hardMode={hardMode}
+      hardModeLocked={hardModeLocked}
+      onToggleHardMode={onToggleHardMode}
     >
       {body}
     </GameShell>

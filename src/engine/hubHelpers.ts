@@ -29,7 +29,7 @@ export function isDutchGame(gameId: GameId): boolean {
 }
 
 const MINI_DAILY_BUCKETS: readonly (readonly GameId[])[] = [
-  ['pinpointer', 'physicalatlas', 'stationpinpointer', 'antipode', 'nlwater', 'nlprovinces'],
+  ['pinpointer', 'physicalatlas', 'stationpinpointer', 'antipode', 'nlwater', 'nlprovinces', 'landmarks'],
   ['silhouette', 'heatmap', 'borderroute', 'neighborrush'],
   ['coordduel', 'distanceduel', 'higherlower'],
   ['climatedetective', 'flagreveal', 'capitaldeduction'],

@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { geoInterpolate, geoNaturalEarth1, geoPath } from 'd3-geo';
 import { ArrowRight, HelpCircle, MapPin, Mountain } from 'lucide-react';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
 import { PhysicalCategory } from '../../data/realGeoData';
@@ -11,10 +10,9 @@ import {
   generatePhysicalAtlasRounds,
   scorePhysicalFeatureDistance,
 } from '../../engine/realGeoLogic';
-import { getWorldFeatures } from '../../utils/worldGeo';
 import { GameResultSummary, GameShell } from '../GameShell';
-import { ZoomableSvgMap } from '../ZoomableSvgMap';
-import { playMiss, playSuccess } from '../../utils/sound';
+import { WorldLeafletPinMap } from '../WorldLeafletPinMap';
+import { playBullseye, playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 
 interface PhysicalAtlasGameProps {
@@ -24,11 +22,13 @@ interface PhysicalAtlasGameProps {
   lang: Lang;
   colorblind: boolean;
   soundEnabled: boolean;
+  hardMode?: boolean;
+  onToggleHardMode?: () => void;
   onBack: () => void;
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
   singleRoundMode?: boolean;
   onMultiplayerSubmit?: (payload: {
@@ -62,6 +62,8 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
   lang,
   colorblind,
   soundEnabled,
+  hardMode = false,
+  onToggleHardMode,
   onBack,
   onComplete,
   onPlayNewSeed,
@@ -87,51 +89,17 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
   const [finished, setFinished] = useState(false);
 
   const current = features[roundIdx];
-  const worldFeatures = useMemo(() => getWorldFeatures(), []);
-
-  const projection = useMemo(() => {
-    if (region === 'Europe') {
-      return geoNaturalEarth1().center([14, 52]).scale(640).translate([430, 220]);
-    }
-    return geoNaturalEarth1().scale(158).translate([430, 225]);
-  }, [region]);
-
-  const mapPaths = useMemo(() => {
-    const pathGen = geoPath(projection);
-    return worldFeatures.map((f) => ({
-      id: f.featureKey,
-      d: pathGen(f) ?? '',
-    }));
-  }, [worldFeatures, projection]);
-
-  const buildParallel = (lat: number): string => {
-    const pts: string[] = [];
-    for (let lon = -179; lon <= 179; lon += 5) {
-      const p = projection([lon, lat]);
-      if (p) pts.push(`${pts.length === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`);
-    }
-    return pts.join(' ');
-  };
-
-  const equatorLine = useMemo(() => buildParallel(0), [projection]);
-  const tropicNLine = useMemo(() => buildParallel(23.44), [projection]);
-  const tropicSLine = useMemo(() => buildParallel(-23.44), [projection]);
-
-  const handleMapClick = (mapX: number, mapY: number) => {
-    if (revealed) return;
-    const inverted = projection.invert?.([mapX, mapY]);
-    if (inverted && Number.isFinite(inverted[0]) && Number.isFinite(inverted[1])) {
-      setPinCoords([inverted[0], inverted[1]]);
-    }
-  };
+  const hardModeLocked = roundIdx > 0 || revealed || results.length > 0;
 
   const handleLockPin = () => {
     if (!pinCoords || revealed || !current) return;
     const [pinLon, pinLat] = pinCoords;
     const distanceKm = haversineKm(pinLat, pinLon, current.lat, current.lon);
-    const score = scorePhysicalFeatureDistance(distanceKm, region, hintUsed);
+    const effectiveHint = hardMode ? false : hintUsed;
+    const score = scorePhysicalFeatureDistance(distanceKm, region, effectiveHint);
 
-    if (score >= 650) playSuccess(soundEnabled);
+    if (distanceKm <= 60) playBullseye(soundEnabled);
+    else if (score >= 650) playSuccess(soundEnabled);
     else playMiss(soundEnabled);
 
     setRevealed(true);
@@ -175,7 +143,7 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
 
   useGameHotkeys({
     enabled: !finished,
-    onHint: !hintUsed && !revealed ? () => setHintUsed(true) : undefined,
+    onHint: !hintUsed && !revealed && !hardMode ? () => setHintUsed(true) : undefined,
     onEnter: !revealed
       ? pinCoords
         ? handleLockPin
@@ -185,26 +153,12 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
         : undefined,
   });
 
-  const geodesicPath = useMemo(() => {
-    if (!revealed || !pinCoords || !current) return '';
-    const interp = geoInterpolate(pinCoords, [current.lon, current.lat]);
-    const pts: string[] = [];
-    for (let i = 0; i <= 32; i++) {
-      const p = projection(interp(i / 32));
-      if (p) pts.push(`${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`);
-    }
-    return pts.join(' ');
-  }, [revealed, pinCoords, current, projection]);
-
-  const projectedPin = pinCoords ? projection(pinCoords) : null;
-  const projectedTarget = current ? projection([current.lon, current.lat]) : null;
-
   const currentDistance =
     pinCoords && current
       ? haversineKm(pinCoords[1], pinCoords[0], current.lat, current.lon)
       : 0;
   const currentRoundScore = pinCoords
-    ? scorePhysicalFeatureDistance(currentDistance, region, hintUsed)
+    ? scorePhysicalFeatureDistance(currentDistance, region, hardMode ? false : hintUsed)
     : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
@@ -231,7 +185,7 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
           return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km`;
         }),
         shareText: buildEmojiShareCard({
-          gameName: lang === 'nl' ? 'Fysische Atlas' : 'Physical Atlas',
+          gameName: `${lang === 'nl' ? 'Fysische Atlas' : 'Physical Atlas'}${hardMode ? ' 🔥 Hard' : ''}`,
           dateLabel: modeLabel,
           score: totalScore,
           maxScore,
@@ -250,6 +204,7 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
   if (!current) return null;
 
   const catLabel = CATEGORY_LABELS[current.category][lang];
+  const featureName = lang === 'nl' ? current.nameNl : current.nameEn;
 
   const content = (
     <div className="space-y-4">
@@ -266,10 +221,10 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
             </span>
           </div>
           <h2 className="mt-1 font-display text-2xl font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
-            {lang === 'nl' ? current.nameNl : current.nameEn}
+            {featureName}
           </h2>
           <div className="mt-1.5">
-            {!hintUsed && !revealed ? (
+            {!revealed && !hintUsed && !hardMode ? (
               <button
                 type="button"
                 onClick={() => setHintUsed(true)}
@@ -282,11 +237,11 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
                     : 'Show physical clue (-100 pts)'}
                 </span>
               </button>
-            ) : (
+            ) : revealed || (hintUsed && !hardMode) ? (
               <p className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
                 {lang === 'nl' ? current.hintNl : current.hintEn}
               </p>
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -326,128 +281,47 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
         </div>
       </div>
 
-      {/* Zoomable Label-Free Physical World Map */}
+      {/* Crisp Label-Free CARTO Leaflet Physical Map */}
       <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5] dark:border-[#243248] dark:bg-[#0E1E36]">
-        <ZoomableSvgMap
-          width={860}
-          height={440}
-          svgClassName="h-[320px] w-full sm:h-[430px]"
-          ariaLabel="Label-free map for locating physical geography features"
-            lang={lang}
-            maxScale={12}
-            resetKey={`${seed}-${region}-${roundIdx}`}
-            cursorClass={revealed ? 'cursor-default' : 'cursor-crosshair'}
-            testId="physicalatlas-map"
-            onMapClick={handleMapClick}
-          >
-            {({ scale }) => {
-              const strokeFactor = 1 / Math.pow(scale, 0.7);
-              const markerFactor = 1 / Math.pow(scale, 0.75);
-              return (
-                <>
-                  {/* Subtle Latitude Belts */}
-                  {region !== 'Europe' && (
-                    <>
-                      <path
-                        d={equatorLine}
-                        fill="none"
-                        stroke="#94A3B8"
-                        strokeWidth={0.85 * strokeFactor}
-                        strokeDasharray={`${4 * strokeFactor} ${4 * strokeFactor}`}
-                        opacity="0.65"
-                      />
-                      <path
-                        d={tropicNLine}
-                        fill="none"
-                        stroke="#94A3B8"
-                        strokeWidth={0.65 * strokeFactor}
-                        strokeDasharray={`${3 * strokeFactor} ${5 * strokeFactor}`}
-                        opacity="0.45"
-                      />
-                      <path
-                        d={tropicSLine}
-                        fill="none"
-                        stroke="#94A3B8"
-                        strokeWidth={0.65 * strokeFactor}
-                        strokeDasharray={`${3 * strokeFactor} ${5 * strokeFactor}`}
-                        opacity="0.45"
-                      />
-                    </>
-                  )}
+        <WorldLeafletPinMap
+          lang={lang}
+          region={region}
+          defaultStyle="voyager"
+          allowStyleToggle={true}
+          showEquator={region !== 'Europe' && !hardMode}
+          showTropics={region !== 'Europe' && !hardMode}
+          pinCoords={pinCoords}
+          targetCoords={[current.lon, current.lat]}
+          targetLabel={featureName}
+          revealed={revealed}
+          resetKey={`${seed}-${region}-${roundIdx}`}
+          userPinColor={userPinColor}
+          targetPinColor={targetPinColor}
+          onPickCoords={setPinCoords}
+          ariaLabel="Label-free CARTO map for locating physical geography features"
+          testId="physicalatlas-map"
+        />
 
-                  {/* Base Land Polygons */}
-                  {mapPaths.map((p) => (
-                    <path
-                      key={p.id}
-                      d={p.d}
-                      className="fill-[#F9FAFB] stroke-[#B6C4D4] dark:fill-[#1B2A41] dark:stroke-[#334155]"
-                      strokeWidth={0.7 * strokeFactor}
-                    />
-                  ))}
-
-                  {/* Geodesic Arc on Reveal */}
-                  {revealed && geodesicPath && (
-                    <path
-                      d={geodesicPath}
-                      fill="none"
-                      className="stroke-[#003082] dark:stroke-[#FFC917]"
-                      strokeWidth={2.5 * markerFactor}
-                      strokeDasharray={`${6 * markerFactor} ${4 * markerFactor}`}
-                    />
-                  )}
-
-                  {/* Player Pin */}
-                  {projectedPin && (
-                    <g transform={`translate(${projectedPin[0]}, ${projectedPin[1]})`}>
-                      <circle
-                        r={7 * markerFactor}
-                        fill={userPinColor}
-                        stroke="#FFFFFF"
-                        strokeWidth={2.4 * markerFactor}
-                      />
-                    </g>
-                  )}
-
-                  {/* True Physical Feature Marker */}
-                  {revealed && projectedTarget && (
-                    <g transform={`translate(${projectedTarget[0]}, ${projectedTarget[1]})`}>
-                      <circle r={11.5 * markerFactor} fill={targetPinColor} opacity="0.25" />
-                      <circle
-                        r={6.5 * markerFactor}
-                        fill={targetPinColor}
-                        stroke="#FFFFFF"
-                        strokeWidth={2.2 * markerFactor}
-                      />
-                    </g>
-                  )}
-                </>
-              );
-            }}
-          </ZoomableSvgMap>
-
-          {revealed && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm dark:border-[#243248] dark:bg-[#111B2E]">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
-                  {lang === 'nl' ? 'Afstand tot locatie:' : 'Distance to feature:'}{' '}
-                  <strong className="font-mono text-[#003082] tabular-nums dark:text-[#FFC917]">
-                    {currentDistance.toLocaleString()} km
-                  </strong>
-                </span>
-                <span className="font-mono text-xs text-[#64748B] tabular-nums dark:text-[#94A3B8]">
-                  ({formatLat(current.lat)}, {formatLon(current.lon)})
-                </span>
-              </div>
-              <span
-                className="font-mono font-bold tabular-nums"
-                style={{ color: targetPinColor }}
-              >
-                +{currentRoundScore} pts
+        {revealed && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm dark:border-[#243248] dark:bg-[#111B2E]">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
+                {lang === 'nl' ? 'Afstand tot locatie:' : 'Distance to feature:'}{' '}
+                <strong className="font-mono text-[#003082] tabular-nums dark:text-[#FFC917]">
+                  {currentDistance.toLocaleString()} km
+                </strong>
+              </span>
+              <span className="font-mono text-xs text-[#64748B] tabular-nums dark:text-[#94A3B8]">
+                ({formatLat(current.lat)}, {formatLon(current.lon)})
               </span>
             </div>
-          )}
-        </div>
+            <span className="font-mono font-bold tabular-nums" style={{ color: targetPinColor }}>
+              +{currentRoundScore} pts
+            </span>
+          </div>
+        )}
       </div>
+    </div>
   );
 
   if (singleRoundMode) return content;
@@ -463,6 +337,9 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
       onNextGauntlet={onNextGauntlet}
       gauntletProgress={gauntletProgress}
       statsSummary={statsSummary}
+      hardMode={hardMode}
+      hardModeLocked={hardModeLocked}
+      onToggleHardMode={onToggleHardMode}
     >
       {content}
     </GameShell>
