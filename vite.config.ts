@@ -138,16 +138,16 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\/\/(service\.pdok\.nl|(?:[a-d]\.)?basemaps\.cartocdn\.com|[a-c]\.tile\.openstreetmap\.org)\/.*/i,
+              urlPattern: /^https:\/\/(service\.pdok\.nl|[a-c]\.tile\.openstreetmap\.org)\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'map-tiles-cache-v3',
+                cacheName: 'map-tiles-cache-v4',
                 expiration: {
-                  maxEntries: 360,
+                  maxEntries: 240,
                   maxAgeSeconds: 60 * 60 * 24 * 14,
                 },
                 cacheableResponse: {
-                  statuses: [200],
+                  statuses: [0, 200],
                 },
               },
             },

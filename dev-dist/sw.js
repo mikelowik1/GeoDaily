@@ -81,7 +81,7 @@ define(['./workbox-b1bafff1'], (function (workbox) { 'use strict';
     "revision": "3ca0b8505b4bec776b69afdba2768812"
   }, {
     "url": "index.html",
-    "revision": "0.kc3dv08fp4o"
+    "revision": "0.0bqtq7n1dpo"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
@@ -106,13 +106,13 @@ define(['./workbox-b1bafff1'], (function (workbox) { 'use strict';
       statuses: [0, 200]
     })]
   }), 'GET');
-  workbox.registerRoute(/^https:\/\/(service\.pdok\.nl|[a-d]\.basemaps\.cartocdn\.com|[a-c]\.tile\.openstreetmap\.org)\/.*/i, new workbox.StaleWhileRevalidate({
-    "cacheName": "map-tiles-cache",
+  workbox.registerRoute(/^https:\/\/(service\.pdok\.nl|(?:[a-d]\.)?basemaps\.cartocdn\.com|[a-c]\.tile\.openstreetmap\.org)\/.*/i, new workbox.StaleWhileRevalidate({
+    "cacheName": "map-tiles-cache-v3",
     plugins: [new workbox.ExpirationPlugin({
-      maxEntries: 320,
+      maxEntries: 360,
       maxAgeSeconds: 1209600
     }), new workbox.CacheableResponsePlugin({
-      statuses: [0, 200]
+      statuses: [200]
     })]
   }), 'GET');
 

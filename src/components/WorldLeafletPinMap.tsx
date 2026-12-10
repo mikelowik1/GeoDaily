@@ -33,12 +33,11 @@ interface WorldLeafletPinMapProps {
   className?: string;
 }
 
-type LeafletInternalMap = L.Map & {
-  _animatingZoom?: boolean;
-  _onZoomTransitionEnd?: () => void;
-};
-
-type SetViewResetOptions = L.ZoomPanOptions & { reset?: boolean };
+interface WorldLeafletCanvasProps extends Omit<WorldLeafletPinMapProps, 'defaultStyle'> {
+  basemapStyle: WorldBasemapStyle;
+  isDark: boolean;
+  onToggleStyle: () => void;
+}
 
 const WORLD_CENTER: [number, number] = [20, 10];
 const WORLD_ZOOM = 2;
@@ -97,19 +96,56 @@ function buildGeodesicSegments(
   return segments;
 }
 
-function finishInFlightZoom(map: L.Map): void {
-  const internal = map as LeafletInternalMap;
-  map.stop();
-  if (internal._animatingZoom && typeof internal._onZoomTransitionEnd === 'function') {
-    internal._onZoomTransitionEnd();
+function ringCrossesAntimeridian(ring: readonly number[][]): boolean {
+  for (let i = 1; i < ring.length; i++) {
+    if (Math.abs(ring[i][0] - ring[i - 1][0]) > 180) return true;
   }
+  return false;
 }
 
-export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
+/**
+ * Filters antimeridian-wrapping rings out of Natural Earth 110m polygons so the
+ * offline-only fallback vector layer never renders horizontal streaks across Web Mercator.
+ */
+function buildSafeOfflineFeatures(): GeoJSON.FeatureCollection {
+  const rawFeatures = getWorldFeatures();
+  const safeFeatures: GeoJSON.Feature[] = [];
+
+  for (const feat of rawFeatures) {
+    const geom = feat.geometry;
+    if (!geom) continue;
+    if (geom.type === 'Polygon') {
+      if (!geom.coordinates.some(ringCrossesAntimeridian)) {
+        safeFeatures.push(feat as GeoJSON.Feature);
+      }
+    } else if (geom.type === 'MultiPolygon') {
+      const cleanPolys = geom.coordinates.filter(
+        (poly) => !poly.some(ringCrossesAntimeridian)
+      );
+      if (cleanPolys.length > 0) {
+        safeFeatures.push({
+          ...feat,
+          geometry: { type: 'MultiPolygon', coordinates: cleanPolys },
+        } as GeoJSON.Feature);
+      }
+    }
+  }
+
+  return { type: 'FeatureCollection', features: safeFeatures };
+}
+
+/**
+ * Inner Leaflet canvas keyed by `${resetKey}-${region}` so every new round mounts
+ * a guaranteed fresh CARTO tile layer and camera (identical to Round 1) with zero
+ * stale zoom/prune state between rounds.
+ */
+const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
   lang,
   region = 'World',
-  defaultStyle = 'voyager',
+  basemapStyle,
+  isDark,
   allowStyleToggle = true,
+  onToggleStyle,
   showEquator = false,
   showTropics = false,
   showPrimeMeridian = false,
@@ -131,47 +167,35 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const fallbackPaneRef = useRef<HTMLElement | null>(null);
   const graticuleGroupRef = useRef<L.LayerGroup | null>(null);
   const pinGroupRef = useRef<L.FeatureGroup | null>(null);
   const onPickRef = useRef(onPickCoords);
   const revealedRef = useRef(revealed);
-  const isFirstResetRef = useRef(true);
   const lastFittedRevealKeyRef = useRef<string | null>(null);
 
   onPickRef.current = onPickCoords;
   revealedRef.current = revealed;
 
-  const [basemapStyle, setBasemapStyle] = useState<WorldBasemapStyle>(defaultStyle);
-  const [isDark, setIsDark] = useState<boolean>(
-    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
-  );
-
-  // Sync with dark-mode class changes on <html>
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const root = document.documentElement;
-    const sync = () => setIsDark(root.classList.contains('dark'));
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
-
-  const getDefaultView = (targetRegion: RegionFilter = region): { center: [number, number]; zoom: number } =>
-    targetRegion === 'Europe'
+  const getDefaultView = (): { center: [number, number]; zoom: number } =>
+    region === 'Europe'
       ? { center: EUROPE_CENTER, zoom: EUROPE_ZOOM }
       : { center: WORLD_CENTER, zoom: WORLD_ZOOM };
 
-  // Initialize Leaflet map once with Natural Earth offline vector fallback beneath CARTO tiles
+  // Initialize fresh Leaflet map once per round instance
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const initial = getDefaultView(region);
+    const initial =
+      region === 'Europe'
+        ? { center: EUROPE_CENTER, zoom: EUROPE_ZOOM }
+        : { center: WORLD_CENTER, zoom: WORLD_ZOOM };
 
     const map = L.map(containerRef.current, {
       zoomControl: false,
       attributionControl: true,
       scrollWheelZoom: true,
+      fadeAnimation: false,
       worldCopyJump: true,
       maxBounds: WORLD_MAX_BOUNDS,
       maxBoundsViscosity: 0.7,
@@ -179,29 +203,25 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
       maxZoom: 12,
     }).setView(initial.center, initial.zoom);
 
-    // Offline Natural Earth vector fallback pane sits strictly below tilePane (zIndex 200)
+    // Offline-only vector fallback pane stays hidden while online CARTO tiles render cleanly
     const fallbackPane = map.createPane('worldFallbackPane');
     fallbackPane.style.zIndex = '190';
     fallbackPane.style.pointerEvents = 'none';
+    fallbackPane.style.display =
+      typeof navigator !== 'undefined' && navigator.onLine === false ? '' : 'none';
+    fallbackPaneRef.current = fallbackPane;
 
     try {
-      const worldFeatures = getWorldFeatures();
-      L.geoJSON(
-        {
-          type: 'FeatureCollection',
-          features: worldFeatures,
-        } as GeoJSON.FeatureCollection,
-        {
-          pane: 'worldFallbackPane',
-          interactive: false,
-          style: {
-            color: '#9EB3C8',
-            weight: 0.8,
-            fillColor: '#F4F6F9',
-            fillOpacity: 1,
-          },
-        }
-      ).addTo(map);
+      L.geoJSON(buildSafeOfflineFeatures(), {
+        pane: 'worldFallbackPane',
+        interactive: false,
+        style: {
+          color: '#9EB3C8',
+          weight: 0.8,
+          fillColor: '#F4F6F9',
+          fillOpacity: 1,
+        },
+      }).addTo(map);
     } catch {
       // Ignore fallback mesh failure if geometry is unavailable
     }
@@ -230,24 +250,24 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
       resizeObs.observe(containerRef.current);
     }
 
-    const timer = window.setTimeout(() => map.invalidateSize({ animate: false, pan: false }), 120);
+    const timer = window.setTimeout(() => map.invalidateSize({ animate: false, pan: false }), 100);
 
     return () => {
       window.clearTimeout(timer);
       resizeObs?.disconnect();
-      finishInFlightZoom(map);
+      map.stop();
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
+      fallbackPaneRef.current = null;
       graticuleGroupRef.current = null;
       pinGroupRef.current = null;
-      isFirstResetRef.current = true;
       lastFittedRevealKeyRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Swap label-free CARTO tile layer when style or theme changes
+  // Attach or swap label-free CARTO tile layer when style or theme changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -264,6 +284,7 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
         : TILE_URLS.positron;
 
     const retryTimers = new Set<number>();
+    let permanentErrors = 0;
 
     const layer = L.tileLayer(tileUrl, {
       attribution:
@@ -271,16 +292,20 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
       subdomains: 'abcd',
       maxZoom: 12,
       minZoom: 2,
-      keepBuffer: 6,
+      keepBuffer: 4,
       updateWhenZooming: false,
-      updateWhenIdle: false,
     });
 
     layer.on('tileload', (e) => {
       const tile = (e as { tile?: HTMLImageElement }).tile;
       if (tile) {
-        tile.style.opacity = '';
+        tile.classList.add('leaflet-tile-loaded');
+        tile.style.opacity = '1';
+        tile.style.visibility = 'visible';
         delete tile.dataset.retryCount;
+      }
+      if (fallbackPaneRef.current) {
+        fallbackPaneRef.current.style.display = 'none';
       }
     });
 
@@ -306,11 +331,15 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
             const sep = currentSrc.includes('?') ? '&' : '?';
             tile.src = `${currentSrc}${sep}dg_retry=${nextAttempt}`;
           }
-        }, nextAttempt * 300);
+        }, nextAttempt * 350);
         retryTimers.add(timerId);
       } else {
-        // Only reveal the offline vector fallback after retries are exhausted
         tile.style.opacity = '0';
+        permanentErrors += 1;
+        // Only expose offline vector fallback when tiles genuinely cannot be reached
+        if (permanentErrors >= 3 && fallbackPaneRef.current) {
+          fallbackPaneRef.current.style.display = '';
+        }
       }
     });
 
@@ -381,34 +410,6 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
     }
   }, [showEquator, showTropics, showPrimeMeridian, isDark]);
 
-  // Reset view cleanly & immediately between rounds or region changes without stale Leaflet zoom animations
-  useEffect(() => {
-    lastFittedRevealKeyRef.current = null;
-    if (isFirstResetRef.current) {
-      isFirstResetRef.current = false;
-      return;
-    }
-
-    const map = mapRef.current;
-    if (!map) return;
-
-    const view = getDefaultView(region);
-    finishInFlightZoom(map);
-    map.invalidateSize({ animate: false, pan: false });
-    map.setView(view.center, view.zoom, { animate: false, reset: true } as SetViewResetOptions);
-    tileLayerRef.current?.redraw();
-
-    const rafId = window.requestAnimationFrame(() => {
-      if (mapRef.current !== map) return;
-      map.invalidateSize({ animate: false, pan: false });
-    });
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetKey, region]);
-
   // Primitive coordinate scalars so freshly created [lon, lat] arrays never re-trigger zoom effects
   const originLon = originCoords ? originCoords[0] : null;
   const originLat = originCoords ? originCoords[1] : null;
@@ -425,7 +426,6 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
 
     group.clearLayers();
 
-    // Optional origin marker (e.g., Antipode start city)
     if (originLon !== null && originLat !== null) {
       L.circleMarker([originLat, originLon], {
         radius: 13,
@@ -455,7 +455,6 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
       }
     }
 
-    // Geodesic great-circle error line on reveal
     if (revealed && pinLon !== null && pinLat !== null && targetLon !== null && targetLat !== null) {
       const segments = buildGeodesicSegments([pinLon, pinLat], [targetLon, targetLat], 52);
       segments.forEach((seg) => {
@@ -469,7 +468,6 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
       });
     }
 
-    // Player dropped pin
     if (pinLon !== null && pinLat !== null) {
       L.circleMarker([pinLat, pinLon], {
         radius: 8,
@@ -481,7 +479,6 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
       }).addTo(group);
     }
 
-    // Revealed true target location
     if (revealed && targetLon !== null && targetLat !== null) {
       L.circleMarker([targetLat, targetLon], {
         radius: 16,
@@ -515,7 +512,6 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
         if (lastFittedRevealKeyRef.current !== revealFitKey) {
           lastFittedRevealKeyRef.current = revealFitKey;
           const lonDelta = Math.abs(pinLon - targetLon);
-          finishInFlightZoom(map);
           if (lonDelta <= 170) {
             const bounds = L.latLngBounds([
               [pinLat, pinLon],
@@ -528,7 +524,6 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
               duration: 0.35,
             });
           } else {
-            // Cross-antimeridian reveal: smooth zoom to world view centered near target
             map.setView([targetLat, targetLon], 2, { animate: true, duration: 0.35 });
           }
         }
@@ -555,8 +550,7 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
   const handleRecenter = () => {
     const map = mapRef.current;
     if (!map) return;
-    const view = getDefaultView(region);
-    finishInFlightZoom(map);
+    const view = getDefaultView();
     map.setView(view.center, view.zoom, { animate: true, duration: 0.3 });
   };
 
@@ -577,9 +571,7 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
         {allowStyleToggle && !isDark && (
           <button
             type="button"
-            onClick={() =>
-              setBasemapStyle((s) => (s === 'voyager' ? 'positron' : 'voyager'))
-            }
+            onClick={onToggleStyle}
             title={lang === 'nl' ? 'Wissel kaartstijl' : 'Switch basemap style'}
             className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white/95 px-3 text-xs font-semibold text-[#0F1B2D] shadow-sm transition-colors hover:bg-[#F1F4F8]"
           >
@@ -623,5 +615,34 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
         </div>
       )}
     </div>
+  );
+};
+
+export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = (props) => {
+  const { defaultStyle = 'voyager', resetKey, region = 'World' } = props;
+  const [basemapStyle, setBasemapStyle] = useState<WorldBasemapStyle>(defaultStyle);
+  const [isDark, setIsDark] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains('dark'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <WorldLeafletCanvas
+      key={`${resetKey}-${region}`}
+      {...props}
+      region={region}
+      basemapStyle={basemapStyle}
+      isDark={isDark}
+      onToggleStyle={() => setBasemapStyle((s) => (s === 'voyager' ? 'positron' : 'voyager'))}
+    />
   );
 };

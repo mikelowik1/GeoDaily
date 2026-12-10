@@ -32,12 +32,11 @@ interface NlLeafletPinMapProps {
   className?: string;
 }
 
-type LeafletInternalMap = L.Map & {
-  _animatingZoom?: boolean;
-  _onZoomTransitionEnd?: () => void;
-};
-
-type SetViewResetOptions = L.ZoomPanOptions & { reset?: boolean };
+interface NlLeafletCanvasProps extends Omit<NlLeafletPinMapProps, 'defaultStyle'> {
+  basemapStyle: NlBasemapStyle;
+  isDark: boolean;
+  onToggleStyle: () => void;
+}
 
 const NL_CENTER: [number, number] = [52.18, 5.32];
 const NL_DEFAULT_ZOOM = 7;
@@ -59,18 +58,12 @@ const TILE_URLS = {
   dark: `https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png${CARTO_KEY_QUERY}`,
 } as const;
 
-function finishInFlightZoom(map: L.Map): void {
-  const internal = map as LeafletInternalMap;
-  map.stop();
-  if (internal._animatingZoom && typeof internal._onZoomTransitionEnd === 'function') {
-    internal._onZoomTransitionEnd();
-  }
-}
-
-export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
+const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
   lang,
-  defaultStyle,
+  basemapStyle,
+  isDark,
   allowStyleToggle = false,
+  onToggleStyle,
   showRailOverlay = false,
   pinCoords,
   targetCoords,
@@ -87,33 +80,17 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const fallbackPaneRef = useRef<HTMLElement | null>(null);
   const railLayerRef = useRef<L.LayerGroup | null>(null);
   const pinGroupRef = useRef<L.FeatureGroup | null>(null);
   const onPickRef = useRef(onPickCoords);
   const revealedRef = useRef(revealed);
-  const isFirstResetRef = useRef(true);
   const lastFittedRevealKeyRef = useRef<string | null>(null);
 
   onPickRef.current = onPickCoords;
   revealedRef.current = revealed;
 
-  const [basemapStyle, setBasemapStyle] = useState<NlBasemapStyle>(defaultStyle);
-  const [isDark, setIsDark] = useState<boolean>(
-    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
-  );
-
-  // Track dark-mode class changes on <html> so tiles & rail lines swap cleanly
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const root = document.documentElement;
-    const sync = () => setIsDark(root.classList.contains('dark'));
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
-
-  // Initialize Leaflet map once with offline vector fallback pane beneath CARTO tiles
+  // Initialize fresh Leaflet map once per round instance
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -121,16 +98,20 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
       zoomControl: false,
       attributionControl: true,
       scrollWheelZoom: true,
+      fadeAnimation: false,
       maxBounds: NL_MAX_BOUNDS,
       maxBoundsViscosity: 0.75,
       minZoom: 6,
       maxZoom: 13,
     }).setView(NL_CENTER, NL_DEFAULT_ZOOM);
 
-    // Offline vector fallback pane sits strictly below tilePane (zIndex 200)
+    // Offline-only vector fallback pane stays hidden while online CARTO tiles render cleanly
     const fallbackPane = map.createPane('nlFallbackPane');
     fallbackPane.style.zIndex = '190';
     fallbackPane.style.pointerEvents = 'none';
+    fallbackPane.style.display =
+      typeof navigator !== 'undefined' && navigator.onLine === false ? '' : 'none';
+    fallbackPaneRef.current = fallbackPane;
 
     const toLatLngs = (coords: readonly [number, number][]): [number, number][] =>
       coords.map(([lon, lat]) => [lat, lon]);
@@ -196,23 +177,23 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
       resizeObs.observe(containerRef.current);
     }
 
-    const timer = window.setTimeout(() => map.invalidateSize({ animate: false, pan: false }), 120);
+    const timer = window.setTimeout(() => map.invalidateSize({ animate: false, pan: false }), 100);
 
     return () => {
       window.clearTimeout(timer);
       resizeObs?.disconnect();
-      finishInFlightZoom(map);
+      map.stop();
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
+      fallbackPaneRef.current = null;
       railLayerRef.current = null;
       pinGroupRef.current = null;
-      isFirstResetRef.current = true;
       lastFittedRevealKeyRef.current = null;
     };
   }, []);
 
-  // Swap label-free CARTO tile layer when style or theme changes
+  // Attach or swap label-free CARTO tile layer when style or theme changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -229,6 +210,7 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
         : TILE_URLS.positron;
 
     const retryTimers = new Set<number>();
+    let permanentErrors = 0;
 
     const layer = L.tileLayer(tileUrl, {
       attribution:
@@ -236,16 +218,20 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
       subdomains: 'abcd',
       maxZoom: 14,
       minZoom: 6,
-      keepBuffer: 6,
+      keepBuffer: 4,
       updateWhenZooming: false,
-      updateWhenIdle: false,
     });
 
     layer.on('tileload', (e) => {
       const tile = (e as { tile?: HTMLImageElement }).tile;
       if (tile) {
-        tile.style.opacity = '';
+        tile.classList.add('leaflet-tile-loaded');
+        tile.style.opacity = '1';
+        tile.style.visibility = 'visible';
         delete tile.dataset.retryCount;
+      }
+      if (fallbackPaneRef.current) {
+        fallbackPaneRef.current.style.display = 'none';
       }
     });
 
@@ -271,10 +257,14 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
             const sep = currentSrc.includes('?') ? '&' : '?';
             tile.src = `${currentSrc}${sep}dg_retry=${nextAttempt}`;
           }
-        }, nextAttempt * 300);
+        }, nextAttempt * 350);
         retryTimers.add(timerId);
       } else {
         tile.style.opacity = '0';
+        permanentErrors += 1;
+        if (permanentErrors >= 3 && fallbackPaneRef.current) {
+          fallbackPaneRef.current.style.display = '';
+        }
       }
     });
 
@@ -313,32 +303,6 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
       ).addTo(group);
     });
   }, [showRailOverlay, isDark]);
-
-  // Reset framing cleanly & immediately between rounds/seeds
-  useEffect(() => {
-    lastFittedRevealKeyRef.current = null;
-    if (isFirstResetRef.current) {
-      isFirstResetRef.current = false;
-      return;
-    }
-
-    const map = mapRef.current;
-    if (!map) return;
-
-    finishInFlightZoom(map);
-    map.invalidateSize({ animate: false, pan: false });
-    map.setView(NL_CENTER, NL_DEFAULT_ZOOM, { animate: false, reset: true } as SetViewResetOptions);
-    tileLayerRef.current?.redraw();
-
-    const rafId = window.requestAnimationFrame(() => {
-      if (mapRef.current !== map) return;
-      map.invalidateSize({ animate: false, pan: false });
-    });
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
-  }, [resetKey]);
 
   const pinLon = pinCoords ? pinCoords[0] : null;
   const pinLat = pinCoords ? pinCoords[1] : null;
@@ -412,7 +376,6 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
         const revealFitKey = `${resetKey}|${pinLon.toFixed(4)},${pinLat.toFixed(4)}|${targetLon.toFixed(4)},${targetLat.toFixed(4)}`;
         if (lastFittedRevealKeyRef.current !== revealFitKey) {
           lastFittedRevealKeyRef.current = revealFitKey;
-          finishInFlightZoom(map);
           const bounds = L.latLngBounds([
             [pinLat, pinLon],
             [targetLat, targetLon],
@@ -442,7 +405,6 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
   const handleRecenter = () => {
     const map = mapRef.current;
     if (!map) return;
-    finishInFlightZoom(map);
     map.setView(NL_CENTER, NL_DEFAULT_ZOOM, { animate: true, duration: 0.3 });
   };
 
@@ -463,9 +425,7 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
         {allowStyleToggle && !isDark && (
           <button
             type="button"
-            onClick={() =>
-              setBasemapStyle((s) => (s === 'voyager' ? 'positron' : 'voyager'))
-            }
+            onClick={onToggleStyle}
             title={lang === 'nl' ? 'Wissel kaartstijl' : 'Switch basemap style'}
             className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white/95 px-3 text-xs font-semibold text-[#0F1B2D] shadow-sm transition-colors hover:bg-[#F1F4F8]"
           >
@@ -501,5 +461,33 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
         </div>
       )}
     </div>
+  );
+};
+
+export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = (props) => {
+  const { defaultStyle, resetKey } = props;
+  const [basemapStyle, setBasemapStyle] = useState<NlBasemapStyle>(defaultStyle);
+  const [isDark, setIsDark] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains('dark'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <NlLeafletCanvas
+      key={resetKey}
+      {...props}
+      basemapStyle={basemapStyle}
+      isDark={isDark}
+      onToggleStyle={() => setBasemapStyle((s) => (s === 'voyager' ? 'positron' : 'voyager'))}
+    />
   );
 };
