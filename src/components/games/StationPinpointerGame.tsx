@@ -121,7 +121,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
       ? haversineKm(pinCoords[1], pinCoords[0], currentStation.lat, currentStation.lon)
       : 0;
   const currentRoundScore = pinCoords
-    ? scoreDutchStationDistance(currentDistance, hintUsed)
+    ? scoreDutchStationDistance(currentDistance, hardMode ? false : hintUsed)
     : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);

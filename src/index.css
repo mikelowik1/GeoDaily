@@ -101,9 +101,10 @@ input[type="range"].spoor-slider::-moz-range-thumb {
   background: #0f1e33 !important;
 }
 
-.dark .leaflet-tile-pane,
+.dark .spoor-pdok-map .leaflet-tile-pane,
 .dark .leaflet-nlFallback-pane,
-.dark .leaflet-nlFallbackPane-pane {
+.dark .leaflet-nlFallbackPane-pane,
+.dark .leaflet-worldFallbackPane-pane {
   filter: brightness(0.78) invert(1) contrast(1.08) hue-rotate(195deg) saturate(0.45);
 }
 

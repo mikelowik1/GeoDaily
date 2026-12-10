@@ -97,7 +97,6 @@ export const RouteMap: React.FC<RouteMapProps> = ({
           'Kaartgegevens &copy; <a href="https://www.kadaster.nl" target="_blank" rel="noreferrer">Kadaster</a> (PDOK)',
         maxZoom: 15,
         minZoom: 6,
-        crossOrigin: true,
       }
     );
     // Hide broken tile placeholders cleanly if offline so the vector Netherlands outline underneath shines through
@@ -251,7 +250,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-xl border border-[#DDE4EE] bg-[#E8EEF6] dark:border-[#243247] dark:bg-[#0F1E33] ${className}`}
+      className={`spoor-pdok-map relative w-full overflow-hidden rounded-xl border border-[#DDE4EE] bg-[#E8EEF6] dark:border-[#243247] dark:bg-[#0F1E33] ${className}`}
     >
       <div ref={containerRef} className="h-full w-full" />
 

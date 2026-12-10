@@ -151,6 +151,9 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
       if (!revealed && pinCoords) handleLockPin();
       else if (revealed && !singleRoundMode && !finished) handleNext();
     },
+    onHint: () => {
+      if (!revealed && !hintUsed && !hardMode) setHintUsed(true);
+    },
   });
 
   const lastResult = results[results.length - 1];

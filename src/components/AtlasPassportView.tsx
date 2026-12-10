@@ -77,6 +77,7 @@ const MODE_LABELS: Record<string, { nl: string; en: string }> = {
   higherlower: { nl: 'Hoger of Lager', en: 'Higher or Lower' },
   neighborrush: { nl: 'Buurlanden', en: 'Neighbor Rush' },
   capitalsprint: { nl: 'Hoofdsteden Sprint', en: 'Capital Sprint' },
+  landmarks: { nl: 'Wereldwonderen', en: 'World Landmarks' },
   'typing:countries': { nl: 'Landen Quiz', en: 'Countries Quiz' },
   'typing:capitals': { nl: 'Hoofdsteden Quiz', en: 'Capitals Quiz' },
   'typing:flags': { nl: 'Vlaggen Quiz', en: 'Flags Quiz' },

@@ -32,6 +32,13 @@ interface NlLeafletPinMapProps {
   className?: string;
 }
 
+type LeafletInternalMap = L.Map & {
+  _animatingZoom?: boolean;
+  _onZoomTransitionEnd?: () => void;
+};
+
+type SetViewResetOptions = L.ZoomPanOptions & { reset?: boolean };
+
 const NL_CENTER: [number, number] = [52.18, 5.32];
 const NL_DEFAULT_ZOOM = 7;
 const NL_MAX_BOUNDS: L.LatLngBoundsExpression = [
@@ -51,6 +58,14 @@ const TILE_URLS = {
   positron: `https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png${CARTO_KEY_QUERY}`,
   dark: `https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png${CARTO_KEY_QUERY}`,
 } as const;
+
+function finishInFlightZoom(map: L.Map): void {
+  const internal = map as LeafletInternalMap;
+  map.stop();
+  if (internal._animatingZoom && typeof internal._onZoomTransitionEnd === 'function') {
+    internal._onZoomTransitionEnd();
+  }
+}
 
 export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
   lang,
@@ -76,13 +91,15 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
   const pinGroupRef = useRef<L.FeatureGroup | null>(null);
   const onPickRef = useRef(onPickCoords);
   const revealedRef = useRef(revealed);
+  const isFirstResetRef = useRef(true);
+  const lastFittedRevealKeyRef = useRef<string | null>(null);
 
   onPickRef.current = onPickCoords;
   revealedRef.current = revealed;
 
   const [basemapStyle, setBasemapStyle] = useState<NlBasemapStyle>(defaultStyle);
-  const [isDark, setIsDark] = useState<boolean>(() =>
-    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  const [isDark, setIsDark] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
   );
 
   // Track dark-mode class changes on <html> so tiles & rail lines swap cleanly
@@ -96,7 +113,7 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
     return () => observer.disconnect();
   }, []);
 
-  // Initialize Leaflet map once with offline vector fallback pane beneath tiles
+  // Initialize Leaflet map once with offline vector fallback pane beneath CARTO tiles
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -173,27 +190,29 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
 
     const resizeObs =
       typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => map.invalidateSize())
+        ? new ResizeObserver(() => map.invalidateSize({ animate: false, pan: false }))
         : null;
     if (resizeObs && containerRef.current) {
       resizeObs.observe(containerRef.current);
     }
 
-    const timer = window.setTimeout(() => map.invalidateSize(), 120);
+    const timer = window.setTimeout(() => map.invalidateSize({ animate: false, pan: false }), 120);
 
     return () => {
       window.clearTimeout(timer);
       resizeObs?.disconnect();
-      map.stop();
+      finishInFlightZoom(map);
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
       railLayerRef.current = null;
       pinGroupRef.current = null;
+      isFirstResetRef.current = true;
+      lastFittedRevealKeyRef.current = null;
     };
   }, []);
 
-  // Swap label-free CartoDB tile layer when style or theme changes
+  // Swap label-free CARTO tile layer when style or theme changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -209,22 +228,63 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
         ? TILE_URLS.voyager
         : TILE_URLS.positron;
 
+    const retryTimers = new Set<number>();
+
     const layer = L.tileLayer(tileUrl, {
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>',
       subdomains: 'abcd',
       maxZoom: 14,
       minZoom: 6,
-      crossOrigin: true,
+      keepBuffer: 6,
+      updateWhenZooming: false,
+      updateWhenIdle: false,
+    });
+
+    layer.on('tileload', (e) => {
+      const tile = (e as { tile?: HTMLImageElement }).tile;
+      if (tile) {
+        tile.style.opacity = '';
+        delete tile.dataset.retryCount;
+      }
     });
 
     layer.on('tileerror', (e) => {
       const tile = (e as { tile?: HTMLImageElement }).tile;
-      if (tile) tile.style.opacity = '0';
+      if (!tile) return;
+
+      const currentSrc = tile.src;
+      if (!currentSrc || currentSrc.startsWith('data:')) return;
+
+      const attempt = Number(tile.dataset.retryCount ?? '0');
+      if (attempt < 2) {
+        const nextAttempt = attempt + 1;
+        tile.dataset.retryCount = String(nextAttempt);
+        const timerId = window.setTimeout(() => {
+          retryTimers.delete(timerId);
+          if (!tile.isConnected) return;
+          try {
+            const url = new URL(currentSrc);
+            url.searchParams.set('dg_retry', String(nextAttempt));
+            tile.src = url.toString();
+          } catch {
+            const sep = currentSrc.includes('?') ? '&' : '?';
+            tile.src = `${currentSrc}${sep}dg_retry=${nextAttempt}`;
+          }
+        }, nextAttempt * 300);
+        retryTimers.add(timerId);
+      } else {
+        tile.style.opacity = '0';
+      }
     });
 
     layer.addTo(map);
     tileLayerRef.current = layer;
+
+    return () => {
+      retryTimers.forEach((id) => window.clearTimeout(id));
+      retryTimers.clear();
+    };
   }, [basemapStyle, isDark]);
 
   // Draw optional unlabeled NS rail network corridors
@@ -254,12 +314,36 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
     });
   }, [showRailOverlay, isDark]);
 
-  // Reset framing cleanly between rounds/seeds
+  // Reset framing cleanly & immediately between rounds/seeds
   useEffect(() => {
+    lastFittedRevealKeyRef.current = null;
+    if (isFirstResetRef.current) {
+      isFirstResetRef.current = false;
+      return;
+    }
+
     const map = mapRef.current;
     if (!map) return;
-    map.setView(NL_CENTER, NL_DEFAULT_ZOOM, { animate: false });
+
+    finishInFlightZoom(map);
+    map.invalidateSize({ animate: false, pan: false });
+    map.setView(NL_CENTER, NL_DEFAULT_ZOOM, { animate: false, reset: true } as SetViewResetOptions);
+    tileLayerRef.current?.redraw();
+
+    const rafId = window.requestAnimationFrame(() => {
+      if (mapRef.current !== map) return;
+      map.invalidateSize({ animate: false, pan: false });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
   }, [resetKey]);
+
+  const pinLon = pinCoords ? pinCoords[0] : null;
+  const pinLat = pinCoords ? pinCoords[1] : null;
+  const targetLon = targetCoords ? targetCoords[0] : null;
+  const targetLat = targetCoords ? targetCoords[1] : null;
 
   // Draw player pin, error line, and revealed target marker
   useEffect(() => {
@@ -269,11 +353,11 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
 
     group.clearLayers();
 
-    if (revealed && pinCoords && targetCoords) {
+    if (revealed && pinLon !== null && pinLat !== null && targetLon !== null && targetLat !== null) {
       L.polyline(
         [
-          [pinCoords[1], pinCoords[0]],
-          [targetCoords[1], targetCoords[0]],
+          [pinLat, pinLon],
+          [targetLat, targetLon],
         ],
         {
           color: isDark ? '#93C5FD' : '#003082',
@@ -285,8 +369,8 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
       ).addTo(group);
     }
 
-    if (pinCoords) {
-      L.circleMarker([pinCoords[1], pinCoords[0]], {
+    if (pinLon !== null && pinLat !== null) {
+      L.circleMarker([pinLat, pinLon], {
         radius: 8,
         color: '#FFFFFF',
         weight: 2.5,
@@ -296,8 +380,8 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
       }).addTo(group);
     }
 
-    if (revealed && targetCoords) {
-      L.circleMarker([targetCoords[1], targetCoords[0]], {
+    if (revealed && targetLon !== null && targetLat !== null) {
+      L.circleMarker([targetLat, targetLon], {
         radius: 16,
         color: targetPinColor,
         weight: 1.5,
@@ -306,7 +390,7 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
         interactive: false,
       }).addTo(group);
 
-      const targetMarker = L.circleMarker([targetCoords[1], targetCoords[0]], {
+      const targetMarker = L.circleMarker([targetLat, targetLon], {
         radius: 7.5,
         color: '#FFFFFF',
         weight: 2.5,
@@ -324,23 +408,42 @@ export const NlLeafletPinMap: React.FC<NlLeafletPinMapProps> = ({
         });
       }
 
-      if (pinCoords) {
-        const bounds = L.latLngBounds([
-          [pinCoords[1], pinCoords[0]],
-          [targetCoords[1], targetCoords[0]],
-        ]);
-        map.fitBounds(bounds, {
-          padding: [54, 54],
-          maxZoom: 10,
-          animate: true,
-          duration: 0.35,
-        });
+      if (pinLon !== null && pinLat !== null) {
+        const revealFitKey = `${resetKey}|${pinLon.toFixed(4)},${pinLat.toFixed(4)}|${targetLon.toFixed(4)},${targetLat.toFixed(4)}`;
+        if (lastFittedRevealKeyRef.current !== revealFitKey) {
+          lastFittedRevealKeyRef.current = revealFitKey;
+          finishInFlightZoom(map);
+          const bounds = L.latLngBounds([
+            [pinLat, pinLon],
+            [targetLat, targetLon],
+          ]);
+          map.fitBounds(bounds, {
+            padding: [54, 54],
+            maxZoom: 10,
+            animate: true,
+            duration: 0.35,
+          });
+        }
       }
     }
-  }, [pinCoords, targetCoords, targetLabel, revealed, userPinColor, targetPinColor, isDark]);
+  }, [
+    pinLon,
+    pinLat,
+    targetLon,
+    targetLat,
+    targetLabel,
+    revealed,
+    resetKey,
+    userPinColor,
+    targetPinColor,
+    isDark,
+  ]);
 
   const handleRecenter = () => {
-    mapRef.current?.setView(NL_CENTER, NL_DEFAULT_ZOOM, { animate: true });
+    const map = mapRef.current;
+    if (!map) return;
+    finishInFlightZoom(map);
+    map.setView(NL_CENTER, NL_DEFAULT_ZOOM, { animate: true, duration: 0.3 });
   };
 
   return (

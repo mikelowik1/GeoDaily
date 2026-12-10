@@ -128,7 +128,7 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
       else if (revealed && !finished && !singleRoundMode) handleNext();
     },
     onHint: () => {
-      if (!revealed && !hintUsed) setHintUsed(true);
+      if (!revealed && !hintUsed && !hardMode) setHintUsed(true);
     },
   });
 
@@ -137,7 +137,7 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
       ? haversineKm(pinCoords[1], pinCoords[0], currentFeature.lat, currentFeature.lon)
       : 0;
   const currentRoundScore = pinCoords
-    ? scoreNlWaterDistance(currentDistance, hintUsed)
+    ? scoreNlWaterDistance(currentDistance, hardMode ? false : hintUsed)
     : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
@@ -169,7 +169,7 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
             return `R${i + 1} ${icon} ${r.featureName} (${r.distanceKm} km)`;
           }),
           shareText: buildEmojiShareCard({
-            gameName: lang === 'nl' ? 'NL Wateren & Landschap' : 'Dutch Waters & Landscapes',
+            gameName: `${lang === 'nl' ? 'NL Wateren & Landschap' : 'Dutch Waters & Landscapes'}${hardMode ? ' 🔥 Hard' : ''}`,
             dateLabel: modeLabel,
             score: totalScore,
             maxScore,

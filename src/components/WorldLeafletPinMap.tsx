@@ -33,6 +33,13 @@ interface WorldLeafletPinMapProps {
   className?: string;
 }
 
+type LeafletInternalMap = L.Map & {
+  _animatingZoom?: boolean;
+  _onZoomTransitionEnd?: () => void;
+};
+
+type SetViewResetOptions = L.ZoomPanOptions & { reset?: boolean };
+
 const WORLD_CENTER: [number, number] = [20, 10];
 const WORLD_ZOOM = 2;
 const EUROPE_CENTER: [number, number] = [52.5, 13.5];
@@ -90,6 +97,14 @@ function buildGeodesicSegments(
   return segments;
 }
 
+function finishInFlightZoom(map: L.Map): void {
+  const internal = map as LeafletInternalMap;
+  map.stop();
+  if (internal._animatingZoom && typeof internal._onZoomTransitionEnd === 'function') {
+    internal._onZoomTransitionEnd();
+  }
+}
+
 export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
   lang,
   region = 'World',
@@ -120,6 +135,8 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
   const pinGroupRef = useRef<L.FeatureGroup | null>(null);
   const onPickRef = useRef(onPickCoords);
   const revealedRef = useRef(revealed);
+  const isFirstResetRef = useRef(true);
+  const lastFittedRevealKeyRef = useRef<string | null>(null);
 
   onPickRef.current = onPickCoords;
   revealedRef.current = revealed;
@@ -140,19 +157,16 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
     return () => observer.disconnect();
   }, []);
 
-  const getDefaultView = (): { center: [number, number]; zoom: number } =>
-    region === 'Europe'
+  const getDefaultView = (targetRegion: RegionFilter = region): { center: [number, number]; zoom: number } =>
+    targetRegion === 'Europe'
       ? { center: EUROPE_CENTER, zoom: EUROPE_ZOOM }
       : { center: WORLD_CENTER, zoom: WORLD_ZOOM };
 
-  // Initialize Leaflet map once with Natural Earth offline vector fallback beneath tiles
+  // Initialize Leaflet map once with Natural Earth offline vector fallback beneath CARTO tiles
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const initial =
-      region === 'Europe'
-        ? { center: EUROPE_CENTER, zoom: EUROPE_ZOOM }
-        : { center: WORLD_CENTER, zoom: WORLD_ZOOM };
+    const initial = getDefaultView(region);
 
     const map = L.map(containerRef.current, {
       zoomControl: false,
@@ -162,7 +176,7 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
       maxBounds: WORLD_MAX_BOUNDS,
       maxBoundsViscosity: 0.7,
       minZoom: 2,
-      maxZoom: 11,
+      maxZoom: 12,
     }).setView(initial.center, initial.zoom);
 
     // Offline Natural Earth vector fallback pane sits strictly below tilePane (zIndex 200)
@@ -210,23 +224,25 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
 
     const resizeObs =
       typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => map.invalidateSize())
+        ? new ResizeObserver(() => map.invalidateSize({ animate: false, pan: false }))
         : null;
     if (resizeObs && containerRef.current) {
       resizeObs.observe(containerRef.current);
     }
 
-    const timer = window.setTimeout(() => map.invalidateSize(), 120);
+    const timer = window.setTimeout(() => map.invalidateSize({ animate: false, pan: false }), 120);
 
     return () => {
       window.clearTimeout(timer);
       resizeObs?.disconnect();
-      map.stop();
+      finishInFlightZoom(map);
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
       graticuleGroupRef.current = null;
       pinGroupRef.current = null;
+      isFirstResetRef.current = true;
+      lastFittedRevealKeyRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -247,22 +263,64 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
         ? TILE_URLS.voyager
         : TILE_URLS.positron;
 
+    const retryTimers = new Set<number>();
+
     const layer = L.tileLayer(tileUrl, {
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>',
       subdomains: 'abcd',
       maxZoom: 12,
       minZoom: 2,
-      crossOrigin: true,
+      keepBuffer: 6,
+      updateWhenZooming: false,
+      updateWhenIdle: false,
+    });
+
+    layer.on('tileload', (e) => {
+      const tile = (e as { tile?: HTMLImageElement }).tile;
+      if (tile) {
+        tile.style.opacity = '';
+        delete tile.dataset.retryCount;
+      }
     });
 
     layer.on('tileerror', (e) => {
       const tile = (e as { tile?: HTMLImageElement }).tile;
-      if (tile) tile.style.opacity = '0';
+      if (!tile) return;
+
+      const currentSrc = tile.src;
+      if (!currentSrc || currentSrc.startsWith('data:')) return;
+
+      const attempt = Number(tile.dataset.retryCount ?? '0');
+      if (attempt < 2) {
+        const nextAttempt = attempt + 1;
+        tile.dataset.retryCount = String(nextAttempt);
+        const timerId = window.setTimeout(() => {
+          retryTimers.delete(timerId);
+          if (!tile.isConnected) return;
+          try {
+            const url = new URL(currentSrc);
+            url.searchParams.set('dg_retry', String(nextAttempt));
+            tile.src = url.toString();
+          } catch {
+            const sep = currentSrc.includes('?') ? '&' : '?';
+            tile.src = `${currentSrc}${sep}dg_retry=${nextAttempt}`;
+          }
+        }, nextAttempt * 300);
+        retryTimers.add(timerId);
+      } else {
+        // Only reveal the offline vector fallback after retries are exhausted
+        tile.style.opacity = '0';
+      }
     });
 
     layer.addTo(map);
     tileLayerRef.current = layer;
+
+    return () => {
+      retryTimers.forEach((id) => window.clearTimeout(id));
+      retryTimers.clear();
+    };
   }, [basemapStyle, isDark]);
 
   // Draw optional geographic graticules (Equator, Tropics, Prime Meridian)
@@ -288,7 +346,7 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
     }
 
     if (showTropics) {
-      const tropicColor = isDark ? '#64748B' : '#64748B';
+      const tropicColor = '#64748B';
       [23.436, -23.436].forEach((lat) => {
         L.polyline(
           [
@@ -323,14 +381,41 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
     }
   }, [showEquator, showTropics, showPrimeMeridian, isDark]);
 
-  // Reset view cleanly between rounds or region changes
+  // Reset view cleanly & immediately between rounds or region changes without stale Leaflet zoom animations
   useEffect(() => {
+    lastFittedRevealKeyRef.current = null;
+    if (isFirstResetRef.current) {
+      isFirstResetRef.current = false;
+      return;
+    }
+
     const map = mapRef.current;
     if (!map) return;
-    const view = getDefaultView();
-    map.setView(view.center, view.zoom, { animate: false });
+
+    const view = getDefaultView(region);
+    finishInFlightZoom(map);
+    map.invalidateSize({ animate: false, pan: false });
+    map.setView(view.center, view.zoom, { animate: false, reset: true } as SetViewResetOptions);
+    tileLayerRef.current?.redraw();
+
+    const rafId = window.requestAnimationFrame(() => {
+      if (mapRef.current !== map) return;
+      map.invalidateSize({ animate: false, pan: false });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey, region]);
+
+  // Primitive coordinate scalars so freshly created [lon, lat] arrays never re-trigger zoom effects
+  const originLon = originCoords ? originCoords[0] : null;
+  const originLat = originCoords ? originCoords[1] : null;
+  const pinLon = pinCoords ? pinCoords[0] : null;
+  const pinLat = pinCoords ? pinCoords[1] : null;
+  const targetLon = targetCoords ? targetCoords[0] : null;
+  const targetLat = targetCoords ? targetCoords[1] : null;
 
   // Draw origin marker (if any), player pin, geodesic error arc, and revealed target marker
   useEffect(() => {
@@ -341,9 +426,8 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
     group.clearLayers();
 
     // Optional origin marker (e.g., Antipode start city)
-    if (originCoords) {
-      const [oLon, oLat] = originCoords;
-      L.circleMarker([oLat, oLon], {
+    if (originLon !== null && originLat !== null) {
+      L.circleMarker([originLat, originLon], {
         radius: 13,
         color: originPinColor,
         weight: 1.5,
@@ -352,7 +436,7 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
         interactive: false,
       }).addTo(group);
 
-      const originMarker = L.circleMarker([oLat, oLon], {
+      const originMarker = L.circleMarker([originLat, originLon], {
         radius: 6.5,
         color: '#FFFFFF',
         weight: 2.5,
@@ -372,8 +456,8 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
     }
 
     // Geodesic great-circle error line on reveal
-    if (revealed && pinCoords && targetCoords) {
-      const segments = buildGeodesicSegments(pinCoords, targetCoords, 52);
+    if (revealed && pinLon !== null && pinLat !== null && targetLon !== null && targetLat !== null) {
+      const segments = buildGeodesicSegments([pinLon, pinLat], [targetLon, targetLat], 52);
       segments.forEach((seg) => {
         L.polyline(seg, {
           color: isDark ? '#93C5FD' : '#003082',
@@ -386,8 +470,8 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
     }
 
     // Player dropped pin
-    if (pinCoords) {
-      L.circleMarker([pinCoords[1], pinCoords[0]], {
+    if (pinLon !== null && pinLat !== null) {
+      L.circleMarker([pinLat, pinLon], {
         radius: 8,
         color: '#FFFFFF',
         weight: 2.5,
@@ -398,8 +482,8 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
     }
 
     // Revealed true target location
-    if (revealed && targetCoords) {
-      L.circleMarker([targetCoords[1], targetCoords[0]], {
+    if (revealed && targetLon !== null && targetLat !== null) {
+      L.circleMarker([targetLat, targetLon], {
         radius: 16,
         color: targetPinColor,
         weight: 1.5,
@@ -408,7 +492,7 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
         interactive: false,
       }).addTo(group);
 
-      const targetMarker = L.circleMarker([targetCoords[1], targetCoords[0]], {
+      const targetMarker = L.circleMarker([targetLat, targetLon], {
         radius: 7.5,
         color: '#FFFFFF',
         weight: 2.5,
@@ -426,33 +510,42 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
         });
       }
 
-      if (pinCoords) {
-        const lonDelta = Math.abs(pinCoords[0] - targetCoords[0]);
-        if (lonDelta <= 170) {
-          const bounds = L.latLngBounds([
-            [pinCoords[1], pinCoords[0]],
-            [targetCoords[1], targetCoords[0]],
-          ]);
-          map.fitBounds(bounds, {
-            padding: [56, 56],
-            maxZoom: region === 'Europe' ? 6 : 5,
-            animate: true,
-            duration: 0.35,
-          });
-        } else {
-          // Cross-antimeridian reveal: zoom to world view centered near target
-          map.setView([targetCoords[1], targetCoords[0]], 2, { animate: true });
+      if (pinLon !== null && pinLat !== null) {
+        const revealFitKey = `${resetKey}|${pinLon.toFixed(4)},${pinLat.toFixed(4)}|${targetLon.toFixed(4)},${targetLat.toFixed(4)}`;
+        if (lastFittedRevealKeyRef.current !== revealFitKey) {
+          lastFittedRevealKeyRef.current = revealFitKey;
+          const lonDelta = Math.abs(pinLon - targetLon);
+          finishInFlightZoom(map);
+          if (lonDelta <= 170) {
+            const bounds = L.latLngBounds([
+              [pinLat, pinLon],
+              [targetLat, targetLon],
+            ]);
+            map.fitBounds(bounds, {
+              padding: [56, 56],
+              maxZoom: region === 'Europe' ? 6 : 5,
+              animate: true,
+              duration: 0.35,
+            });
+          } else {
+            // Cross-antimeridian reveal: smooth zoom to world view centered near target
+            map.setView([targetLat, targetLon], 2, { animate: true, duration: 0.35 });
+          }
         }
       }
     }
   }, [
-    originCoords,
+    originLon,
+    originLat,
     originLabel,
     originPinColor,
-    pinCoords,
-    targetCoords,
+    pinLon,
+    pinLat,
+    targetLon,
+    targetLat,
     targetLabel,
     revealed,
+    resetKey,
     userPinColor,
     targetPinColor,
     isDark,
@@ -460,8 +553,11 @@ export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
   ]);
 
   const handleRecenter = () => {
-    const view = getDefaultView();
-    mapRef.current?.setView(view.center, view.zoom, { animate: true });
+    const map = mapRef.current;
+    if (!map) return;
+    const view = getDefaultView(region);
+    finishInFlightZoom(map);
+    map.setView(view.center, view.zoom, { animate: true, duration: 0.3 });
   };
 
   return (

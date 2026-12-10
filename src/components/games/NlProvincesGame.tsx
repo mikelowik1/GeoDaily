@@ -165,7 +165,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
       else if (revealed && !finished && !singleRoundMode) handleNext();
     },
     onHint: () => {
-      if (!revealed && !hintUsed) setHintUsed(true);
+      if (!revealed && !hintUsed && !hardMode) setHintUsed(true);
     },
   });
 
@@ -200,7 +200,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
             return `R${i + 1} ${icon} ${r.cityName} (${provMark} ${r.provinceName} · ${r.distanceKm} km)`;
           }),
           shareText: buildEmojiShareCard({
-            gameName: lang === 'nl' ? 'NL Provincies & Steden' : 'Dutch Provinces & Cities',
+            gameName: `${lang === 'nl' ? 'NL Provincies & Steden' : 'Dutch Provinces & Cities'}${hardMode ? ' 🔥 Hard' : ''}`,
             dateLabel: modeLabel,
             score: totalScore,
             maxScore,

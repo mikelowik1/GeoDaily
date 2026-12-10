@@ -25,6 +25,7 @@ import {
 import { recordPlaylistCompleted } from '../engine/progressionLogic';
 import { PlayerProfile } from '../utils/storage';
 import { downloadOrShareScoreCardPng } from '../utils/scoreCardPng';
+import { useGameHotkeys } from '../hooks/useGameHotkeys';
 
 // Lazy-load all 20 games on demand so static challenges & playlists stay lightweight
 const SpoordleGame = lazy(() =>
@@ -183,13 +184,10 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
       return [...prev, { gameId: activeRound.gameId, score, maxScore }];
     });
     setRoundCompleted(true);
-    if (roundIdx + 1 >= rounds.length) {
-      setFinished(true);
-      if (isPlaylist && !recordedPlaylistRef.current) {
-        recordedPlaylistRef.current = true;
-        recordPlaylistCompleted();
-        onPlaylistCompleted?.();
-      }
+    if (roundIdx + 1 >= rounds.length && isPlaylist && !recordedPlaylistRef.current) {
+      recordedPlaylistRef.current = true;
+      recordPlaylistCompleted();
+      onPlaylistCompleted?.();
     }
   };
 
@@ -201,6 +199,11 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
     setRoundIdx((i) => i + 1);
     setRoundCompleted(false);
   };
+
+  useGameHotkeys({
+    enabled: roundCompleted && !finished,
+    onEnter: handleAdvanceRound,
+  });
 
   // Shareable static URL with our finished score embedded
   const shareUrl = useMemo(() => {
