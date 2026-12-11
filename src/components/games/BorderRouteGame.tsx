@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { geoNaturalEarth1, geoPath } from 'd3-geo';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
-import { COUNTRIES, COUNTRY_BY_ISO2, COUNTRY_BY_NUMERIC, CountryData } from '../../data/countries';
+import {
+  COUNTRIES,
+  COUNTRY_BY_ISO2,
+  COUNTRY_BY_NUMERIC,
+  CountryData,
+  getCountryAreaKm2,
+} from '../../data/countries';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
 import {
   RegionFilter,
@@ -28,7 +34,7 @@ interface BorderRouteGameProps {
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
 }
 
@@ -79,7 +85,11 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
     const scale = Math.min(820, Math.max(185, 6200 / (span + 16)));
     const proj = geoNaturalEarth1().center([midLon, midLat]).scale(scale).translate([340, 175]);
     const pathGen = geoPath(proj);
-    const markers = COUNTRIES.filter((c) => !hasCountryPolygon(c.isoNumeric) && c.borders.length > 0)
+    const markers = COUNTRIES.filter(
+      (c) =>
+        c.borders.length > 0 &&
+        (!hasCountryPolygon(c.isoNumeric) || getCountryAreaKm2(c.iso2) < 2500)
+    )
       .map((country) => {
         const pt = proj([country.lon, country.lat]);
         if (!pt) return null;
@@ -134,8 +144,10 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
     if (nowSolved || next.length >= puzzle.maxGuesses) {
       const extra = Math.max(0, next.length - puzzle.optimalSteps);
       const score = nowSolved ? Math.max(400, 1000 - extra * 150) : 0;
+      const optIcon = colorblind ? '🟦' : '🟩';
+      const detourIcon = colorblind ? '🟧' : '🟨';
       const row = next
-        .map((iso) => (puzzle.optimalPath.includes(iso) ? '🟩' : '🟨'))
+        .map((iso) => (puzzle.optimalPath.includes(iso) ? optIcon : detourIcon))
         .join('');
       onComplete?.(score, 1000, [
         `${puzzle.startIso2} → ${puzzle.endIso2} (${next.length}/${puzzle.optimalSteps})`,
@@ -166,7 +178,9 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
           .join(' → ')}`,
         emojiPreviewRows: [
           `${puzzle.startIso2} → ${puzzle.endIso2}`,
-          guesses.map((iso) => (puzzle.optimalPath.includes(iso) ? '🟩' : '🟨')).join('') || '⬜',
+          guesses
+            .map((iso) => (puzzle.optimalPath.includes(iso) ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟨'))
+            .join('') || '⬜',
         ],
         shareText: buildEmojiShareCard({
           gameName: lang === 'nl' ? 'Grensroute' : 'Border Route',
@@ -175,7 +189,9 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
           maxScore: 1000,
           rows: [
             `${puzzle.startIso2} → ${puzzle.endIso2} (${guesses.length}/${puzzle.optimalSteps})`,
-            guesses.map((iso) => (puzzle.optimalPath.includes(iso) ? '🟩' : '🟨')).join(''),
+            guesses
+              .map((iso) => (puzzle.optimalPath.includes(iso) ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟨'))
+              .join(''),
           ],
         }),
       }
@@ -195,7 +211,7 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Zoomed Route Map */}
-        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8] dark:border-[#243247] dark:bg-[#0F1E33] lg:col-span-7">
+        <div className="overflow-hidden rounded-2xl border border-[#CBD5E1] bg-[#DFECF8] dark:border-[#243247] dark:bg-[#0A1628] lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EC] bg-white px-5 py-3.5 dark:border-[#243247] dark:bg-[#111B2E]">
             <div className="flex items-center gap-2.5 text-base font-bold text-[#0F1B2D] dark:text-white">
               <span className="font-display">
@@ -228,7 +244,12 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                 {mapPaths.map(({ feature, d, country }) => {
                   const iso = country?.iso2;
                   let fill: string | undefined;
-                  let extraClass = 'fill-white dark:fill-[#1E293B]';
+                  let extraClass = 'fill-white dark:fill-[#1A2940]';
+                  const isHighlighted =
+                    iso === puzzle.startIso2 ||
+                    iso === puzzle.endIso2 ||
+                    (iso ? guesses.includes(iso) : false) ||
+                    (done && iso ? puzzle.optimalPath.includes(iso) : false);
                   if (iso === puzzle.startIso2) {
                     extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
                   } else if (iso === puzzle.endIso2) {
@@ -250,15 +271,17 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                       key={feature.featureKey}
                       d={d}
                       fill={fill}
-                      strokeWidth={0.8 / Math.pow(scale, 0.7)}
-                      className={`stroke-[#94A3B8] dark:stroke-[#475569] ${extraClass}`}
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinejoin="round"
+                      strokeWidth={isHighlighted ? 1.15 : 0.8}
+                      className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${extraClass}`}
                     />
                   );
                 })}
                 {microstateMarkers.map(({ country, x, y }) => {
                   const iso = country.iso2;
                   let fill: string | undefined;
-                  let extraClass = 'fill-white dark:fill-[#334155]';
+                  let extraClass = 'fill-white dark:fill-[#2B3E5A]';
                   if (iso === puzzle.startIso2) {
                     extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
                   } else if (iso === puzzle.endIso2) {
@@ -280,10 +303,11 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                       key={`ms-${iso}`}
                       cx={x}
                       cy={y}
-                      r={4 / Math.pow(scale, 0.72)}
+                      r={3.5 / Math.pow(scale, 0.72)}
                       fill={fill}
-                      strokeWidth={1.1 / Math.pow(scale, 0.72)}
-                      className={`stroke-[#0F1B2D] dark:stroke-white ${extraClass}`}
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth={1.1}
+                      className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${extraClass}`}
                     />
                   );
                 })}

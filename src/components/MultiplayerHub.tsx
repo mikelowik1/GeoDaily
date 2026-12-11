@@ -65,9 +65,13 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
   const t = UI_TEXT[lang];
   const totalGames = GAMES_CATALOG.length;
 
-  const [hubTab, setHubTab] = useState<'playlist' | 'quick'>(
-    initialOpenPlaylistBuilder ? 'playlist' : 'playlist'
-  );
+  const [hubTab, setHubTab] = useState<'playlist' | 'quick'>('playlist');
+
+  useEffect(() => {
+    if (initialOpenPlaylistBuilder) {
+      setHubTab('playlist');
+    }
+  }, [initialOpenPlaylistBuilder]);
 
   // Quick 1/3/5-Game Challenge State
   const [staticSelection, setStaticSelection] = useState<MatchGameSelection>('party_mix');
@@ -441,7 +445,13 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                   }`}
                 >
                   <Flame className="h-4 w-4" aria-hidden="true" />
-                  <span>{playlistHardMode ? 'Hard Mode: AAN' : 'Hard Mode'}</span>
+                  <span>
+                    {playlistHardMode
+                      ? lang === 'nl'
+                        ? 'Hard Mode: AAN'
+                        : 'Hard Mode: ON'
+                      : 'Hard Mode'}
+                  </span>
                 </button>
               </div>
             </div>

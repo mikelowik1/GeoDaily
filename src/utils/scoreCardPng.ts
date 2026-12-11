@@ -1,4 +1,4 @@
-import { Lang } from '../data/i18n';
+import { GAMES_CATALOG, Lang } from '../data/i18n';
 
 export interface VisualScoreCardOptions {
   title: string;
@@ -69,6 +69,10 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
     ctx.lineTo(W, y);
     ctx.stroke();
   }
+
+  // Top accent stripe matching game category
+  ctx.fillStyle = opts.accentColor || '#FFC917';
+  ctx.fillRect(0, 0, W, 12);
 
   // Top brand pill & badge
   drawRoundedRect(ctx, 76, 76, 290, 62, 16);
@@ -160,12 +164,13 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
   });
 
   // Footer call-to-action
+  const totalGames = GAMES_CATALOG.length;
   ctx.fillStyle = '#CBD5E1';
   ctx.font = '600 26px system-ui, sans-serif';
   ctx.fillText(
     opts.lang === 'nl'
-      ? 'Speel mee op dailyglobe.nl — 18 dagelijkse aardrijkskundespellen'
-      : 'Play daily at dailyglobe.nl — 18 daily geography games',
+      ? `Speel mee op dailyglobe.nl — ${totalGames} dagelijkse aardrijkskundespellen`
+      : `Play daily at dailyglobe.nl — ${totalGames} daily geography games`,
     76,
     H - 72
   );
@@ -194,7 +199,7 @@ export async function downloadOrShareScoreCardPng(
       if (navWithCanShare.canShare?.({ files: [file] })) {
         await navigator.share({
           title: opts.title,
-          text: `${opts.title} — ${opts.score}/${opts.maxScore} op dailyglobe.nl`,
+          text: `${opts.title} — ${opts.score}/${opts.maxScore} ${opts.lang === 'nl' ? 'op' : 'on'} dailyglobe.nl`,
           files: [file],
         });
         return 'shared';

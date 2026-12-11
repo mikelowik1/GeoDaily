@@ -25,7 +25,7 @@ interface CoordDuelGameProps {
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
   singleRoundMode?: boolean;
   onMultiplayerSubmit?: (payload: {
@@ -160,6 +160,13 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
   useGameHotkeys({
     enabled: !finished && Boolean(current),
     onAB: picked === null ? (side) => handlePick(side) : undefined,
+    onOption:
+      picked === null
+        ? (idx) => {
+            if (idx === 0) handlePick('A');
+            else if (idx === 1) handlePick('B');
+          }
+        : undefined,
     onEnter:
       picked !== null && !singleRoundMode && roundIdx < rounds.length - 1
         ? handleNext
@@ -333,118 +340,119 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
       </div>
 
       {/* Zoomable Graticule Reveal Map */}
-      <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5] dark:border-[#243248] dark:bg-[#0E1E36]">
+      <div className="overflow-hidden rounded-2xl border border-[#CBD5E1] bg-[#DFECF8] dark:border-[#243248] dark:bg-[#0A1628]">
         <ZoomableSvgMap
           width={860}
           height={380}
           svgClassName="h-[260px] w-full sm:h-[340px]"
-            ariaLabel="Coordinate showdown map showing parallels and meridians"
-            lang={lang}
-            maxScale={10}
-            enableDoubleClickZoom
-            resetKey={`${seed}-${region}-${roundIdx}`}
-            testId="coordduel-map"
-          >
-            {({ scale }) => {
-              const strokeFactor = 1 / Math.pow(scale, 0.7);
-              const markerFactor = 1 / Math.pow(scale, 0.75);
-              return (
-                <>
-                  {/* Base World Polygons */}
-                  {mapPaths.map((p) => (
-                    <path
-                      key={p.id}
-                      d={p.d}
-                      className="fill-[#F9FAFB] stroke-[#B6C4D4] dark:fill-[#1B2A41] dark:stroke-[#334155]"
-                      strokeWidth={0.7 * strokeFactor}
-                    />
-                  ))}
+          ariaLabel="Coordinate showdown map showing parallels and meridians"
+          lang={lang}
+          maxScale={10}
+          enableDoubleClickZoom
+          resetKey={`${seed}-${region}-${roundIdx}`}
+          testId="coordduel-map"
+        >
+          {({ scale }) => {
+            const markerFactor = 1 / Math.pow(scale, 0.75);
+            return (
+              <>
+                {/* Base World Polygons */}
+                {mapPaths.map((p) => (
+                  <path
+                    key={p.id}
+                    d={p.d}
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinejoin="round"
+                    className="fill-white stroke-[#8CA0B8] dark:fill-[#1A2940] dark:stroke-[#3B506B]"
+                    strokeWidth={0.75}
+                  />
+                ))}
 
-                  {/* Reference Equator (0°) & Prime Meridian (0°) */}
-                  {equatorPath && (
-                    <path
-                      d={equatorPath}
-                      fill="none"
-                      stroke="#94A3B8"
-                      strokeWidth={0.9 * strokeFactor}
-                      strokeDasharray={`${4 * strokeFactor} ${4 * strokeFactor}`}
-                      opacity="0.7"
-                    />
-                  )}
-                  {primeMeridianPath && (
-                    <path
-                      d={primeMeridianPath}
-                      fill="none"
-                      stroke="#94A3B8"
-                      strokeWidth={0.9 * strokeFactor}
-                      strokeDasharray={`${4 * strokeFactor} ${4 * strokeFactor}`}
-                      opacity="0.7"
-                    />
-                  )}
+                {/* Reference Equator (0°) & Prime Meridian (0°) */}
+                {equatorPath && (
+                  <path
+                    d={equatorPath}
+                    fill="none"
+                    vectorEffect="non-scaling-stroke"
+                    stroke="#64748B"
+                    strokeWidth={0.95}
+                    strokeDasharray="4 4"
+                    opacity="0.65"
+                  />
+                )}
+                {primeMeridianPath && (
+                  <path
+                    d={primeMeridianPath}
+                    fill="none"
+                    vectorEffect="non-scaling-stroke"
+                    stroke="#64748B"
+                    strokeWidth={0.95}
+                    strokeDasharray="4 4"
+                    opacity="0.65"
+                  />
+                )}
 
-                  {/* Revealed Parallels or Meridians */}
-                  {picked && lineA && (
-                    <path
-                      d={lineA}
-                      fill="none"
-                      stroke={current.winner === 'A' ? goodColor : '#64748B'}
-                      strokeWidth={(current.winner === 'A' ? 2.4 : 1.6) * markerFactor}
-                      strokeDasharray={
-                        current.winner === 'A'
-                          ? undefined
-                          : `${6 * markerFactor} ${4 * markerFactor}`
-                      }
-                    />
-                  )}
-                  {picked && lineB && (
-                    <path
-                      d={lineB}
-                      fill="none"
-                      stroke={current.winner === 'B' ? goodColor : '#64748B'}
-                      strokeWidth={(current.winner === 'B' ? 2.4 : 1.6) * markerFactor}
-                      strokeDasharray={
-                        current.winner === 'B'
-                          ? undefined
-                          : `${6 * markerFactor} ${4 * markerFactor}`
-                      }
-                    />
-                  )}
+                {/* Revealed Parallels or Meridians */}
+                {picked && lineA && (
+                  <path
+                    d={lineA}
+                    fill="none"
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinecap="round"
+                    stroke={current.winner === 'A' ? goodColor : '#64748B'}
+                    strokeWidth={current.winner === 'A' ? 2.4 : 1.6}
+                    strokeDasharray={current.winner === 'A' ? undefined : '6 4'}
+                  />
+                )}
+                {picked && lineB && (
+                  <path
+                    d={lineB}
+                    fill="none"
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinecap="round"
+                    stroke={current.winner === 'B' ? goodColor : '#64748B'}
+                    strokeWidth={current.winner === 'B' ? 2.4 : 1.6}
+                    strokeDasharray={current.winner === 'B' ? undefined : '6 4'}
+                  />
+                )}
 
-                  {/* City Pins on Reveal */}
-                  {picked && ptA && (
-                    <g transform={`translate(${ptA[0]}, ${ptA[1]})`}>
-                      <circle
-                        r={10 * markerFactor}
-                        fill={current.winner === 'A' ? goodColor : '#64748B'}
-                        opacity="0.22"
-                      />
-                      <circle
-                        r={6 * markerFactor}
-                        fill={current.winner === 'A' ? goodColor : '#64748B'}
-                        stroke="#FFFFFF"
-                        strokeWidth={2 * markerFactor}
-                      />
-                    </g>
-                  )}
-                  {picked && ptB && (
-                    <g transform={`translate(${ptB[0]}, ${ptB[1]})`}>
-                      <circle
-                        r={10 * markerFactor}
-                        fill={current.winner === 'B' ? goodColor : '#64748B'}
-                        opacity="0.22"
-                      />
-                      <circle
-                        r={6 * markerFactor}
-                        fill={current.winner === 'B' ? goodColor : '#64748B'}
-                        stroke="#FFFFFF"
-                        strokeWidth={2 * markerFactor}
-                      />
-                    </g>
-                  )}
-                </>
-              );
-            }}
-          </ZoomableSvgMap>
+                {/* City Pins on Reveal */}
+                {picked && ptA && (
+                  <g transform={`translate(${ptA[0]}, ${ptA[1]})`}>
+                    <circle
+                      r={10 * markerFactor}
+                      fill={current.winner === 'A' ? goodColor : '#64748B'}
+                      opacity="0.22"
+                    />
+                    <circle
+                      r={6 * markerFactor}
+                      fill={current.winner === 'A' ? goodColor : '#64748B'}
+                      stroke="#FFFFFF"
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth={1.8}
+                    />
+                  </g>
+                )}
+                {picked && ptB && (
+                  <g transform={`translate(${ptB[0]}, ${ptB[1]})`}>
+                    <circle
+                      r={10 * markerFactor}
+                      fill={current.winner === 'B' ? goodColor : '#64748B'}
+                      opacity="0.22"
+                    />
+                    <circle
+                      r={6 * markerFactor}
+                      fill={current.winner === 'B' ? goodColor : '#64748B'}
+                      stroke="#FFFFFF"
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth={1.8}
+                    />
+                  </g>
+                )}
+              </>
+            );
+          }}
+        </ZoomableSvgMap>
 
           {picked !== null && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-xs text-[#334155] dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#CBD5E1]">

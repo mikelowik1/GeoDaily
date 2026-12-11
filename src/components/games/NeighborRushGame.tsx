@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { geoNaturalEarth1, geoPath } from 'd3-geo';
 import { CheckCircle2, Flag, XCircle } from 'lucide-react';
-import { COUNTRIES, COUNTRY_BY_ISO2, COUNTRY_BY_NUMERIC, CountryData } from '../../data/countries';
+import {
+  COUNTRIES,
+  COUNTRY_BY_ISO2,
+  COUNTRY_BY_NUMERIC,
+  CountryData,
+  getCountryAreaKm2,
+} from '../../data/countries';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
 import {
   RegionFilter,
@@ -71,7 +77,11 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
       .scale(scale)
       .translate([340, 185]);
     const pathGen = geoPath(proj);
-    const markers = COUNTRIES.filter((c) => !hasCountryPolygon(c.isoNumeric))
+    const markers = COUNTRIES.filter(
+      (c) =>
+        c.borders.length > 0 &&
+        (!hasCountryPolygon(c.isoNumeric) || getCountryAreaKm2(c.iso2) < 2500)
+    )
       .map((country) => {
         const pt = proj([country.lon, country.lat]);
         if (!pt) return null;
@@ -210,7 +220,7 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Zoomable Border Region Map */}
-        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8] dark:border-[#243247] dark:bg-[#0F1E33] lg:col-span-7">
+        <div className="overflow-hidden rounded-2xl border border-[#CBD5E1] bg-[#DFECF8] dark:border-[#243247] dark:bg-[#0A1628] lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EC] bg-white px-5 py-3.5 dark:border-[#243247] dark:bg-[#111B2E]">
             <div>
               <div className="text-[11px] font-medium text-[#526075] dark:text-[#94A3B8]">
@@ -250,7 +260,12 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                 {mapPaths.map(({ feature, d, country }) => {
                   const iso = country?.iso2;
                   let fill: string | undefined;
-                  let extraClass = 'fill-white dark:fill-[#1E293B]';
+                  let extraClass = 'fill-white dark:fill-[#1A2940]';
+                  const isHighlighted =
+                    iso === puzzle.target.iso2 ||
+                    (iso ? foundIso2s.includes(iso) : false) ||
+                    (iso ? wrongIso2s.includes(iso) : false) ||
+                    (done && iso ? neighborSet.has(iso) : false);
                   if (iso === puzzle.target.iso2) {
                     extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
                   } else if (iso && foundIso2s.includes(iso)) {
@@ -270,8 +285,10 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                       key={feature.featureKey}
                       d={d}
                       fill={fill}
-                      strokeWidth={0.8 / Math.pow(scale, 0.7)}
-                      className={`stroke-[#94A3B8] dark:stroke-[#475569] ${extraClass} ${
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinejoin="round"
+                      strokeWidth={isHighlighted ? 1.15 : 0.8}
+                      className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${extraClass} ${
                         clickable ? 'cursor-pointer transition-opacity hover:opacity-80' : ''
                       }`}
                       onClick={() => {
@@ -284,7 +301,7 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                 {microstateMarkers.map(({ country, x, y }) => {
                   const iso = country.iso2;
                   let fill: string | undefined;
-                  let extraClass = 'fill-white dark:fill-[#334155]';
+                  let extraClass = 'fill-white dark:fill-[#2B3E5A]';
                   if (iso === puzzle.target.iso2) {
                     extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
                   } else if (foundIso2s.includes(iso)) {
@@ -303,10 +320,11 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                       key={`ms-${iso}`}
                       cx={x}
                       cy={y}
-                      r={4.2 / Math.pow(scale, 0.72)}
+                      r={3.8 / Math.pow(scale, 0.72)}
                       fill={fill}
-                      strokeWidth={1.1 / Math.pow(scale, 0.72)}
-                      className={`stroke-[#0F1B2D] dark:stroke-white ${extraClass} ${
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth={1.1}
+                      className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${extraClass} ${
                         clickable ? 'cursor-pointer transition-opacity hover:opacity-85' : ''
                       }`}
                       onClick={() => {

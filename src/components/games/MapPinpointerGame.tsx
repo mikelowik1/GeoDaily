@@ -271,7 +271,7 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
               </strong>
             </span>
             <span className="font-mono font-bold text-[#0D9488] tabular-nums dark:text-[#5EEAD4]">
-              +{currentRoundScore} pts
+              +{currentRoundScore} {lang === 'nl' ? 'pt' : 'pts'}
             </span>
           </div>
         )}

@@ -316,7 +316,7 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
               </span>
             </div>
             <span className="font-mono font-bold tabular-nums" style={{ color: targetPinColor }}>
-              +{currentRoundScore} pts
+              +{currentRoundScore} {lang === 'nl' ? 'pt' : 'pts'}
             </span>
           </div>
         )}

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   buildDailyBundle,
   buildEmojiShareCard,
@@ -58,6 +60,14 @@ import {
 } from './multiplayerTypes';
 import { EXPLORER_RANKS, evaluateProgression } from './progressionLogic';
 import { computeGlobalStats, DailyProgressMap } from '../utils/storage';
+import {
+  buildCountryContextMap,
+  getCountryFeatureByNumeric,
+  getMainlandSilhouetteFeature,
+  getWorldFeatures,
+  hasCountryPolygon,
+  projectCountrySilhouette,
+} from '../utils/worldGeo';
 import {
   DAILY_ROUNDS,
   HINT_PENALTY,
@@ -534,6 +544,51 @@ test('Bilingual GeoGrid and Capital Deduction respect Dutch and English names & 
     }
   }
 });
+
+test('50m Natural Earth vector geometry, mainland silhouettes, context maps, and 197 official SVG flags', () => {
+  const allFeatures = getWorldFeatures();
+  assert.ok(allFeatures.length >= 230, `Expected 50m world atlas (>=230 features), got ${allFeatures.length}`);
+
+  // 196 of 197 sovereign nations have dedicated 50m polygons (only Tuvalu lacks one in 50m)
+  let polygonCount = 0;
+  for (const c of COUNTRIES) {
+    if (hasCountryPolygon(c.isoNumeric)) {
+      polygonCount += 1;
+    }
+    const flagPath = path.resolve(process.cwd(), 'public', 'flags', `${c.iso2}.svg`);
+    assert.ok(fs.existsSync(flagPath), `Missing official SVG flag asset: public/flags/${c.iso2}.svg`);
+    assert.ok(fs.statSync(flagPath).size > 50, `Empty SVG flag asset: public/flags/${c.iso2}.svg`);
+  }
+  assert.ok(polygonCount >= 196, `Expected >= 196 sovereign country polygons in 50m, got ${polygonCount}`);
+
+  // Verify mainland silhouette filtering & equal-area SVG path projection on tricky countries
+  const trickyIso2s = ['NL', 'FR', 'US', 'RU', 'FJ', 'KI', 'IT', 'NO', 'CL', 'NZ', 'SG', 'MT', 'XK'];
+  for (const iso2 of trickyIso2s) {
+    const country = COUNTRY_BY_ISO2.get(iso2)!;
+    const feat = getCountryFeatureByNumeric(country.isoNumeric);
+    assert.ok(feat, `Expected 50m feature for ${iso2}`);
+    const mainland = getMainlandSilhouetteFeature(feat, iso2);
+    const projected = projectCountrySilhouette(mainland, 400, 320, 34);
+    assert.ok(projected.pathD.startsWith('M') && projected.pathD.length > 20, `Invalid SVG silhouette path for ${iso2}`);
+    assert.ok(Number.isFinite(projected.scale) && projected.scale > 0, `Invalid scale for ${iso2}`);
+
+    const ctx = buildCountryContextMap(mainland, country.isoNumeric, allFeatures, 400, 320);
+    assert.ok(ctx.paths.some((p) => p.isTarget), `Context map missing target highlight for ${iso2}`);
+    assert.ok(ctx.paths.length >= 2, `Context map should show surrounding context for ${iso2}`);
+  }
+
+  // Netherlands & France mainland silhouettes should center in Europe, not mid-Atlantic
+  const frFeat = getCountryFeatureByNumeric(COUNTRY_BY_ISO2.get('FR')!.isoNumeric)!;
+  const frProj = projectCountrySilhouette(getMainlandSilhouetteFeature(frFeat, 'FR'));
+  assert.ok(frProj.centerLon > -5 && frProj.centerLon < 10, `France silhouette centroid lon out of Europe: ${frProj.centerLon}`);
+  assert.ok(frProj.centerLat > 42 && frProj.centerLat < 52, `France silhouette centroid lat out of Europe: ${frProj.centerLat}`);
+
+  const nlFeat = getCountryFeatureByNumeric(COUNTRY_BY_ISO2.get('NL')!.isoNumeric)!;
+  const nlProj = projectCountrySilhouette(getMainlandSilhouetteFeature(nlFeat, 'NL'));
+  assert.ok(nlProj.centerLon > 3 && nlProj.centerLon < 8, `NL silhouette centroid lon out of Europe: ${nlProj.centerLon}`);
+  assert.ok(nlProj.centerLat > 50 && nlProj.centerLat < 54, `NL silhouette centroid lat out of Europe: ${nlProj.centerLat}`);
+});
+
 
 
 

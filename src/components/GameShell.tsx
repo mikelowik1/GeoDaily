@@ -92,10 +92,11 @@ export const GameShell: React.FC<GameShellProps> = ({
         title: getGameName(meta, lang),
         subtitle: modeLabel,
         headline: result.headline,
+        badge: hardMode ? 'HARD MODE' : undefined,
         score: result.score,
         maxScore: result.maxScore,
         rows: result.emojiPreviewRows,
-        accentColor: meta.category === 'rail' ? '#FFC917' : '#0D9488',
+        accentColor: hardMode ? '#F97316' : meta.category === 'rail' ? '#FFC917' : '#0D9488',
         lang,
       },
       `dailyglobe-${meta.id}.png`
@@ -125,7 +126,7 @@ export const GameShell: React.FC<GameShellProps> = ({
             </h1>
             <p className="text-xs text-[#526075] dark:text-[#94A3B8]">
               {modeLabel}
-              {gauntletProgress
+              {gauntletProgress && gauntletProgress.total > 0
                 ? ` · ${
                     gauntletProgress.label && modeLabel.includes(gauntletProgress.label)
                       ? lang === 'nl'

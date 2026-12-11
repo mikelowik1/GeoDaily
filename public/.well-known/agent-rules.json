@@ -28,6 +28,16 @@
   "routes": {
     "allow_read": [
       "/",
+      "/spoor-dle",
+      "/wereldwonderen",
+      "/nl-provincies",
+      "/nl-wateren",
+      "/vlaggen-quiz",
+      "/paspoort",
+      "/playlist",
+      "/oefenen",
+      "/archief",
+      "/vrienden",
       "/?game=spoordle",
       "/?mode=mini",
       "/?section=practice",
@@ -44,6 +54,8 @@
       "/api/v1/leagues/*",
       "/ws",
       "/*?join=*",
+      "/*?challenge=*",
+      "/*?playlist=*",
       "/*?spoordleChallenge=*"
     ]
   }

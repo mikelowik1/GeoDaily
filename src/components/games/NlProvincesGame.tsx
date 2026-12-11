@@ -404,7 +404,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
                         : `Correct province: ${lastResult.provinceName}`}
                   </span>
                   <span className={`font-mono text-base font-bold tabular-nums ${successTextClass}`}>
-                    +{lastResult.score} pt
+                    +{lastResult.score} {lang === 'nl' ? 'pt' : 'pts'}
                   </span>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-[#334155] tabular-nums dark:text-[#CBD5E1]">

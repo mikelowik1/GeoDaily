@@ -98,7 +98,9 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
       zoomControl: false,
       attributionControl: true,
       scrollWheelZoom: true,
-      fadeAnimation: false,
+      zoomAnimation: false,
+      markerZoomAnimation: false,
+      fadeAnimation: true,
       maxBounds: NL_MAX_BOUNDS,
       maxBoundsViscosity: 0.75,
       minZoom: 6,
@@ -211,6 +213,7 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
 
     const retryTimers = new Set<number>();
     let permanentErrors = 0;
+    let loadedTiles = 0;
 
     const layer = L.tileLayer(tileUrl, {
       attribution:
@@ -219,10 +222,12 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
       maxZoom: 14,
       minZoom: 6,
       keepBuffer: 4,
-      updateWhenZooming: false,
+      updateWhenZooming: true,
+      updateWhenIdle: false,
     });
 
     layer.on('tileload', (e) => {
+      loadedTiles += 1;
       const tile = (e as { tile?: HTMLImageElement }).tile;
       if (tile) {
         tile.classList.add('leaflet-tile-loaded');
@@ -262,7 +267,7 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
       } else {
         tile.style.opacity = '0';
         permanentErrors += 1;
-        if (permanentErrors >= 3 && fallbackPaneRef.current) {
+        if (permanentErrors >= 4 && loadedTiles === 0 && fallbackPaneRef.current) {
           fallbackPaneRef.current.style.display = '';
         }
       }
@@ -375,17 +380,21 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
       if (pinLon !== null && pinLat !== null) {
         const revealFitKey = `${resetKey}|${pinLon.toFixed(4)},${pinLat.toFixed(4)}|${targetLon.toFixed(4)},${targetLat.toFixed(4)}`;
         if (lastFittedRevealKeyRef.current !== revealFitKey) {
-          lastFittedRevealKeyRef.current = revealFitKey;
-          const bounds = L.latLngBounds([
-            [pinLat, pinLon],
-            [targetLat, targetLon],
-          ]);
-          map.fitBounds(bounds, {
-            padding: [54, 54],
-            maxZoom: 10,
-            animate: true,
-            duration: 0.35,
+          const rafId = window.requestAnimationFrame(() => {
+            if (mapRef.current !== map) return;
+            lastFittedRevealKeyRef.current = revealFitKey;
+            map.invalidateSize({ animate: false, pan: false });
+            const bounds = L.latLngBounds([
+              [pinLat, pinLon],
+              [targetLat, targetLon],
+            ]);
+            map.fitBounds(bounds, {
+              padding: [54, 54],
+              maxZoom: 10,
+              animate: false,
+            });
           });
+          return () => window.cancelAnimationFrame(rafId);
         }
       }
     }
@@ -405,7 +414,8 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
   const handleRecenter = () => {
     const map = mapRef.current;
     if (!map) return;
-    map.setView(NL_CENTER, NL_DEFAULT_ZOOM, { animate: true, duration: 0.3 });
+    map.invalidateSize({ animate: false, pan: false });
+    map.setView(NL_CENTER, NL_DEFAULT_ZOOM, { animate: false });
   };
 
   return (

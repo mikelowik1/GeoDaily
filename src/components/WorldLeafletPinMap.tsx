@@ -195,7 +195,9 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
       zoomControl: false,
       attributionControl: true,
       scrollWheelZoom: true,
-      fadeAnimation: false,
+      zoomAnimation: false,
+      markerZoomAnimation: false,
+      fadeAnimation: true,
       worldCopyJump: true,
       maxBounds: WORLD_MAX_BOUNDS,
       maxBoundsViscosity: 0.7,
@@ -285,6 +287,7 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
 
     const retryTimers = new Set<number>();
     let permanentErrors = 0;
+    let loadedTiles = 0;
 
     const layer = L.tileLayer(tileUrl, {
       attribution:
@@ -293,10 +296,12 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
       maxZoom: 12,
       minZoom: 2,
       keepBuffer: 4,
-      updateWhenZooming: false,
+      updateWhenZooming: true,
+      updateWhenIdle: false,
     });
 
     layer.on('tileload', (e) => {
+      loadedTiles += 1;
       const tile = (e as { tile?: HTMLImageElement }).tile;
       if (tile) {
         tile.classList.add('leaflet-tile-loaded');
@@ -336,8 +341,8 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
       } else {
         tile.style.opacity = '0';
         permanentErrors += 1;
-        // Only expose offline vector fallback when tiles genuinely cannot be reached
-        if (permanentErrors >= 3 && fallbackPaneRef.current) {
+        // Only expose offline vector fallback when tiles genuinely cannot be reached at all
+        if (permanentErrors >= 4 && loadedTiles === 0 && fallbackPaneRef.current) {
           fallbackPaneRef.current.style.display = '';
         }
       }
@@ -510,22 +515,26 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
       if (pinLon !== null && pinLat !== null) {
         const revealFitKey = `${resetKey}|${pinLon.toFixed(4)},${pinLat.toFixed(4)}|${targetLon.toFixed(4)},${targetLat.toFixed(4)}`;
         if (lastFittedRevealKeyRef.current !== revealFitKey) {
-          lastFittedRevealKeyRef.current = revealFitKey;
           const lonDelta = Math.abs(pinLon - targetLon);
-          if (lonDelta <= 170) {
-            const bounds = L.latLngBounds([
-              [pinLat, pinLon],
-              [targetLat, targetLon],
-            ]);
-            map.fitBounds(bounds, {
-              padding: [56, 56],
-              maxZoom: region === 'Europe' ? 6 : 5,
-              animate: true,
-              duration: 0.35,
-            });
-          } else {
-            map.setView([targetLat, targetLon], 2, { animate: true, duration: 0.35 });
-          }
+          const rafId = window.requestAnimationFrame(() => {
+            if (mapRef.current !== map) return;
+            lastFittedRevealKeyRef.current = revealFitKey;
+            map.invalidateSize({ animate: false, pan: false });
+            if (lonDelta <= 170) {
+              const bounds = L.latLngBounds([
+                [pinLat, pinLon],
+                [targetLat, targetLon],
+              ]);
+              map.fitBounds(bounds, {
+                padding: [56, 56],
+                maxZoom: region === 'Europe' ? 6 : 5,
+                animate: false,
+              });
+            } else {
+              map.setView([targetLat, targetLon], 2, { animate: false });
+            }
+          });
+          return () => window.cancelAnimationFrame(rafId);
         }
       }
     }
@@ -551,7 +560,8 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
     const map = mapRef.current;
     if (!map) return;
     const view = getDefaultView();
-    map.setView(view.center, view.zoom, { animate: true, duration: 0.3 });
+    map.invalidateSize({ animate: false, pan: false });
+    map.setView(view.center, view.zoom, { animate: false });
   };
 
   return (

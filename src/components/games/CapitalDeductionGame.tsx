@@ -24,7 +24,7 @@ interface CapitalDeductionGameProps {
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
 }
 
@@ -84,9 +84,11 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
 
     if (fb.isCorrect || next.length >= MAX_GUESSES) {
       const score = fb.isCorrect ? Math.max(250, 1000 - (next.length - 1) * 125) : 0;
+      const hit = colorblind ? '🟦' : '🟩';
+      const partial = colorblind ? '🟧' : '🟨';
       const rows = next.map(
         (g) =>
-          `${g.continentMatch ? '🟩' : '⬜'}${g.capitalInitialMatch ? '🟩' : '⬜'}${g.currencyMatch ? '🟩' : '⬜'}${g.languageMatch === 'exact' ? '🟩' : g.languageMatch === 'partial' ? '🟨' : '⬜'}${g.populationCompare === 'equal' ? '🟩' : g.populationCompare === 'higher' ? '⬆️' : '⬇️'}`
+          `${g.continentMatch ? hit : '⬜'}${g.capitalInitialMatch ? hit : '⬜'}${g.currencyMatch ? hit : '⬜'}${g.languageMatch === 'exact' ? hit : g.languageMatch === 'partial' ? partial : '⬜'}${g.populationCompare === 'equal' ? hit : g.populationCompare === 'higher' ? '⬆️' : '⬇️'}`
       );
       onComplete?.(score, 1000, rows);
     }
@@ -104,25 +106,26 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
     : 'bg-[#F59E0B] text-[#0F1B2D]';
   const missClass = 'bg-[#EDF1F6] text-[#334155] dark:bg-[#1E293B] dark:text-[#CBD5E1]';
 
+  const hitEmoji = colorblind ? '🟦' : '🟩';
+  const partialEmoji = colorblind ? '🟧' : '🟨';
+  const summaryRows = guesses.map(
+    (g) =>
+      `${g.continentMatch ? hitEmoji : '⬜'}${g.capitalInitialMatch ? hitEmoji : '⬜'}${g.currencyMatch ? hitEmoji : '⬜'}${g.languageMatch === 'exact' ? hitEmoji : g.languageMatch === 'partial' ? partialEmoji : '⬜'}${g.populationCompare === 'equal' ? hitEmoji : g.populationCompare === 'higher' ? '⬆️' : '⬇️'}`
+  );
+
   const summary: GameResultSummary | null = done
     ? {
         score: finalScore,
         maxScore: 1000,
         headline: `${targetName} — ${targetCap}`,
         subline: `${target.continent} · ${target.currency} (${target.currencyCode}) · ${formatPopulation(target.populationM, lang)}`,
-        emojiPreviewRows: guesses.map(
-          (g) =>
-            `${g.continentMatch ? '🟩' : '⬜'}${g.capitalInitialMatch ? '🟩' : '⬜'}${g.currencyMatch ? '🟩' : '⬜'}${g.languageMatch === 'exact' ? '🟩' : g.languageMatch === 'partial' ? '🟨' : '⬜'}${g.populationCompare === 'equal' ? '🟩' : g.populationCompare === 'higher' ? '⬆️' : '⬇️'}`
-        ),
+        emojiPreviewRows: summaryRows,
         shareText: buildEmojiShareCard({
           gameName: lang === 'nl' ? 'Hoofdstad & Feiten' : 'Capital & Stats',
           dateLabel: modeLabel,
           score: finalScore,
           maxScore: 1000,
-          rows: guesses.map(
-            (g) =>
-              `${g.continentMatch ? '🟩' : '⬜'}${g.capitalInitialMatch ? '🟩' : '⬜'}${g.currencyMatch ? '🟩' : '⬜'}${g.languageMatch === 'exact' ? '🟩' : g.languageMatch === 'partial' ? '🟨' : '⬜'}${g.populationCompare === 'equal' ? '🟩' : g.populationCompare === 'higher' ? '⬆️' : '⬇️'}`
-          ),
+          rows: summaryRows,
         }),
       }
     : null;

@@ -24,7 +24,7 @@ interface HigherLowerGameProps {
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
 }
 
@@ -101,7 +101,17 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
   // Keyboard support: ArrowUp / H = Higher, ArrowDown / L = Lower, Enter / Space = Next
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (finished) return;
+      if (finished || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       if (choice === null) {
         if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'h') {
           e.preventDefault();

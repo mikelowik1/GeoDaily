@@ -291,7 +291,7 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
                 </span>
               </div>
               <span className="font-mono font-bold tabular-nums" style={{ color: targetPinColor }}>
-                +{currentRoundScore} pts
+                +{currentRoundScore} {lang === 'nl' ? 'pt' : 'pts'}
               </span>
             </>
           ) : (

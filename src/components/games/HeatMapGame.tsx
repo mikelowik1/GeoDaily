@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { geoNaturalEarth1, geoPath } from 'd3-geo';
-import { COUNTRIES, COUNTRY_BY_NUMERIC, CountryData } from '../../data/countries';
+import { COUNTRIES, COUNTRY_BY_NUMERIC, CountryData, getCountryAreaKm2 } from '../../data/countries';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
 import {
   CountryGuessFeedback,
@@ -65,7 +65,9 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
         ? geoNaturalEarth1().center([14, 53]).scale(680).translate([430, 220])
         : geoNaturalEarth1().scale(158).translate([430, 225]);
     const pathGen = geoPath(proj);
-    const markers = COUNTRIES.filter((c) => !hasCountryPolygon(c.isoNumeric))
+    const markers = COUNTRIES.filter(
+      (c) => !hasCountryPolygon(c.isoNumeric) || getCountryAreaKm2(c.iso2) < 2500
+    )
       .map((country) => {
         const pt = proj([country.lon, country.lat]);
         if (!pt) return null;
@@ -196,7 +198,7 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
     >
       <div className="space-y-5">
         {/* Interactive Vector World Heat Map */}
-        <div className="relative overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#EAF1F8] dark:border-[#243247] dark:bg-[#0F1E33]">
+        <div className="relative overflow-hidden rounded-2xl border border-[#CBD5E1] bg-[#DFECF8] dark:border-[#243247] dark:bg-[#0A1628]">
           <ZoomableSvgMap
             width={860}
             height={440}
@@ -219,9 +221,11 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                       key={feature.featureKey}
                       d={d}
                       fill={fill}
-                      strokeWidth={(fb ? 1 : 0.65) / Math.pow(scale, 0.7)}
-                      className={`stroke-[#94A3B8] dark:stroke-[#475569] ${
-                        !fb ? 'fill-[#F9FAFB] dark:fill-[#1E293B]' : ''
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinejoin="round"
+                      strokeWidth={fb ? 1.15 : 0.75}
+                      className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${
+                        !fb ? 'fill-white dark:fill-[#1A2940]' : ''
                       } ${country && !solved ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}`}
                       onMouseEnter={() => {
                         if (country) {
@@ -236,13 +240,13 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                     />
                   );
                 })}
-                {/* Clickable microstate inset markers for countries absent from 110m mesh */}
+                {/* Clickable microstate markers so tiny nations remain easy to spot & click on 50m world map */}
                 {microstateMarkers.map(({ country, x, y }) => {
                   const fb = guessMap.get(country.iso2);
                   const fill = fb
                     ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind).fill
                     : undefined;
-                  const r = (fb ? 4.4 : 3.4) / Math.pow(scale, 0.72);
+                  const r = (fb ? 4.2 : 3.0) / Math.pow(scale, 0.72);
                   return (
                     <circle
                       key={`ms-${country.iso2}`}
@@ -250,9 +254,10 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                       cy={y}
                       r={r}
                       fill={fill}
-                      strokeWidth={1.1 / Math.pow(scale, 0.72)}
-                      className={`stroke-[#0F1B2D] dark:stroke-white ${
-                        !fb ? 'fill-white dark:fill-[#334155]' : ''
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth={1.1}
+                      className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${
+                        !fb ? 'fill-white dark:fill-[#2B3E5A]' : ''
                       } ${!solved ? 'cursor-pointer transition-opacity hover:opacity-85' : ''}`}
                       onMouseEnter={() =>
                         setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn)

@@ -108,8 +108,11 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
 
     if (fb.isCorrect || next.length >= MAX_GUESSES) {
       const score = fb.isCorrect ? Math.max(300, 1000 - (next.length - 1) * 140) : 0;
-      const tilesOpened = Math.min(6, next.length);
-      const row = '🟩'.repeat(fb.isCorrect ? 1 : 0) + '🟨'.repeat(Math.max(0, tilesOpened - (fb.isCorrect ? 1 : 0))) + '⬜'.repeat(Math.max(0, 6 - tilesOpened));
+      const hit = colorblind ? '🟦' : '🟩';
+      const miss = colorblind ? '🟧' : '🟥';
+      const row =
+        next.map((g) => (g.isCorrect ? hit : miss)).join('') +
+        '⬜'.repeat(Math.max(0, MAX_GUESSES - next.length));
       if (singleRoundMode && onMultiplayerSubmit) {
         onMultiplayerSubmit({ guessesCount: next.length, solved: fb.isCorrect, score });
       } else {
@@ -137,8 +140,9 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
               : `Identified with ${guesses.length} of ${MAX_GUESSES} tiles revealed.`
             : `${target.continent} · ${lang === 'nl' ? target.capitalNl : target.capitalEn}`,
           emojiPreviewRows: [
-            guesses.map((g) => (g.isCorrect ? '🟩' : '🟥')).join('') +
-              '⬜'.repeat(Math.max(0, MAX_GUESSES - guesses.length)),
+            guesses
+              .map((g) => (g.isCorrect ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟥'))
+              .join('') + '⬜'.repeat(Math.max(0, MAX_GUESSES - guesses.length)),
           ],
           shareText: buildEmojiShareCard({
             gameName: `${lang === 'nl' ? 'Vlag Onthullen' : 'Flag Reveal'}${hardMode ? ' 🔥 Hard' : ''}`,
@@ -146,8 +150,9 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
             score: finalScore,
             maxScore: 1000,
             rows: [
-              guesses.map((g) => (g.isCorrect ? '🟩' : '🟥')).join('') +
-                '⬜'.repeat(Math.max(0, MAX_GUESSES - guesses.length)),
+              guesses
+                .map((g) => (g.isCorrect ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟥'))
+                .join('') + '⬜'.repeat(Math.max(0, MAX_GUESSES - guesses.length)),
             ],
           }),
         }

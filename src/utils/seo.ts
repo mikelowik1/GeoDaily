@@ -111,8 +111,8 @@ export function buildPageSeoMeta(params: {
           : `Play with Friends — ${totalGames} Games & Challenges | dailyglobe.nl`,
       description:
         lang === 'nl'
-          ? `Daag vrienden direct uit via een statische uitdagingslink of privé dagcompetitie op dailyglobe.nl over alle ${totalGames} aardrijkskunde- en NS-treinspellen.`
-          : `Challenge friends with instant shareable challenge links or private daily leagues on dailyglobe.nl across all ${totalGames} geography and Dutch rail games.`,
+          ? `Daag vrienden direct uit via een statische uitdagingslink of aangepaste afspeellijst op dailyglobe.nl over alle ${totalGames} aardrijkskunde- en NS-treinspellen.`
+          : `Challenge friends with instant shareable challenge links or custom multi-game playlists on dailyglobe.nl across all ${totalGames} geography and Dutch rail games.`,
       canonicalUrl: `${origin}${getSectionPath('friends')}`,
       htmlLang: lang,
       ogLocale,

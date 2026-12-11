@@ -327,7 +327,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                 <div className="font-mono text-3xl font-bold tabular-nums">
                   {myTotalScore.toLocaleString('nl-NL')}{' '}
                   <span className="text-base font-normal text-white/70">
-                    / {myMaxScore.toLocaleString('nl-NL')} pt
+                    / {myMaxScore.toLocaleString('nl-NL')} {lang === 'nl' ? 'pt' : 'pts'}
                   </span>
                 </div>
               </div>
@@ -385,7 +385,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                         </div>
                       </div>
                       <span className="font-mono text-lg font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
-                        {p.score.toLocaleString('nl-NL')} pt
+                        {p.score.toLocaleString('nl-NL')} {lang === 'nl' ? 'pt' : 'pts'}
                       </span>
                     </div>
                   ))}
@@ -471,12 +471,13 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                           headline:
                             isIncomingChallenge && typeof hostScore === 'number'
                               ? `${profile.displayName} ${myTotalScore} vs ${hostName} ${hostScore}`
-                              : `${profile.displayName}: ${myTotalScore.toLocaleString('nl-NL')} pt`,
+                              : `${profile.displayName}: ${myTotalScore.toLocaleString('nl-NL')} ${lang === 'nl' ? 'pt' : 'pts'}`,
+                          badge: hardMode ? 'HARD MODE' : undefined,
                           score: myTotalScore,
                           maxScore: myMaxScore,
                           rows: playedRounds.map((r, idx) => {
                             const meta = GAMES_CATALOG.find((g) => g.id === r.gameId);
-                            return `R${idx + 1} · ${meta ? getGameName(meta, lang) : r.gameId}: ${r.score} pt`;
+                            return `R${idx + 1} · ${meta ? getGameName(meta, lang) : r.gameId}: ${r.score} ${lang === 'nl' ? 'pt' : 'pts'}`;
                           }),
                           accentColor: '#FFC917',
                           lang,

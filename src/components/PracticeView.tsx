@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Clock, Flag, Globe2, Landmark, Trophy } from 'lucide-react';
+import { ArrowRight, Clock, Flag, Flame, Globe2, Landmark, Search, Shuffle, Trophy, X } from 'lucide-react';
 import {
   GAMES_CATALOG,
   GAME_CATEGORIES,
@@ -7,6 +7,7 @@ import {
   GameId,
   Lang,
   UI_TEXT,
+  getGameFormat,
   getGameName,
 } from '../data/i18n';
 import { RegionFilter } from '../engine/hubHelpers';
@@ -20,27 +21,53 @@ import {
 
 interface PracticeViewProps {
   lang: Lang;
+  bestScores?: Partial<Record<GameId, number>>;
   onLaunchPractice: (gameId: GameId, region: RegionFilter) => void;
   onLaunchTypingQuiz: (mode: TypingQuizMode, scope: QuizScope) => void;
 }
 
 export const PracticeView: React.FC<PracticeViewProps> = ({
   lang,
+  bestScores,
   onLaunchPractice,
   onLaunchTypingQuiz,
 }) => {
   const t = UI_TEXT[lang];
   const [region, setRegion] = useState<RegionFilter>('World');
   const [category, setCategory] = useState<GameCategoryFilter>('all');
+  const [search, setSearch] = useState('');
   const typingBests = useMemo(() => loadTypingBests(), []);
 
-  const filteredGames = useMemo(
-    () =>
+  const filteredGames = useMemo(() => {
+    const byCat =
       category === 'all'
         ? GAMES_CATALOG
-        : GAMES_CATALOG.filter((g) => g.category === category),
-    [category]
-  );
+        : GAMES_CATALOG.filter((g) => g.category === category);
+    const q = search.trim().toLowerCase();
+    if (!q) return byCat;
+    return byCat.filter((g) =>
+      `${g.nameNl} ${g.nameEn} ${g.subtitleNl} ${g.subtitleEn} ${g.formatNl} ${g.formatEn}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [category, search]);
+
+  const launchSurprisePractice = () => {
+    const pool = filteredGames.length > 0 ? filteredGames : GAMES_CATALOG;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    if (!pick) return;
+    const isNlOnly =
+      pick.id === 'spoordle' ||
+      pick.id === 'stationpinpointer' ||
+      pick.id === 'nlwater' ||
+      pick.id === 'nlprovinces';
+    const resolved: RegionFilter = isNlOnly
+      ? 'Netherlands'
+      : pick.id === 'antipode'
+        ? 'World'
+        : region;
+    onLaunchPractice(pick.id, resolved);
+  };
 
   const regionLabel = (r: RegionFilter) => {
     if (r === 'Europe') return lang === 'nl' ? 'Europa' : 'Europe';
@@ -274,12 +301,52 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         </div>
       </section>
 
-      {/* Category Filter Bar for the 19 Practice Games */}
-      <div className="mb-3 flex items-center justify-between">
+      {/* Category Filter + Search + Surprise Me Bar for the 20 Practice Games */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-lg font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
-          {lang === 'nl' ? `Alle ${GAMES_CATALOG.length} Oefenspellen` : `All ${GAMES_CATALOG.length} Practice Games`}
+          {lang === 'nl'
+            ? `Alle ${GAMES_CATALOG.length} Oefenspellen`
+            : `All ${GAMES_CATALOG.length} Practice Games`}
         </h2>
+
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="relative flex-1 sm:w-56 sm:flex-none">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B] dark:text-[#94A3B8]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              data-testid="practice-game-search"
+              placeholder={lang === 'nl' ? 'Zoek een spel…' : 'Search a game…'}
+              aria-label={lang === 'nl' ? 'Zoek oefenspellen' : 'Search practice games'}
+              className="h-9 w-full rounded-lg border border-[#D4DCE6] bg-white pl-8 pr-8 text-xs text-[#0F1B2D] placeholder:text-[#94A3B8] focus:border-[#003082] focus:outline-none dark:border-[#243248] dark:bg-[#111B2E] dark:text-white dark:focus:border-[#60A5FA]"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label={lang === 'nl' ? 'Wis zoekterm' : 'Clear search'}
+                onClick={() => setSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#64748B] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            data-testid="practice-surprise-btn"
+            onClick={launchSurprisePractice}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-3 text-xs font-semibold text-[#003082] transition-colors hover:border-[#003082] hover:bg-[#EEF3FA] whitespace-nowrap dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#FFC917] dark:hover:border-[#FFC917] dark:hover:bg-[#162238]"
+          >
+            <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{lang === 'nl' ? 'Verras me' : 'Surprise me'}</span>
+          </button>
+        </div>
       </div>
+
       <div
         data-testid="practice-category-filters"
         className="mb-6 flex flex-wrap items-center gap-2"
@@ -303,57 +370,95 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         })}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {filteredGames.map((g) => {
-          const isNlRail =
-            g.id === 'spoordle' ||
-            g.id === 'stationpinpointer' ||
-            g.id === 'nlwater' ||
-            g.id === 'nlprovinces';
-          const isGlobalOnly = g.id === 'antipode';
-          const resolvedRegion: RegionFilter = isNlRail
-            ? 'Netherlands'
-            : isGlobalOnly
-              ? 'World'
-              : region;
-          const ptsUnit = lang === 'nl' ? 'pt' : 'pts';
-          return (
-            <div
-              key={g.id}
-              className="flex flex-col justify-between rounded-2xl border border-[#D4DCE6] bg-white p-5 transition-colors hover:border-[#003082] dark:border-[#243248] dark:bg-[#111B2E] dark:hover:border-[#FFC917]"
-            >
-              <div>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  {isNlRail
-                    ? lang === 'nl'
-                      ? `Nederland · Max ${g.maxScore} ${ptsUnit}`
-                      : `Netherlands · Max ${g.maxScore} ${ptsUnit}`
-                    : isGlobalOnly
-                      ? lang === 'nl'
-                        ? `Wereldwijd · 3D Aardbol · Max ${g.maxScore} ${ptsUnit}`
-                        : `World · Global 3D · Max ${g.maxScore} ${ptsUnit}`
-                      : `${regionLabel(region)} · Max ${g.maxScore} ${ptsUnit}`}
-                </p>
-                <h2 className="mt-1.5 font-display text-lg font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
-                  {getGameName(g, lang)}
-                </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#526075] dark:text-[#94A3B8]">
-                  {lang === 'nl' ? g.subtitleNl : g.subtitleEn}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onLaunchPractice(g.id, resolvedRegion)}
-                className="mt-5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#EEF3FA] px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#003082] hover:text-white dark:bg-[#162238] dark:text-[#FFC917] dark:hover:bg-[#FFC917] dark:hover:text-[#0F1B2D]"
+      {filteredGames.length === 0 ? (
+        <div className="rounded-2xl border border-[#D4DCE6] bg-white p-8 text-center dark:border-[#243248] dark:bg-[#111B2E]">
+          <p className="font-display text-base font-bold text-[#0F1B2D] dark:text-white">
+            {lang === 'nl'
+              ? `Geen spellen gevonden voor "${search}"`
+              : `No games found for "${search}"`}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearch('');
+              setCategory('all');
+            }}
+            className="mt-3 inline-flex h-9 items-center rounded-lg bg-[#003082] px-4 text-xs font-semibold text-white hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
+          >
+            {lang === 'nl' ? 'Toon alle 20 spellen' : 'Show all 20 games'}
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {filteredGames.map((g) => {
+            const isNlRail =
+              g.id === 'spoordle' ||
+              g.id === 'stationpinpointer' ||
+              g.id === 'nlwater' ||
+              g.id === 'nlprovinces';
+            const isGlobalOnly = g.id === 'antipode';
+            const resolvedRegion: RegionFilter = isNlRail
+              ? 'Netherlands'
+              : isGlobalOnly
+                ? 'World'
+                : region;
+            const ptsUnit = lang === 'nl' ? 'pt' : 'pts';
+            const best = bestScores?.[g.id];
+            return (
+              <div
+                key={g.id}
+                className="flex flex-col justify-between rounded-2xl border border-[#D4DCE6] bg-white p-5 transition-colors hover:border-[#003082] dark:border-[#243248] dark:bg-[#111B2E] dark:hover:border-[#FFC917]"
               >
-                <span>{lang === 'nl' ? 'Start Oefenronde' : 'Start Practice'}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          );
-        })}
-      </div>
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <p className="font-mono text-[11px] font-medium text-[#64748B] tabular-nums dark:text-[#94A3B8]">
+                      {getGameFormat(g, lang)}
+                    </p>
+                    {g.supportsHardMode && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[10px] font-bold text-[#B91C1C] dark:bg-[#2A150E] dark:text-[#FDBA74]">
+                        <Flame className="h-3 w-3" aria-hidden="true" />
+                        Hard
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="mt-1.5 font-display text-lg font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
+                    {getGameName(g, lang)}
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[#526075] dark:text-[#94A3B8]">
+                    {lang === 'nl' ? g.subtitleNl : g.subtitleEn}
+                  </p>
+                  <p className="mt-2.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    {isNlRail
+                      ? lang === 'nl'
+                        ? 'Nederland'
+                        : 'Netherlands'
+                      : isGlobalOnly
+                        ? lang === 'nl'
+                          ? 'Wereldwijd · 3D'
+                          : 'World · 3D'
+                        : regionLabel(region)}
+                    {typeof best === 'number' && (
+                      <span className="font-mono font-semibold text-[#003082] tabular-nums dark:text-[#93C5FD]">
+                        {' '}
+                        · {lang === 'nl' ? 'Beste' : 'Best'} {best.toLocaleString('nl-NL')} {ptsUnit}
+                      </span>
+                    )}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onLaunchPractice(g.id, resolvedRegion)}
+                  className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#EEF3FA] px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#003082] hover:text-white dark:bg-[#162238] dark:text-[#FFC917] dark:hover:bg-[#FFC917] dark:hover:text-[#0F1B2D]"
+                >
+                  <span>{lang === 'nl' ? 'Start Oefenronde' : 'Start Practice'}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

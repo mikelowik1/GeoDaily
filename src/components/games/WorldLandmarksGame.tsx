@@ -253,11 +253,12 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
             </button>
           )}
 
-          {!revealed && pinCoords && (
+          {!revealed && (
             <button
               type="button"
+              disabled={!pinCoords}
               onClick={handleLockPin}
-              className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] dark:bg-[#FFC917] dark:text-[#0F1B2D] dark:hover:bg-[#eab60e]"
+              className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#FFC917] dark:text-[#0F1B2D] dark:hover:bg-[#eab60e]"
             >
               <MapPin className="h-4 w-4" aria-hidden="true" />
               <span>{lang === 'nl' ? 'Bevestig Pin' : 'Lock Pin'}</span>

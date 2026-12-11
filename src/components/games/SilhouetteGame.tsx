@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { geoMercator, geoPath } from 'd3-geo';
-import { RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { geoAzimuthalEqualArea, geoPath } from 'd3-geo';
+import { Compass, Map as MapIcon, RotateCcw, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
 import { COUNTRIES, CountryData } from '../../data/countries';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
 import {
@@ -10,9 +10,16 @@ import {
   evaluateCountryGuess,
   pickCountryForGame,
 } from '../../engine/gameLogic';
-import { getCountryFeatureByNumeric, getWorldFeatures } from '../../utils/worldGeo';
+import {
+  buildCountryContextMap,
+  getCountryFeatureByNumeric,
+  getMainlandSilhouetteFeature,
+  getWorldFeatures,
+  projectCountrySilhouette,
+} from '../../utils/worldGeo';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
+import { SvgFlag } from '../SvgFlag';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { recordCountryMastery } from '../../utils/passportStorage';
 
@@ -36,6 +43,12 @@ interface SilhouetteGameProps {
 }
 
 const MAX_GUESSES = 6;
+
+function formatCoord(lat: number, lon: number): string {
+  const latStr = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}`;
+  const lonStr = `${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
+  return `${latStr}, ${lonStr}`;
+}
 
 export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
   seed,
@@ -73,12 +86,24 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
   const [guesses, setGuesses] = useState<CountryGuessFeedback[]>([]);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
+  const [viewMode, setViewMode] = useState<'silhouette' | 'context'>('silhouette');
 
   const solved = guesses.some((g) => g.isCorrect);
   const failed = !solved && guesses.length >= MAX_GUESSES;
   const done = solved || failed;
   const effectiveRotation = hardMode && !done ? hardModeAngle : rotation;
   const hardModeLocked = guesses.length > 0;
+
+  // Automatically reveal the true regional map context when the round finishes
+  useEffect(() => {
+    if (done) {
+      setViewMode('context');
+      setZoom(1);
+      setRotation(0);
+    } else {
+      setViewMode('silhouette');
+    }
+  }, [done]);
 
   const countryFeature = useMemo(
     () => getCountryFeatureByNumeric(target.isoNumeric),
@@ -87,34 +112,39 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
 
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
 
-  const silhouettePath = useMemo(() => {
-    if (!countryFeature) return '';
-    const proj = geoMercator().fitExtent(
-      [
-        [44, 44],
-        [356, 276],
-      ],
-      countryFeature
-    );
-    const pathGen = geoPath(proj);
-    return pathGen(countryFeature) ?? '';
-  }, [countryFeature]);
+  const silhouetteFeature = useMemo(
+    () => (countryFeature ? getMainlandSilhouetteFeature(countryFeature, target.iso2) : null),
+    [countryFeature, target.iso2]
+  );
 
-  // Zoomed regional cartographic inset for microstates/atolls absent from 110m mesh
+  const silhouetteProjection = useMemo(
+    () => (silhouetteFeature ? projectCountrySilhouette(silhouetteFeature, 400, 320, 32) : null),
+    [silhouetteFeature]
+  );
+
+  // Regional context map showing neighboring countries & sea around the target once finished
+  const contextMap = useMemo(() => {
+    if (!done || !silhouetteFeature) return null;
+    return buildCountryContextMap(
+      silhouetteFeature,
+      target.isoNumeric,
+      worldFeatures,
+      400,
+      320
+    );
+  }, [done, silhouetteFeature, target.isoNumeric, worldFeatures]);
+
+  // Zoomed regional inset for the single microstate absent from 50m mesh (Tuvalu)
   const microstateInset = useMemo(() => {
     if (countryFeature) return null;
-    const scale =
-      target.continent === 'Oceania'
-        ? 460
-        : target.continent === 'North America'
-          ? 1600
-          : target.continent === 'Europe'
-            ? 1850
-            : 1100;
-    const proj = geoMercator()
-      .center([target.lon, target.lat])
-      .scale(scale)
-      .translate([200, 160]);
+    const proj = geoAzimuthalEqualArea()
+      .rotate([-target.lon, -target.lat])
+      .scale(target.continent === 'Oceania' ? 420 : 1400)
+      .translate([200, 160])
+      .clipExtent([
+        [-20, -20],
+        [420, 340],
+      ]);
     const pathGen = geoPath(proj);
     const contextPaths = worldFeatures
       .map((f) => ({
@@ -190,7 +220,8 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
               : `Capital: ${target.capitalEn} · Continent: ${target.continent}`,
           emojiPreviewRows: guesses.map((g) => {
             const blocks = Math.round(g.proximity / 20);
-            return `${'🟩'.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.bearing.arrow}`;
+            const fill = colorblind ? '🟦' : '🟩';
+            return `${fill.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.bearing.arrow}`;
           }),
           shareText: buildEmojiShareCard({
             gameName: `${lang === 'nl' ? 'Omtrek-Raadspel' : 'Silhouette Guesser'}${hardMode ? ' 🔥 Hard' : ''}`,
@@ -199,31 +230,82 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
             maxScore: 1000,
             rows: guesses.map((g) => {
               const blocks = Math.round(g.proximity / 20);
-              return `${'🟩'.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.bearing.arrow}`;
+              const fill = colorblind ? '🟦' : '🟩';
+              return `${fill.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.bearing.arrow}`;
             }),
           }),
         }
       : null;
 
+  const showingContext = done && viewMode === 'context' && Boolean(contextMap);
+
+  const highlightFillClass = solved
+    ? colorblind
+      ? 'fill-[#0072B2] stroke-white dark:fill-[#38BDF8] dark:stroke-[#0A1628]'
+      : 'fill-[#0D9488] stroke-white dark:fill-[#14B8A6] dark:stroke-[#0A1628]'
+    : failed
+      ? colorblind
+        ? 'fill-[#D55E00] stroke-white dark:fill-[#FB923C] dark:stroke-[#0A1628]'
+        : 'fill-[#DC2626] stroke-white dark:fill-[#F87171] dark:stroke-[#0A1628]'
+      : 'fill-[#0F1B2D] stroke-white dark:fill-[#F1F5F9] dark:stroke-[#0A1628]';
+
   const body = (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Silhouette Viewport */}
+      {/* High-Contrast Silhouette & Post-Round Context Map Viewport */}
       <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-6">
-        <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
-            {countryFeature
-              ? lang === 'nl'
-                ? 'Geïsoleerde Natural Earth omtrek'
-                : 'Isolated Natural Earth outline'
-              : lang === 'nl'
-                ? 'Regionale uitsnede (microstaat)'
-                : 'Regional zoom inset (microstate)'}
-          </span>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          {done && contextMap ? (
+            <div className="inline-flex rounded-lg bg-[#E8EEF5] p-0.5 dark:bg-[#1E293B]">
+              <button
+                type="button"
+                data-testid="silhouette-context-tab"
+                onClick={() => {
+                  setViewMode('context');
+                  setZoom(1);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  showingContext
+                    ? 'bg-white text-[#003082] shadow-xs dark:bg-[#0F172A] dark:text-[#93C5FD]'
+                    : 'text-[#526075] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-white'
+                }`}
+              >
+                <MapIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'nl' ? 'Ligging op kaart' : 'Map Location'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="silhouette-outline-tab"
+                onClick={() => {
+                  setViewMode('silhouette');
+                  setZoom(1);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  !showingContext
+                    ? 'bg-white text-[#003082] shadow-xs dark:bg-[#0F172A] dark:text-[#93C5FD]'
+                    : 'text-[#526075] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-white'
+                }`}
+              >
+                <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'nl' ? 'Omtrek' : 'Outline'}</span>
+              </button>
+            </div>
+          ) : (
+            <span className="text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+              {countryFeature
+                ? lang === 'nl'
+                  ? 'Natural Earth 1:50m · Oppervlaktegetrouw'
+                  : 'Natural Earth 1:50m · Equal-area'
+                : lang === 'nl'
+                  ? 'Regionale uitsnede (microstaat)'
+                  : 'Regional zoom inset (microstate)'}
+            </span>
+          )}
+
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               aria-label="Zoom out"
-              onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.2).toFixed(2))))}
+              onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.25).toFixed(2))))}
               className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8] dark:border-[#334155] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]"
             >
               <ZoomOut className="h-3.5 w-3.5" />
@@ -231,12 +313,12 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
             <button
               type="button"
               aria-label="Zoom in"
-              onClick={() => setZoom((z) => Math.min(2.0, Number((z + 0.2).toFixed(2))))}
+              onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
               className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8] dark:border-[#334155] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]"
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
-            {(!hardMode || done) && (
+            {!showingContext && (!hardMode || done) && (
               <button
                 type="button"
                 aria-label="Rotate silhouette"
@@ -246,48 +328,100 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
                 <RotateCw className="h-3.5 w-3.5" />
               </button>
             )}
+            {(zoom !== 1 || (!hardMode && rotation !== 0)) && (
+              <button
+                type="button"
+                aria-label={lang === 'nl' ? 'Reset weergave' : 'Reset view'}
+                onClick={() => {
+                  setZoom(1);
+                  setRotation(0);
+                }}
+                className="flex h-8 w-8 items-center justify-center rounded-md border border-[#D4DCE6] text-[#334155] hover:bg-[#F1F4F8] dark:border-[#334155] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="relative flex h-[300px] items-center justify-center overflow-hidden rounded-xl border border-[#E2E7EE] bg-[#EAF1F8] dark:border-[#243247] dark:bg-[#0F1E33]">
+        <div className="relative flex h-[310px] items-center justify-center overflow-hidden rounded-xl border border-[#CBD5E1] bg-[#DFECF8] dark:border-[#243247] dark:bg-[#0A1628]">
           <svg
             viewBox="0 0 400 320"
             className="h-full w-full"
             role="img"
             aria-label={
-              countryFeature
-                ? 'Mystery country silhouette'
-                : 'Regional inset locating mystery microstate'
+              showingContext
+                ? `${targetName} regional map location`
+                : countryFeature
+                  ? 'Mystery country silhouette'
+                  : 'Regional inset locating mystery microstate'
             }
           >
             <g
               style={{
-                transform: `translate(200px, 160px) scale(${zoom}) rotate(${effectiveRotation}deg) translate(-200px, -160px)`,
+                transform: `translate(200px, 160px) scale(${zoom}) rotate(${showingContext ? 0 : effectiveRotation}deg) translate(-200px, -160px)`,
                 transition: 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1)',
               }}
             >
-              {countryFeature ? (
+              {showingContext && contextMap ? (
+                <>
+                  {/* Neighboring landmasses first, then highlighted target on top */}
+                  {contextMap.paths
+                    .filter((p) => !p.isTarget)
+                    .map((p) => (
+                      <path
+                        key={p.key}
+                        d={p.d}
+                        vectorEffect="non-scaling-stroke"
+                        strokeWidth="0.9"
+                        className="fill-white stroke-[#94A3B8] dark:fill-[#1B2940] dark:stroke-[#3B4F6B]"
+                      />
+                    ))}
+                  {contextMap.paths
+                    .filter((p) => p.isTarget)
+                    .map((p) => (
+                      <path
+                        key={p.key}
+                        d={p.d}
+                        vectorEffect="non-scaling-stroke"
+                        strokeWidth="1.5"
+                        className={highlightFillClass}
+                      />
+                    ))}
+                  {/* Subtle pulse marker for tiny nations on context map */}
+                  {contextMap.centerPoint && (
+                    <circle
+                      cx={contextMap.centerPoint[0]}
+                      cy={contextMap.centerPoint[1]}
+                      r={4.5 / Math.sqrt(zoom)}
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth="1.5"
+                      className="fill-[#FFC917] stroke-[#0F1B2D] dark:stroke-[#0A1628]"
+                    />
+                  )}
+                </>
+              ) : countryFeature && silhouetteProjection ? (
                 <path
-                  d={silhouettePath}
-                  strokeWidth="1"
-                  className={
-                    solved
-                      ? colorblind
-                        ? 'fill-[#0072B2] stroke-white dark:fill-[#38BDF8] dark:stroke-[#0F1E33]'
-                        : 'fill-[#0D9488] stroke-white dark:fill-[#14B8A6] dark:stroke-[#0F1E33]'
-                      : 'fill-[#0F1B2D] stroke-white dark:fill-[#E2E8F0] dark:stroke-[#0F1E33]'
-                  }
+                  d={silhouetteProjection.pathD}
+                  vectorEffect="non-scaling-stroke"
+                  strokeWidth="1.25"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  className={highlightFillClass}
+                  style={{
+                    filter: 'drop-shadow(0 3px 6px rgba(15, 27, 45, 0.16))',
+                  }}
                 />
               ) : (
                 <>
-                  {/* Subtle cartographic crosshair lines */}
+                  {/* Subtle crosshair lines for microstate regional inset */}
                   <line
                     x1="200"
                     y1="0"
                     x2="200"
                     y2="320"
                     strokeDasharray="4 4"
-                    className="stroke-[#94A3B8]/50 dark:stroke-[#475569]/60"
+                    className="stroke-[#64748B]/40 dark:stroke-[#475569]/60"
                     strokeWidth="1"
                   />
                   <line
@@ -296,19 +430,18 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
                     x2="400"
                     y2="160"
                     strokeDasharray="4 4"
-                    className="stroke-[#94A3B8]/50 dark:stroke-[#475569]/60"
+                    className="stroke-[#64748B]/40 dark:stroke-[#475569]/60"
                     strokeWidth="1"
                   />
-                  {/* Surrounding land / bordering coastlines in muted cartographic tone */}
                   {microstateInset?.contextPaths.map((p) => (
                     <path
                       key={p.key}
                       d={p.d}
+                      vectorEffect="non-scaling-stroke"
                       strokeWidth="0.9"
-                      className="fill-[#CBD5E1] stroke-[#94A3B8] dark:fill-[#1E293B] dark:stroke-[#475569]"
+                      className="fill-white stroke-[#94A3B8] dark:fill-[#1B2940] dark:stroke-[#3B4F6B]"
                     />
                   ))}
-                  {/* Highlighted microstate precision reticle */}
                   <circle
                     cx="200"
                     cy="160"
@@ -332,15 +465,30 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
                     className={
                       solved
                         ? colorblind
-                          ? 'fill-[#0072B2] stroke-white dark:fill-[#38BDF8] dark:stroke-[#0F1E33]'
-                          : 'fill-[#0D9488] stroke-white dark:fill-[#14B8A6] dark:stroke-[#0F1E33]'
-                        : 'fill-[#DC2626] stroke-white dark:fill-[#F5B700] dark:stroke-[#0F1E33]'
+                          ? 'fill-[#0072B2] stroke-white dark:fill-[#38BDF8] dark:stroke-[#0A1628]'
+                          : 'fill-[#0D9488] stroke-white dark:fill-[#14B8A6] dark:stroke-[#0A1628]'
+                        : 'fill-[#DC2626] stroke-white dark:fill-[#F5B700] dark:stroke-[#0A1628]'
                     }
                   />
                 </>
               )}
             </g>
           </svg>
+
+          {/* Clean Post-Round Location & Flag Overlay Chip */}
+          {done && (
+            <div className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-2 rounded-lg border border-[#CBD5E1]/90 bg-white/95 px-2.5 py-1.5 shadow-xs backdrop-blur-xs dark:border-[#334155] dark:bg-[#0F172A]/95">
+              <div className="h-4 w-6 overflow-hidden rounded-[2px] border border-black/10">
+                <SvgFlag iso2={target.iso2} title={targetName} />
+              </div>
+              <span className="text-xs font-bold text-[#0F1B2D] dark:text-white">
+                {targetName}
+              </span>
+              <span className="font-mono text-[11px] text-[#526075] tabular-nums dark:text-[#94A3B8]">
+                {formatCoord(target.lat, target.lon)}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

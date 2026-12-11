@@ -50,6 +50,8 @@ export const RouteMap: React.FC<RouteMapProps> = ({
       attributionControl: !compact,
       scrollWheelZoom: !compact,
       dragging: !compact,
+      zoomAnimation: false,
+      markerZoomAnimation: false,
     }).setView([52.15, 5.29], 7);
 
     // Offline vector fallback pane sits strictly below tiles (zIndex 190 < tilePane 200)
@@ -97,6 +99,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
           'Kaartgegevens &copy; <a href="https://www.kadaster.nl" target="_blank" rel="noreferrer">Kadaster</a> (PDOK)',
         maxZoom: 15,
         minZoom: 6,
+        updateWhenZooming: true,
       }
     );
     // Hide broken tile placeholders cleanly if offline so the vector Netherlands outline underneath shines through
@@ -242,7 +245,8 @@ export const RouteMap: React.FC<RouteMapProps> = ({
     if (!map || !group) return;
     const bounds = group.getBounds();
     if (bounds.isValid()) {
-      map.fitBounds(bounds, { padding: [46, 46], maxZoom: 11 });
+      map.invalidateSize({ animate: false, pan: false });
+      map.fitBounds(bounds, { padding: [46, 46], maxZoom: 11, animate: false });
     }
   };
 

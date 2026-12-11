@@ -91,7 +91,8 @@ interface SpoordleGameProps {
   onCompleteDate?: (dateKey: string, score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  nextDailyLabel?: string;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
   // Optional flags for direct entry vs spoordle.nl dashboard
   isPracticeMode?: boolean;
@@ -154,6 +155,7 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
   onCompleteDate,
   onPlayNewSeed,
   onNextGauntlet,
+  nextDailyLabel,
   gauntletProgress,
   statsSummary,
   isPracticeMode = false,
@@ -1187,7 +1189,7 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
                       onClick={onNextGauntlet}
                       className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#003082] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#002363] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
                     >
-                      <span>{t.nextGauntlet}</span>
+                      <span>{gauntletProgress?.nextLabel ?? nextDailyLabel ?? t.nextGauntlet}</span>
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   )}

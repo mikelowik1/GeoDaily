@@ -41,6 +41,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Subtle cartographic meridian/parallel graticule surface for hero cards */
+.atlas-graticule-surface {
+  background-image:
+    radial-gradient(circle at 92% 14%, rgba(0, 48, 130, 0.055), transparent 46%),
+    linear-gradient(to right, rgba(0, 48, 130, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 48, 130, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 44px 44px, 44px 44px;
+}
+
+.dark .atlas-graticule-surface {
+  background-image:
+    radial-gradient(circle at 92% 14%, rgba(255, 201, 23, 0.06), transparent 46%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 44px 44px, 44px 44px;
+}
+
 /* Custom railway slider thumb for Spoor-dle */
 input[type="range"].spoor-slider {
   -webkit-appearance: none;
@@ -95,6 +112,15 @@ input[type="range"].spoor-slider::-moz-range-thumb {
   font-family: var(--font-sans) !important;
   z-index: 1;
   background: #e8eef6 !important;
+}
+
+.leaflet-container img.leaflet-tile {
+  mix-blend-mode: normal !important;
+}
+
+.leaflet-tile-pane {
+  opacity: 1 !important;
+  visibility: visible !important;
 }
 
 .dark .leaflet-container {

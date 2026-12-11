@@ -273,7 +273,7 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
                     {lang === 'nl' ? 'Afstand tot kernlocatie' : 'Distance to landmark'}
                   </span>
                   <span className="font-mono text-lg font-bold text-[#0D9488] tabular-nums dark:text-[#5EEAD4]">
-                    +{currentRoundScore} pt
+                    +{currentRoundScore} {lang === 'nl' ? 'pt' : 'pts'}
                   </span>
                 </div>
                 <div className="mt-1 font-mono text-2xl font-bold text-[#0F1B2D] tabular-nums dark:text-white">

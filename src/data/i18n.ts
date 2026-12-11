@@ -44,6 +44,9 @@ export interface GameMeta {
   nameNl: string;
   subtitleEn: string;
   subtitleNl: string;
+  formatEn: string;
+  formatNl: string;
+  supportsHardMode?: boolean;
   rulesEn: string;
   rulesNl: string;
   maxScore: number;
@@ -58,6 +61,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Spoor-dle',
     subtitleEn: 'Dutch NS rail travel times & transfer stations',
     subtitleNl: 'Nederlandse NS-reistijden & overstapstations',
+    formatEn: '5 routes · ~2 min',
+    formatNl: '5 ritten · ~2 min',
     rulesEn:
       'Estimate the fastest standard NS train travel time across 5 Dutch station pairs from 2,500 real routes. Guessing within ±5 minutes awards 1,000 points (short trips softened with a 45m base). Name a transfer station for +250 bonus points, or use an optional train-type hint (-100 pts).',
     rulesNl:
@@ -72,6 +77,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Omtrek-Raadspel',
     subtitleEn: 'Identify the mystery country from its outline',
     subtitleNl: 'Herken het mysterieland aan de landomtrek',
+    formatEn: '6 guesses · ~1 min',
+    formatNl: '6 pogingen · ~1 min',
+    supportsHardMode: true,
     rulesEn:
       'Identify the mystery country from its isolated Natural Earth outline in up to 6 guesses. Each wrong guess reveals the distance in km, compass direction, and proximity percentage.',
     rulesNl:
@@ -85,6 +93,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Warmtekaart',
     subtitleEn: 'Shade countries warmer or colder to find the target',
     subtitleNl: 'Kleur landen warmer of kouder om het doelland te vinden',
+    formatEn: 'Open hunt · ~2 min',
+    formatNl: 'Vrij raden · ~2 min',
     rulesEn:
       'Guess any country on the world map by typing or clicking. Each guessed country fills warmer as you get closer to the hidden target country. Find it in as few guesses as possible.',
     rulesNl:
@@ -98,6 +108,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Grensroute',
     subtitleEn: 'Connect Country A to Country B via bordering nations',
     subtitleNl: 'Verbind Land A met Land B via aangrenzende landen',
+    formatEn: 'Path puzzle · ~2 min',
+    formatNl: 'Routepuzzel · ~2 min',
     rulesEn:
       'Build a continuous chain of bordering countries (including Eurotunnel and Øresund links) connecting the start country to the destination in as close to the optimal shortest path as possible.',
     rulesNl:
@@ -111,6 +123,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Vlag Onthullen',
     subtitleEn: 'Uncover 6 hidden flag tiles with distance clues',
     subtitleNl: 'Onthul 6 vlagtegels met afstands- en richtingsaanwijzingen',
+    formatEn: '6 tiles · ~1 min',
+    formatNl: '6 tegels · ~1 min',
+    supportsHardMode: true,
     rulesEn:
       'A country flag is hidden behind 6 tiles. One tile starts open; each wrong guess flips another tile and gives distance and compass direction to the mystery country.',
     rulesNl:
@@ -124,6 +139,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Kaartprikker',
     subtitleEn: 'Drop pins on 5 world cities on a label-free map',
     subtitleNl: 'Plaats pinnen bij 5 wereldsteden op een blinde kaart',
+    formatEn: '5 cities · ~2 min',
+    formatNl: '5 steden · ~2 min',
+    supportsHardMode: true,
     rulesEn:
       'Click on the label-free world map to place your pin as close as possible to 5 cities. Each round awards up to 1,000 points and draws the geodesic arc to the true location.',
     rulesNl:
@@ -137,6 +155,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'GeoGrid 3×3',
     subtitleEn: 'Match row and column geography constraints',
     subtitleNl: 'Combineer rij- en kolomcriteria in een 3×3 raster',
+    formatEn: '3×3 grid · ~3 min',
+    formatNl: '3×3 raster · ~3 min',
     rulesEn:
       'Fill all 9 cells with unique countries that satisfy BOTH the row and column criteria. Every cell is guaranteed to have valid answers. You have 12 attempts.',
     rulesNl:
@@ -150,6 +170,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Hoofdstad & Feiten',
     subtitleEn: 'Deduce a nation from currency, language & population',
     subtitleNl: 'Leid een land af via valuta, taal, bevolking en afstand',
+    formatEn: '7 guesses · ~2 min',
+    formatNl: '7 pogingen · ~2 min',
     rulesEn:
       'Use attribute clues after every guess — continent, capital initial, currency, language, population (higher/lower), and compass distance — to pinpoint the mystery country within 7 tries.',
     rulesNl:
@@ -163,6 +185,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Hoger of Lager',
     subtitleEn: 'Compare population and land area across 10 nation duels',
     subtitleNl: 'Vergelijk inwoneraantal en oppervlakte in 10 landenduellen',
+    formatEn: '10 duels · ~1 min',
+    formatNl: '10 duellen · ~1 min',
     rulesEn:
       'Compare two countries on population or land area (km²) across 10 rounds. Decide whether the second nation is higher or lower than the first. Each correct call earns 100 points.',
     rulesNl:
@@ -176,6 +200,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Buurlanden Race',
     subtitleEn: 'Name every bordering country of the highlighted nation',
     subtitleNl: 'Noem alle buurlanden van het gemarkeerde land',
+    formatEn: '3 lives · ~1 min',
+    formatNl: '3 levens · ~1 min',
     rulesEn:
       'Identify all land-bordering neighbors of the highlighted country by typing or clicking directly on the zoomable map. Up to 3 wrong guesses are allowed before the round ends.',
     rulesNl:
@@ -189,6 +215,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Afstandsduel',
     subtitleEn: 'Decide which of two world cities is closer to the target',
     subtitleNl: 'Kies welke van twee wereldsteden dichter bij het doel ligt',
+    formatEn: '8 duels · ~2 min',
+    formatNl: '8 duellen · ~2 min',
     rulesEn:
       'Across 8 rounds, pick which of two cities is closer by great-circle distance to the target city. After each choice, both geodesic arcs and exact km distances are revealed on the map.',
     rulesNl:
@@ -202,6 +230,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Hoofdsteden Sprint',
     subtitleEn: '60-second rapid-fire world capitals quiz with streak bonuses',
     subtitleNl: '60 seconden snelle hoofdstedenquiz met reeksbonussen',
+    formatEn: '60s sprint',
+    formatNl: '60s sprint',
     rulesEn:
       'Match as many countries to their capitals as you can in 60 seconds using buttons or keys 1–4. Each correct answer scores 50 points plus streak bonuses up to 1,000 points.',
     rulesNl:
@@ -215,6 +245,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'NS Station Prikker',
     subtitleEn: 'Locate 5 Dutch NS railway stations on a label-free NL map',
     subtitleNl: 'Prik 5 Nederlandse NS-stations op een blinde kaart van NL',
+    formatEn: '5 stations · ~2 min',
+    formatNl: '5 stations · ~2 min',
+    supportsHardMode: true,
     rulesEn:
       'Zoom and click on the label-free Netherlands rail map to pinpoint 5 Dutch NS stations. Within 4 km awards 1,000 points per station; optional province hints cost 100 points.',
     rulesNl:
@@ -228,6 +261,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Breedte- & Lengtegraad Duel',
     subtitleEn: 'Which city is further north or east? Beat cartographic illusions',
     subtitleNl: 'Welke stad ligt noordelijker of oostelijker? Doorzie kaartillusies',
+    formatEn: '8 duels · ~2 min',
+    formatNl: '8 duellen · ~2 min',
     rulesEn:
       'Across 8 rounds alternating latitude (further North) and longitude (further East), compare deceptive world pairs like Rome vs. New York or Lima vs. Miami. Parallels and meridians appear on the map after each choice.',
     rulesNl:
@@ -241,6 +276,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Klimaatdetective',
     subtitleEn: 'Identify world cities from Walter-Lieth climographs & Köppen clues',
     subtitleNl: 'Herken wereldsteden aan klimaatdiagrammen en Köppen-codes',
+    formatEn: '5 stations · ~2 min',
+    formatNl: '5 stations · ~2 min',
     rulesEn:
       'Read monthly temperature curves (°C) and precipitation bars (mm) across 5 real climate stations to deduce the city. Use an optional Köppen code & elevation hint for -50 points.',
     rulesNl:
@@ -254,6 +291,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Fysische Atlas',
     subtitleEn: 'Pinpoint iconic straits, mountain ranges, deserts, deltas & trenches',
     subtitleNl: 'Prik beroemde zeestraten, gebergten, woestijnen, delta’s en troggen',
+    formatEn: '5 landforms · ~2 min',
+    formatNl: '5 locaties · ~2 min',
+    supportsHardMode: true,
     rulesEn:
       'Drop pins on a label-free world map to locate 5 iconic physical geography landforms — from the Strait of Malacca to the Atacama Desert and Mariana Trench. Optional physical clues cost 100 points.',
     rulesNl:
@@ -267,6 +307,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Tegenvoeter Jager',
     subtitleEn: 'Tunnel through Earth’s center to pinpoint the opposite side of the globe',
     subtitleNl: 'Graaf dwars door de aarde en prik de exacte tegenvoeter op de aardbol',
+    formatEn: '5 cities · ~2 min',
+    formatNl: '5 steden · ~2 min',
+    supportsHardMode: true,
     rulesEn:
       'Given an origin city pinned on the globe, click where you would emerge if you tunneled straight through Earth’s center (-latitude, longitude ±180°). Up to 1,000 points per round across 5 cities.',
     rulesNl:
@@ -280,6 +323,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'NL Wateren & Landschap',
     subtitleEn: 'Pinpoint Dutch rivers, lakes, estuaries, Delta Works & glacial ridges',
     subtitleNl: 'Prik Nederlandse rivieren, meren, Deltawerken, stuwwallen & eilanden',
+    formatEn: '5 locations · ~2 min',
+    formatNl: '5 locaties · ~2 min',
+    supportsHardMode: true,
     rulesEn:
       'Zoom and drop pins on a label-free physical map of the Netherlands across 5 iconic rivers, lakes, estuaries, islands, and landscapes. Within 8 km awards 1,000 points; optional province hints cost 100 points. Learn a short geography fact after every round.',
     rulesNl:
@@ -293,6 +339,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'NL Provincies & Steden',
     subtitleEn: 'Pick the Dutch province and pinpoint 5 cities across the Netherlands',
     subtitleNl: 'Kies de juiste provincie en prik 5 Nederlandse steden op de kaart',
+    formatEn: '5 cities · ~2 min',
+    formatNl: '5 steden · ~2 min',
+    supportsHardMode: true,
     rulesEn:
       'Across 5 daily rounds featuring Dutch provincial capitals and major cities, first select the right province (+250 pts) and then drop your pin on the label-free Netherlands map (+750 pts for precision within 6 km). Optional regional hints cost 100 points.',
     rulesNl:
@@ -306,6 +355,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Wereldwonderen',
     subtitleEn: 'Pinpoint 5 iconic UNESCO sites, monuments & natural wonders',
     subtitleNl: 'Prik 5 beroemde wereldwonderen, monumenten en UNESCO-erfgoed',
+    formatEn: '5 wonders · ~2 min',
+    formatNl: '5 wonderen · ~2 min',
+    supportsHardMode: true,
     rulesEn:
       'Zoom and drop pins on a label-free world map to pinpoint 5 famous monuments, ancient sites, and natural wonders across the globe. Within 45 km awards 1,000 points; optional country hints cost 150 points.',
     rulesNl:
@@ -316,6 +368,10 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
 
 export function getGameName(meta: GameMeta, lang: Lang): string {
   return lang === 'nl' ? meta.nameNl : meta.nameEn;
+}
+
+export function getGameFormat(meta: GameMeta, lang: Lang): string {
+  return lang === 'nl' ? meta.formatNl : meta.formatEn;
 }
 
 export const UI_TEXT = {

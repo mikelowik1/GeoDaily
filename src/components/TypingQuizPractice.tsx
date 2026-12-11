@@ -946,97 +946,113 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
 
       {/* Live Zoomable World / Continent Map (Countries & Capitals modes) */}
       {mode !== 'flags' && (
-      <div className="mb-6 overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DBEAFE]/70 dark:border-[#243248] dark:bg-[#0D1B2A]">
-        <ZoomableSvgMap
-          width={MAP_WIDTH}
-          height={MAP_HEIGHT}
-          svgClassName="h-[290px] w-full sm:h-[390px]"
-          ariaLabel={
-            lang === 'nl'
-              ? `Interactieve kaart voor ${CONTINENT_LABELS[scope].nl}`
-              : `Interactive map for ${CONTINENT_LABELS[scope].en}`
-          }
-          lang={lang}
-          resetKey={scope}
-          testId="typing-quiz-map"
-        >
-          {({ scale }) => (
-            <g>
-              {worldFeatures.map((feat) => {
-                const d = pathGen(feat);
-                if (!d) return null;
-                const c = poolByNumeric.get(feat.isoNumeric);
-                const inScope = Boolean(c);
-                const isFound = c ? foundSet.has(c.iso2) : false;
-                const isActiveTarget =
-                  Boolean(c) && activePromptCountry?.iso2 === c?.iso2 && !finished;
-                const isMissed = Boolean(c) && gaveUp && !isFound;
+        <div className="mb-6 overflow-hidden rounded-2xl border border-[#CBD5E1] bg-[#DFECF8] dark:border-[#243248] dark:bg-[#0A1628]">
+          <ZoomableSvgMap
+            width={MAP_WIDTH}
+            height={MAP_HEIGHT}
+            svgClassName="h-[290px] w-full sm:h-[390px]"
+            ariaLabel={
+              lang === 'nl'
+                ? `Interactieve kaart voor ${CONTINENT_LABELS[scope].nl}`
+                : `Interactive map for ${CONTINENT_LABELS[scope].en}`
+            }
+            lang={lang}
+            resetKey={scope}
+            testId="typing-quiz-map"
+          >
+            {({ scale }) => (
+              <g>
+                {worldFeatures.map((feat) => {
+                  const d = pathGen(feat);
+                  if (!d) return null;
+                  const c = poolByNumeric.get(feat.isoNumeric);
+                  const inScope = Boolean(c);
+                  const isFound = c ? foundSet.has(c.iso2) : false;
+                  const isActiveTarget =
+                    Boolean(c) && activePromptCountry?.iso2 === c?.iso2 && !finished;
+                  const isMissed = Boolean(c) && gaveUp && !isFound;
 
-                let fill = inScope ? '#F8FAFC' : '#CBD5E1';
-                if (isFound) fill = foundFill;
-                else if (isActiveTarget) fill = targetFill;
-                else if (isMissed) fill = missedFill;
+                  const customFill = isFound
+                    ? foundFill
+                    : isActiveTarget
+                      ? targetFill
+                      : isMissed
+                        ? missedFill
+                        : undefined;
 
-                return (
-                  <path
-                    key={feat.featureKey}
-                    d={d}
-                    fill={fill}
-                    fillOpacity={inScope ? 1 : 0.45}
-                    stroke="#64748B"
-                    strokeWidth={0.55 / scale}
-                  >
-                    {(isFound || isMissed) && c && (
-                      <title>
-                        {lang === 'nl'
-                          ? `${c.nameNl} — ${c.capitalNl}`
-                          : `${c.nameEn} — ${c.capitalEn}`}
-                      </title>
-                    )}
-                  </path>
-                );
-              })}
+                  const baseFillClass = customFill
+                    ? ''
+                    : inScope
+                      ? 'fill-white dark:fill-[#1A2940]'
+                      : 'fill-[#CBD5E1] dark:fill-[#111D30]';
 
-              {/* Microstate markers so small nations (Vatican, Monaco, Singapore, Maldives, islands) are visible */}
-              {microstatesInPool.map((c) => {
-                const pt = projection([c.lon, c.lat]);
-                if (!pt) return null;
-                const isFound = foundSet.has(c.iso2);
-                const isActiveTarget = activePromptCountry?.iso2 === c.iso2 && !finished;
-                const isMissed = gaveUp && !isFound;
-                const r = (isActiveTarget ? 5.5 : 3.6) / Math.sqrt(scale);
-                const fill = isFound
-                  ? foundFill
-                  : isActiveTarget
-                    ? targetFill
-                    : isMissed
-                      ? missedFill
-                      : '#FFFFFF';
+                  return (
+                    <path
+                      key={feat.featureKey}
+                      d={d}
+                      fill={customFill}
+                      fillOpacity={inScope ? 1 : 0.55}
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinejoin="round"
+                      strokeWidth={isActiveTarget ? 1.4 : 0.75}
+                      className={`${baseFillClass} ${
+                        isActiveTarget
+                          ? 'stroke-[#003082] dark:stroke-white'
+                          : 'stroke-[#8CA0B8] dark:stroke-[#3B506B]'
+                      }`}
+                    >
+                      {(isFound || isMissed) && c && (
+                        <title>
+                          {lang === 'nl'
+                            ? `${c.nameNl} — ${c.capitalNl}`
+                            : `${c.nameEn} — ${c.capitalEn}`}
+                        </title>
+                      )}
+                    </path>
+                  );
+                })}
 
-                return (
-                  <circle
-                    key={`ms-${c.iso2}`}
-                    cx={pt[0]}
-                    cy={pt[1]}
-                    r={r}
-                    fill={fill}
-                    stroke="#0F1B2D"
-                    strokeWidth={0.9 / Math.sqrt(scale)}
-                  >
-                    {(isFound || isMissed) && (
-                      <title>
-                        {lang === 'nl'
-                          ? `${c.nameNl} — ${c.capitalNl}`
-                          : `${c.nameEn} — ${c.capitalEn}`}
-                      </title>
-                    )}
-                  </circle>
-                );
-              })}
-            </g>
-          )}
-        </ZoomableSvgMap>
-      </div>
+                {/* Microstate markers so small nations (Vatican, Monaco, Singapore, Maldives, islands) stay crisp and visible */}
+                {microstatesInPool.map((c) => {
+                  const pt = projection([c.lon, c.lat]);
+                  if (!pt) return null;
+                  const isFound = foundSet.has(c.iso2);
+                  const isActiveTarget = activePromptCountry?.iso2 === c.iso2 && !finished;
+                  const isMissed = gaveUp && !isFound;
+                  const r = (isActiveTarget ? 5.2 : 3.2) / Math.pow(scale, 0.72);
+                  const customFill = isFound
+                    ? foundFill
+                    : isActiveTarget
+                      ? targetFill
+                      : isMissed
+                        ? missedFill
+                        : undefined;
+
+                  return (
+                    <circle
+                      key={`ms-${c.iso2}`}
+                      cx={pt[0]}
+                      cy={pt[1]}
+                      r={r}
+                      fill={customFill}
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth={isActiveTarget ? 1.5 : 1.0}
+                      className={`${!customFill ? 'fill-white dark:fill-[#2B3E5A]' : ''} stroke-[#0F1B2D] dark:stroke-[#E2E8F0]`}
+                    >
+                      {(isFound || isMissed) && (
+                        <title>
+                          {lang === 'nl'
+                            ? `${c.nameNl} — ${c.capitalNl}`
+                            : `${c.nameEn} — ${c.capitalEn}`}
+                        </title>
+                      )}
+                    </circle>
+                  );
+                })}
+              </g>
+            )}
+          </ZoomableSvgMap>
+        </div>
       )}
 
       {/* Checklist Grid (Hidden while paused to prevent peeking) */}

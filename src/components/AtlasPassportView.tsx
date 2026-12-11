@@ -142,7 +142,7 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
       COUNTRIES.filter(
         (c) =>
           (scope === 'World' || c.continent === scope) &&
-          !hasCountryPolygon(c.isoNumeric)
+          (!hasCountryPolygon(c.isoNumeric) || getCountryAreaKm2(c.iso2) < 2500)
       ),
     [scope]
   );
@@ -199,8 +199,6 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
 
   const discoveredFill = colorblind ? '#56B4E9' : '#0D9488';
   const masteredFill = colorblind ? '#0072B2' : '#F59E0B';
-  const undiscoveredFill = '#E2E8F0';
-  const outOfScopeFill = '#CBD5E1';
 
   const handleDownloadPassportPng = () => {
     const rows = stats.byContinent.map((b) => {
@@ -211,7 +209,7 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
 
     void downloadOrShareScoreCardPng(
       {
-        title: lang === 'nl' ? 'Atlas Paspoort (197 Landen)' : 'Atlas Passport (197 Nations)',
+        title: lang === 'nl' ? 'Wereldpaspoort (197 Landen)' : 'World Passport (197 Nations)',
         subtitle: getExplorerRank(stats.discovered, lang),
         headline: `${stats.discovered} / ${stats.total} (${stats.pct}%)`,
         score: stats.discovered,
@@ -220,7 +218,7 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
         accentColor: '#FFC917',
         lang,
       },
-      `dailyglobe-atlas-passport-${stats.discovered}-197.png`
+      `dailyglobe-world-passport-${stats.discovered}-197.png`
     );
   };
 
@@ -244,7 +242,7 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
           </button>
           <div>
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F1B2D] sm:text-3xl dark:text-white">
-              {lang === 'nl' ? 'Atlas Paspoort' : 'Atlas Passport'}
+              {lang === 'nl' ? 'Wereldpaspoort' : 'World Passport'}
             </h1>
             <p className="text-xs text-[#526075] dark:text-[#94A3B8]">
               {lang === 'nl'
@@ -378,21 +376,21 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
 
       {/* Main Split: Zoomable 197-Country World Mastery Map + Selected Country Inspector */}
       <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DBEAFE]/75 lg:col-span-8 dark:border-[#243248] dark:bg-[#0D1B2A]">
+        <div className="overflow-hidden rounded-2xl border border-[#CBD5E1] bg-[#DFECF8] lg:col-span-8 dark:border-[#243248] dark:bg-[#0A1628]">
           <ZoomableSvgMap
             width={MAP_WIDTH}
             height={MAP_HEIGHT}
             svgClassName="h-[310px] w-full sm:h-[400px]"
             ariaLabel={
               lang === 'nl'
-                ? 'Interactieve Atlas Paspoort wereldkaart met alle 197 landen'
-                : 'Interactive Atlas Passport world mastery map covering all 197 nations'
+                ? 'Interactieve Wereldpaspoort wereldkaart met alle 197 landen'
+                : 'Interactive World Passport world mastery map covering all 197 nations'
             }
             lang={lang}
             resetKey={scope}
             testId="passport-world-map"
           >
-            {({ scale }) => (
+            {({ scale, shouldSuppressClick }) => (
               <g>
                 {worldFeatures.map((feat) => {
                   const d = pathGen(feat);
@@ -402,20 +400,37 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
                   const tier = c ? getTier(passport, c.iso2) : 0;
                   const isSelected = Boolean(c && c.iso2 === selectedCountry.iso2);
 
-                  let fill = inScope ? undiscoveredFill : outOfScopeFill;
-                  if (inScope && tier === 1) fill = discoveredFill;
-                  if (inScope && tier === 2) fill = masteredFill;
+                  const customFill =
+                    inScope && tier === 2
+                      ? masteredFill
+                      : inScope && tier === 1
+                        ? discoveredFill
+                        : undefined;
+
+                  const baseFillClass = customFill
+                    ? ''
+                    : inScope
+                      ? 'fill-white dark:fill-[#1A2940]'
+                      : 'fill-[#CBD5E1] dark:fill-[#111D30]';
+
+                  const strokeClass = isSelected
+                    ? 'stroke-[#003082] dark:stroke-[#FFC917]'
+                    : 'stroke-[#8CA0B8] dark:stroke-[#3B506B]';
 
                   return (
                     <path
                       key={feat.featureKey}
                       d={d}
-                      fill={fill}
-                      fillOpacity={inScope ? 1 : 0.35}
-                      stroke={isSelected ? '#003082' : '#64748B'}
-                      strokeWidth={(isSelected ? 1.8 : 0.55) / scale}
-                      className={c ? 'cursor-pointer transition-opacity hover:opacity-85' : undefined}
+                      fill={customFill}
+                      fillOpacity={inScope ? 1 : 0.55}
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinejoin="round"
+                      strokeWidth={isSelected ? 1.8 : 0.75}
+                      className={`${baseFillClass} ${strokeClass} ${
+                        c ? 'cursor-pointer transition-opacity hover:opacity-85' : ''
+                      }`}
                       onClick={() => {
+                        if (shouldSuppressClick()) return;
                         if (c) setSelectedIso2(c.iso2);
                       }}
                     >
@@ -437,29 +452,34 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
                   );
                 })}
 
-                {/* Zoom-compensated clickable dots for microstates without Natural Earth 110m polygons */}
+                {/* Zoom-compensated clickable dots for microstates so tiny nations stay effortless to pick on 50m map */}
                 {microstatesInScope.map((c) => {
                   const pt = projection([c.lon, c.lat]);
                   if (!pt) return null;
                   const tier = getTier(passport, c.iso2);
                   const isSelected = c.iso2 === selectedCountry.iso2;
-                  const fill =
-                    tier === 2
-                      ? masteredFill
-                      : tier === 1
-                        ? discoveredFill
-                        : '#FFFFFF';
+                  const customFill =
+                    tier === 2 ? masteredFill : tier === 1 ? discoveredFill : undefined;
                   return (
                     <circle
                       key={`ms-${c.iso2}`}
                       cx={pt[0]}
                       cy={pt[1]}
-                      r={(isSelected ? 5.6 : 3.8) / Math.sqrt(scale)}
-                      fill={fill}
-                      stroke={isSelected ? '#003082' : '#0F1B2D'}
-                      strokeWidth={(isSelected ? 1.8 : 0.9) / Math.sqrt(scale)}
-                      className="cursor-pointer"
-                      onClick={() => setSelectedIso2(c.iso2)}
+                      r={(isSelected ? 5.2 : 3.2) / Math.pow(scale, 0.72)}
+                      fill={customFill}
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth={isSelected ? 1.8 : 1.0}
+                      className={`cursor-pointer ${
+                        !customFill ? 'fill-white dark:fill-[#2B3E5A]' : ''
+                      } ${
+                        isSelected
+                          ? 'stroke-[#003082] dark:stroke-[#FFC917]'
+                          : 'stroke-[#0F1B2D] dark:stroke-[#E2E8F0]'
+                      }`}
+                      onClick={() => {
+                        if (shouldSuppressClick()) return;
+                        setSelectedIso2(c.iso2);
+                      }}
                     >
                       <title>{lang === 'nl' ? c.nameNl : c.nameEn}</title>
                     </circle>

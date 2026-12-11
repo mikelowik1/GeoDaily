@@ -24,7 +24,7 @@ interface DistanceDuelGameProps {
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
 }
 
@@ -75,9 +75,16 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
   const buildArc = (from: [number, number], to: [number, number]): string => {
     const interp = geoInterpolate(from, to);
     const pts: string[] = [];
-    for (let i = 0; i <= 28; i++) {
-      const p = projection(interp(i / 28));
-      if (p) pts.push(`${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`);
+    let prevX: number | null = null;
+    for (let i = 0; i <= 32; i++) {
+      const p = projection(interp(i / 32));
+      if (!p) {
+        prevX = null;
+        continue;
+      }
+      const cmd = prevX === null || Math.abs(p[0] - prevX) > 250 ? 'M' : 'L';
+      pts.push(`${cmd}${p[0].toFixed(1)},${p[1].toFixed(1)}`);
+      prevX = p[0];
     }
     return pts.join(' ');
   };
@@ -256,9 +263,13 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                   !revealed
                     ? 'border-[#D4DCE6] hover:border-[#003082] hover:bg-[#F8FAFC] dark:border-[#243247] dark:hover:border-[#60A5FA] dark:hover:bg-[#151F32]'
                     : isCloser
-                      ? 'border-[#0D9488] bg-[#F2FBF7] dark:border-[#14B8A6] dark:bg-[#0D2A29]'
+                      ? colorblind
+                        ? 'border-[#0072B2] bg-[#EFF6FF] dark:border-[#38BDF8] dark:bg-[#12263F]'
+                        : 'border-[#0D9488] bg-[#F2FBF7] dark:border-[#14B8A6] dark:bg-[#0D2A29]'
                       : isSelected
-                        ? 'border-[#DC2626] bg-[#FEF2F2] dark:border-[#F87171] dark:bg-[#2A1215]'
+                        ? colorblind
+                          ? 'border-[#D55E00] bg-[#FFF7ED] dark:border-[#FB923C] dark:bg-[#2F1B12]'
+                          : 'border-[#DC2626] bg-[#FEF2F2] dark:border-[#F87171] dark:bg-[#2A1215]'
                         : 'border-[#E2E8F0] opacity-75 dark:border-[#1E293B]'
                 }`}
               >
@@ -306,7 +317,7 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
         </div>
 
         {/* Zoomable Geodesic Reveal Map */}
-        <div className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-[#DDE9F5] dark:border-[#243247] dark:bg-[#0F1E33]">
+        <div className="overflow-hidden rounded-2xl border border-[#CBD5E1] bg-[#DFECF8] dark:border-[#243247] dark:bg-[#0A1628]">
           <ZoomableSvgMap
             width={860}
             height={380}
@@ -319,7 +330,6 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
             testId="distanceduel-map"
           >
             {({ scale }) => {
-              const strokeFactor = 1 / Math.pow(scale, 0.7);
               const markerFactor = 1 / Math.pow(scale, 0.75);
               return (
                 <>
@@ -327,8 +337,10 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                     <path
                       key={p.id}
                       d={p.d}
-                      className="fill-[#F9FAFB] stroke-[#B6C4D4] dark:fill-[#1B2A41] dark:stroke-[#334155]"
-                      strokeWidth={0.7 * strokeFactor}
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinejoin="round"
+                      className="fill-white stroke-[#8CA0B8] dark:fill-[#1A2940] dark:stroke-[#3B506B]"
+                      strokeWidth={0.75}
                     />
                   ))}
 
@@ -337,18 +349,22 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                     <path
                       d={arcA}
                       fill="none"
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinecap="round"
                       stroke={current.closer === 'A' ? goodColor : '#64748B'}
-                      strokeWidth={(current.closer === 'A' ? 2.6 : 1.8) * markerFactor}
-                      strokeDasharray={`${6 * markerFactor} ${4 * markerFactor}`}
+                      strokeWidth={current.closer === 'A' ? 2.6 : 1.7}
+                      strokeDasharray={current.closer === 'A' ? '7 4' : '5 4'}
                     />
                   )}
                   {picked && arcB && (
                     <path
                       d={arcB}
                       fill="none"
+                      vectorEffect="non-scaling-stroke"
+                      strokeLinecap="round"
                       stroke={current.closer === 'B' ? goodColor : '#64748B'}
-                      strokeWidth={(current.closer === 'B' ? 2.6 : 1.8) * markerFactor}
-                      strokeDasharray={`${6 * markerFactor} ${4 * markerFactor}`}
+                      strokeWidth={current.closer === 'B' ? 2.6 : 1.7}
+                      strokeDasharray={current.closer === 'B' ? '7 4' : '5 4'}
                     />
                   )}
 
@@ -364,7 +380,8 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                         r={6.5 * markerFactor}
                         className="fill-[#003082] dark:fill-[#60A5FA]"
                         stroke="#FFFFFF"
-                        strokeWidth={2.2 * markerFactor}
+                        vectorEffect="non-scaling-stroke"
+                        strokeWidth={2}
                       />
                     </g>
                   )}
@@ -376,7 +393,8 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                         r={6 * markerFactor}
                         fill={current.closer === 'A' ? goodColor : '#64748B'}
                         stroke="#FFFFFF"
-                        strokeWidth={2 * markerFactor}
+                        vectorEffect="non-scaling-stroke"
+                        strokeWidth={1.8}
                       />
                     </g>
                   )}
@@ -386,7 +404,8 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                         r={6 * markerFactor}
                         fill={current.closer === 'B' ? goodColor : '#64748B'}
                         stroke="#FFFFFF"
-                        strokeWidth={2 * markerFactor}
+                        vectorEffect="non-scaling-stroke"
+                        strokeWidth={1.8}
                       />
                     </g>
                   )}

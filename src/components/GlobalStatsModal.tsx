@@ -484,7 +484,7 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
                   </div>
                   <div>
                     <p className="text-sm font-bold text-[#0F1B2D] dark:text-white">
-                      {lang === 'nl' ? 'Wereldpaspoort' : 'Atlas Passport'}{' '}
+                      {lang === 'nl' ? 'Wereldpaspoort' : 'World Passport'}{' '}
                       <span className="font-mono text-[#003082] tabular-nums dark:text-[#93C5FD]">
                         {passportSummary.discoveredCount}/{passportSummary.totalCountries}
                       </span>
@@ -501,7 +501,7 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
                   onClick={onOpenPassport}
                   className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#003082] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
                 >
-                  <span>{lang === 'nl' ? 'Open Wereldpaspoort' : 'Open Atlas Passport'}</span>
+                  <span>{lang === 'nl' ? 'Open Wereldpaspoort' : 'Open World Passport'}</span>
                 </button>
               </div>
             )}
@@ -599,7 +599,7 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
               <p className="mt-1 text-xs text-[#526075] dark:text-[#94A3B8]">
                 {lang === 'nl'
                   ? 'Kopieer je herstelcode om al je scores, rangen, badges, Wereldpaspoort en reeks over te zetten naar een ander apparaat.'
-                  : 'Copy your portable recovery code to transfer all scores, ranks, badges, Atlas Passport, and streaks to another device.'}
+                  : 'Copy your portable recovery code to transfer all scores, ranks, badges, World Passport, and streaks to another device.'}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
