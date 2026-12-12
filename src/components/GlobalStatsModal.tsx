@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -86,11 +86,29 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
   const [activeTab, setActiveTab] = useState<'overview' | 'ranks'>(initialTab);
   const [badgeFilter, setBadgeFilter] = useState<'all' | BadgeCategory>('all');
 
+  const [passportVersion, setPassportVersion] = useState(0);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    const onPassportUpdate = () => setPassportVersion((v) => v + 1);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('dailyglobe:passport-updated', onPassportUpdate);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('dailyglobe:passport-updated', onPassportUpdate);
+    };
+  }, [onClose]);
+
   const stats = useMemo(
     () => computeGlobalStats(dailyProgress, today),
     [dailyProgress, today]
   );
-  const passport = useMemo(() => loadAtlasPassport(), [dailyProgress]);
+  const passport = useMemo(() => loadAtlasPassport(), [dailyProgress, passportVersion]);
   const passportSummary = useMemo(() => getPassportQuickSummary(passport), [passport]);
   const progression = useMemo(
     () =>

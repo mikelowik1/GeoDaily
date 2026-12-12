@@ -72,6 +72,27 @@ export const ZoomableSvgMap: React.FC<ZoomableSvgMapProps> = ({
     pinchStateRef.current = null;
   }, [resetKey]);
 
+  // Ensure pointers released outside the SVG never stay orphaned in pointersRef
+  useEffect(() => {
+    const cleanupPointer = (e: PointerEvent) => {
+      if (!pointersRef.current.has(e.pointerId)) return;
+      pointersRef.current.delete(e.pointerId);
+      if (pointersRef.current.size < 2) {
+        pinchStateRef.current = null;
+      }
+      if (pointersRef.current.size === 0) {
+        dragOriginRef.current = null;
+        setIsDragging(false);
+      }
+    };
+    window.addEventListener('pointerup', cleanupPointer);
+    window.addEventListener('pointercancel', cleanupPointer);
+    return () => {
+      window.removeEventListener('pointerup', cleanupPointer);
+      window.removeEventListener('pointercancel', cleanupPointer);
+    };
+  }, []);
+
   // Attach non-passive wheel listener so scrolling zooms the map instead of scrolling the page
   useEffect(() => {
     const svgEl = svgRef.current;
@@ -128,6 +149,12 @@ export const ZoomableSvgMap: React.FC<ZoomableSvgMapProps> = ({
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const svgEl = svgRef.current;
     if (!svgEl) return;
+
+    // Mouse devices only ever have one active primary pointer; discard any stale entry
+    if (e.pointerType === 'mouse') {
+      pointersRef.current.clear();
+      pinchStateRef.current = null;
+    }
 
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 

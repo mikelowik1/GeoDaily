@@ -924,6 +924,7 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
           <div className="overflow-hidden rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-2 shadow-sm dark:border-[#334155] dark:bg-[#0B1220]">
             <SvgFlag
               iso2={activePromptCountry.iso2}
+              hideCode
               className="h-32 w-52 sm:h-44 sm:w-72"
               title={lang === 'nl' ? 'Raad deze landenvlag' : 'Guess this national flag'}
             />
@@ -1131,8 +1132,15 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
                           <div className="overflow-hidden rounded border border-black/10 dark:border-white/10">
                             <SvgFlag
                               iso2={c.iso2}
+                              hideCode={!isFound && !isMissed}
                               className="h-10 w-16 sm:h-11 sm:w-[72px]"
-                              title={isFound || isMissed ? cName : 'National flag'}
+                              title={
+                                isFound || isMissed
+                                  ? cName
+                                  : lang === 'nl'
+                                    ? 'Landenvlag'
+                                    : 'National flag'
+                              }
                             />
                           </div>
                           <span

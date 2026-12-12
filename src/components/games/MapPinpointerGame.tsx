@@ -161,7 +161,7 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
               : `Total score ${totalScore} out of ${maxScore} points.`,
           emojiPreviewRows: results.map((r, i) => {
             const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-            return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km`;
+            return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
           }),
           shareText: buildEmojiShareCard({
             gameName: `${lang === 'nl' ? 'Kaartprikker' : 'Map Pinpointer'}${hardMode ? ' 🔥 Hard' : ''}`,
@@ -171,7 +171,7 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
             rows: results.map((r, i) => {
               const icon =
                 r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-              return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km`;
+              return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
             }),
           }),
         }

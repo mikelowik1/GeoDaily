@@ -73,7 +73,8 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
   const { mapPaths, microstateMarkers } = useMemo(() => {
     const scale = puzzle.target.continent === 'Europe' ? 760 : 460;
     const proj = geoNaturalEarth1()
-      .center([puzzle.target.lon, puzzle.target.lat])
+      .rotate([-puzzle.target.lon, 0])
+      .center([0, puzzle.target.lat])
       .scale(scale)
       .translate([340, 185]);
     const pathGen = geoPath(proj);

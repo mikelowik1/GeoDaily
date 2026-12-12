@@ -83,7 +83,11 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
       Math.abs(startCountry.lat - endCountry.lat)
     );
     const scale = Math.min(820, Math.max(185, 6200 / (span + 16)));
-    const proj = geoNaturalEarth1().center([midLon, midLat]).scale(scale).translate([340, 175]);
+    const proj = geoNaturalEarth1()
+      .rotate([-midLon, 0])
+      .center([0, midLat])
+      .scale(scale)
+      .translate([340, 175]);
     const pathGen = geoPath(proj);
     const markers = COUNTRIES.filter(
       (c) =>

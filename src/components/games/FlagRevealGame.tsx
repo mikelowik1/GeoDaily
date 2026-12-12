@@ -174,7 +174,11 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
             hardMode && !done ? 'grayscale contrast-110' : ''
           }`}
         >
-          <SvgFlag iso2={target.iso2} title={done ? targetName : 'Hidden mystery flag'} />
+          <SvgFlag
+            iso2={target.iso2}
+            hideCode={!done}
+            title={done ? targetName : lang === 'nl' ? 'Verborgen vlag' : 'Hidden mystery flag'}
+          />
 
           {/* 3x2 animated tile mask */}
           <div className="absolute inset-0 grid grid-cols-3 grid-rows-2">

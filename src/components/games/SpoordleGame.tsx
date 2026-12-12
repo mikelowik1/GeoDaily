@@ -95,6 +95,7 @@ interface SpoordleGameProps {
   gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
   // Optional flags for direct entry vs spoordle.nl dashboard
+  hardMode?: boolean;
   isPracticeMode?: boolean;
   autoStartPlay?: boolean;
   initialChallenge?: SpoordleFriendChallenge | null;
@@ -158,6 +159,7 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
   nextDailyLabel,
   gauntletProgress,
   statsSummary,
+  hardMode = false,
   isPracticeMode = false,
   autoStartPlay = false,
   initialChallenge = null,
@@ -168,10 +170,12 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
   const meta = GAMES_CATALOG.find((g) => g.id === 'spoordle')!;
   const allStations = useMemo(() => getAllStations(SPOORDLE_ROUTES), []);
 
+  const isIsoDateSeed = /^\d{4}-\d{2}-\d{2}$/.test(seed);
+  const isSeededChallengeRun = Boolean(gauntletProgress && !isIsoDateSeed && !singleRoundMode);
   const todayDayNum = useMemo(() => getDayNumber(new Date()), []);
   const seedDayNum = useMemo(
-    () => (/^\d{4}-\d{2}-\d{2}$/.test(seed) ? getDayNumber(seed) : todayDayNum),
-    [seed, todayDayNum]
+    () => (isIsoDateSeed ? getDayNumber(seed) : todayDayNum),
+    [isIsoDateSeed, seed, todayDayNum]
   );
 
   // Determine whether to open directly into gameplay or on the spoordle.nl Start dashboard
@@ -194,11 +198,11 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
   // Practice & mode configuration
   const [practiceFilter, setPracticeFilter] = useState<PracticeFilter>('all');
   const [practiceDifficulty, setPracticeDifficulty] = useState<PracticeDifficulty>('all');
-  const [blindMode, setBlindMode] = useState(false);
+  const [blindMode, setBlindMode] = useState(hardMode);
 
   // Active gameplay session state
   const [runKind, setRunKind] = useState<ActiveRunKind>(() => {
-    if (initialChallenge) return 'challenge';
+    if (initialChallenge || isSeededChallengeRun) return 'challenge';
     if (isPracticeMode) return 'practice';
     return 'daily';
   });
@@ -213,10 +217,13 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
     if (initialChallenge) {
       return generateSpoordleRoutes(`challenge:${initialChallenge.code}`, DAILY_ROUNDS, SPOORDLE_ROUTES);
     }
+    if (isSeededChallengeRun) {
+      return generateSpoordleRoutes(seed, DAILY_ROUNDS, SPOORDLE_ROUTES);
+    }
     if (isPracticeMode) {
       return generateSpoordleRoutes(`${seed}-p-all-all-0`, DAILY_ROUNDS, SPOORDLE_ROUTES);
     }
-    return /^\d{4}-\d{2}-\d{2}$/.test(seed)
+    return isIsoDateSeed
       ? generateSpoordleRoutes(seed, DAILY_ROUNDS, SPOORDLE_ROUTES)
       : generateDailyRoutes(seedDayNum, SPOORDLE_ROUTES);
   });
@@ -386,9 +393,16 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
     [practiceCounter, practiceDifficulty, practiceFilter]
   );
 
-  // If opened directly into a daily/archive day (e.g., via Archive calendar), hydrate any saved progress
+  // If opened directly into a daily/archive day (e.g., via Archive calendar), hydrate completed or saved progress
   useEffect(() => {
     if (!directPlay || singleRoundMode || isPracticeMode || initialChallenge || gauntletProgress) return;
+    const completed = history[seedDayNum];
+    if (completed && completed.scores.length > 0 && scores.length === 0) {
+      setScores(completed.scores);
+      setRoundIdx(Math.max(0, completed.scores.length - 1));
+      setFinished(true);
+      return;
+    }
     const saved = inProgressMap[seedDayNum];
     if (saved && saved.scores.length > 0 && saved.scores.length < DAILY_ROUNDS && scores.length === 0) {
       setScores(saved.scores);
@@ -556,7 +570,7 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
         return `R${i + 1} ${tier.emoji} ±${diff}m${bonusIcon} (${r.timeScore + r.bonusScore})`;
       });
 
-      if (runKind === 'daily') {
+      if (runKind === 'daily' && !isSeededChallengeRun) {
         const dateKey = getIsoDateForDay(activeDayNum);
         clearSpoordleInProgress(activeDayNum);
         setInProgressMap((prev) => {
@@ -581,9 +595,11 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
       } else if (runKind === 'survival') {
         const updated = updateSpoordleSurvivalBest(finalScores.length, total);
         setSurvivalBest(updated);
+      } else if (isSeededChallengeRun) {
+        onComplete?.(total, maxTotal, emojiRows);
       }
     },
-    [activeDayNum, lang, onComplete, onCompleteDate, runKind, seedDayNum, soundEnabled]
+    [activeDayNum, isSeededChallengeRun, lang, onComplete, onCompleteDate, runKind, seedDayNum, soundEnabled]
   );
 
   const handleNextRound = useCallback(() => {
@@ -624,18 +640,29 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
     survivalMode,
   ]);
 
-  // Enter shortcut to advance when in summary phase
+  // Enter shortcut to advance when in summary phase (ignores focused controls & open rules)
   useEffect(() => {
-    if (activeTab !== 'play' || phase !== 'summary' || finished || singleRoundMode) return;
+    if (activeTab !== 'play' || phase !== 'summary' || finished || singleRoundMode || showRules) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        handleNextRound();
+      if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'BUTTON' ||
+          target.tagName === 'A' ||
+          target.isContentEditable)
+      ) {
+        return;
       }
+      e.preventDefault();
+      handleNextRound();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [activeTab, phase, finished, singleRoundMode, handleNextRound]);
+  }, [activeTab, phase, finished, singleRoundMode, showRules, handleNextRound]);
 
   const spoordleStats = useMemo(
     () => computeSpoordleStats(history, survivalBest, todayDayNum),
@@ -646,6 +673,7 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
   const todayInProgress = inProgressMap[todayDayNum] ?? null;
 
   const activeModeLabel = useMemo(() => {
+    if (gauntletProgress) return modeLabel;
     if (runKind === 'survival') {
       return lang === 'nl' ? 'Blijf op het spoor (Survival)' : 'Stay on Track (Survival)';
     }
@@ -655,7 +683,6 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
     if (runKind === 'practice') {
       return lang === 'nl' ? 'Oefenmodus' : 'Practice Mode';
     }
-    if (gauntletProgress) return modeLabel;
     return lang === 'nl'
       ? `Dag #${activeDayNum} · ${formatShortDateForDay(activeDayNum, lang)}`
       : `Day #${activeDayNum} · ${formatShortDateForDay(activeDayNum, lang)}`;
@@ -883,7 +910,7 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
               <span>{t.backToHub}</span>
             </button>
             <span className="font-mono text-xs font-semibold text-[#003082] tabular-nums dark:text-[#93C5FD]">
-              {t.dailyGauntlet} · {gauntletProgress.current} / {gauntletProgress.total}
+              {gauntletProgress.label ?? t.dailyGauntlet} · {gauntletProgress.current} / {gauntletProgress.total}
             </span>
           </div>
         )}
@@ -1194,7 +1221,8 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
                     </button>
                   )}
 
-                  {(runKind === 'practice' || runKind === 'survival' || runKind === 'challenge' || onPlayNewSeed) && (
+                  {!gauntletProgress &&
+                    (runKind === 'practice' || runKind === 'survival' || runKind === 'challenge' || onPlayNewSeed) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1814,7 +1842,7 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
                 Spoor-dle
               </h1>
               <p className="text-xs text-[#526075] dark:text-[#94A3B8]">
-                {`${t.dailyGauntlet} · ${gauntletProgress.current} / ${gauntletProgress.total}`}
+                {`${gauntletProgress.label ?? t.dailyGauntlet} · ${gauntletProgress.current} / ${gauntletProgress.total}`}
               </p>
             </div>
           </div>

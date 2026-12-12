@@ -372,8 +372,17 @@ function getInitialUrlBoot(today: string) {
 }
 
 export default function App() {
-  const today = getTodayDateString();
-  const initialBoot = useMemo(() => getInitialUrlBoot(today), [today]);
+  const [today, setToday] = useState<string>(() => getTodayDateString());
+  const initialBoot = useMemo(() => getInitialUrlBoot(getTodayDateString()), []);
+
+  // Automatically roll over today's date if the tab stays open past midnight
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const current = getTodayDateString();
+      setToday((prev) => (prev === current ? prev : current));
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const [section, setSection] = useState<TopSection>(initialBoot.section);
   const [prefs, setPrefs] = useState<UserPrefs>(() => {
@@ -541,6 +550,10 @@ export default function App() {
       setInitialStaticChallenge(boot.initialStaticChallenge);
       setInitialCustomPlaylist(boot.initialCustomPlaylist);
       setOpenPlaylistBuilder(boot.openPlaylistBuilder);
+      setSummaryModalMode(null);
+      setReviewCompletedGameId(null);
+      setShowGlobalStats(false);
+      setShowShortcutsModal(false);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -1487,7 +1500,9 @@ export default function App() {
                           <button
                             key={game.id}
                             type="button"
-                            onClick={() => launchDailyGame(game.id)}
+                            onClick={() =>
+                              isDone ? setReviewCompletedGameId(game.id) : launchDailyGame(game.id)
+                            }
                             title={getGameName(game, prefs.lang)}
                             className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition-colors sm:flex-col sm:items-start sm:gap-1 ${
                               isDone
@@ -2205,6 +2220,9 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-label={summaryModalMode === 'mini' ? t.miniDailyComplete : t.gauntletComplete}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSummaryModalMode(null);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1B2D]/45 p-4 backdrop-blur-xs"
         >
           <div className="w-full max-w-lg rounded-2xl border border-[#D4DCE6] bg-white p-6 shadow-xl dark:border-[#243247] dark:bg-[#111B2E]">

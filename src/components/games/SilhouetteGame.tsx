@@ -358,10 +358,7 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
             }
           >
             <g
-              style={{
-                transform: `translate(200px, 160px) scale(${zoom}) rotate(${showingContext ? 0 : effectiveRotation}deg) translate(-200px, -160px)`,
-                transition: 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1)',
-              }}
+              transform={`translate(200 160) scale(${zoom}) rotate(${showingContext ? 0 : effectiveRotation}) translate(-200 -160)`}
             >
               {showingContext && contextMap ? (
                 <>

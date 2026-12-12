@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { geoNaturalEarth1, geoPath } from 'd3-geo';
 import {
   ArrowLeft,
@@ -107,11 +107,17 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
   onBack,
   onLaunchTypingQuiz,
 }) => {
-  const passport = useMemo(() => loadAtlasPassport(), []);
+  const [passport, setPassport] = useState<AtlasPassportMap>(() => loadAtlasPassport());
   const [scope, setScope] = useState<QuizScope>('World');
   const [statusFilter, setStatusFilter] = useState<PassportFilter>('all');
   const [search, setSearch] = useState('');
   const [selectedIso2, setSelectedIso2] = useState<string>('NL');
+
+  useEffect(() => {
+    const refresh = () => setPassport(loadAtlasPassport());
+    window.addEventListener('dailyglobe:passport-updated', refresh);
+    return () => window.removeEventListener('dailyglobe:passport-updated', refresh);
+  }, []);
 
   const countryByNumeric = useMemo(() => {
     const map = new Map<string, CountryData>();

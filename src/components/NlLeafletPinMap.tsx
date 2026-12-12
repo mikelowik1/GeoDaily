@@ -81,6 +81,8 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const fallbackPaneRef = useRef<HTMLElement | null>(null);
+  const fallbackLandLayersRef = useRef<L.Polygon[]>([]);
+  const fallbackWaterLayersRef = useRef<L.Path[]>([]);
   const railLayerRef = useRef<L.LayerGroup | null>(null);
   const pinGroupRef = useRef<L.FeatureGroup | null>(null);
   const onPickRef = useRef(onPickCoords);
@@ -118,44 +120,63 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
     const toLatLngs = (coords: readonly [number, number][]): [number, number][] =>
       coords.map(([lon, lat]) => [lat, lon]);
 
-    L.polygon(toLatLngs(NL_OUTLINE_COORDS), {
-      pane: 'nlFallbackPane',
-      color: '#9EB3C8',
-      weight: 1.4,
-      fillColor: '#F8FAF5',
-      fillOpacity: 1,
-      interactive: false,
-    }).addTo(map);
+    const landFill = isDark ? '#1A2940' : '#F8FAF5';
+    const landStroke = isDark ? '#3B506B' : '#9EB3C8';
+    const waterStroke = isDark ? '#2563EB' : '#60A5FA';
+    const waterFill = isDark ? '#0D1E35' : '#BFDBFE';
 
-    NL_WADDEN_ISLANDS.forEach((island) => {
-      L.polygon(toLatLngs(island), {
+    const landLayers: L.Polygon[] = [];
+    const waterLayers: L.Path[] = [];
+
+    landLayers.push(
+      L.polygon(toLatLngs(NL_OUTLINE_COORDS), {
         pane: 'nlFallbackPane',
-        color: '#9EB3C8',
-        weight: 1.1,
-        fillColor: '#F8FAF5',
+        color: landStroke,
+        weight: 1.4,
+        fillColor: landFill,
         fillOpacity: 1,
         interactive: false,
-      }).addTo(map);
+      }).addTo(map)
+    );
+
+    NL_WADDEN_ISLANDS.forEach((island) => {
+      landLayers.push(
+        L.polygon(toLatLngs(island), {
+          pane: 'nlFallbackPane',
+          color: landStroke,
+          weight: 1.1,
+          fillColor: landFill,
+          fillOpacity: 1,
+          interactive: false,
+        }).addTo(map)
+      );
     });
 
-    L.polygon(toLatLngs(NL_IJSSELMEER_COORDS), {
-      pane: 'nlFallbackPane',
-      color: '#60A5FA',
-      weight: 1,
-      fillColor: '#BFDBFE',
-      fillOpacity: 1,
-      interactive: false,
-    }).addTo(map);
+    waterLayers.push(
+      L.polygon(toLatLngs(NL_IJSSELMEER_COORDS), {
+        pane: 'nlFallbackPane',
+        color: waterStroke,
+        weight: 1,
+        fillColor: waterFill,
+        fillOpacity: 1,
+        interactive: false,
+      }).addTo(map)
+    );
 
     NL_MAJOR_RIVER_PATHS.forEach((river) => {
-      L.polyline(toLatLngs(river), {
-        pane: 'nlFallbackPane',
-        color: '#60A5FA',
-        weight: 2,
-        opacity: 0.75,
-        interactive: false,
-      }).addTo(map);
+      waterLayers.push(
+        L.polyline(toLatLngs(river), {
+          pane: 'nlFallbackPane',
+          color: waterStroke,
+          weight: 2,
+          opacity: 0.75,
+          interactive: false,
+        }).addTo(map)
+      );
     });
+
+    fallbackLandLayersRef.current = landLayers;
+    fallbackWaterLayersRef.current = waterLayers;
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
@@ -164,7 +185,9 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
 
     map.on('click', (e: L.LeafletMouseEvent) => {
       if (revealedRef.current) return;
-      onPickRef.current([e.latlng.lng, e.latlng.lat]);
+      const lat = Math.max(-85, Math.min(85, e.latlng.lat));
+      const lon = Math.max(-180, Math.min(180, e.latlng.lng));
+      onPickRef.current([lon, lat]);
     });
 
     mapRef.current = map;
@@ -189,11 +212,28 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
       mapRef.current = null;
       tileLayerRef.current = null;
       fallbackPaneRef.current = null;
+      fallbackLandLayersRef.current = [];
+      fallbackWaterLayersRef.current = [];
       railLayerRef.current = null;
       pinGroupRef.current = null;
       lastFittedRevealKeyRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Sync offline fallback colors with light/dark theme
+  useEffect(() => {
+    const landFill = isDark ? '#1A2940' : '#F8FAF5';
+    const landStroke = isDark ? '#3B506B' : '#9EB3C8';
+    const waterStroke = isDark ? '#2563EB' : '#60A5FA';
+    const waterFill = isDark ? '#0D1E35' : '#BFDBFE';
+    fallbackLandLayersRef.current.forEach((l) =>
+      l.setStyle({ color: landStroke, fillColor: landFill })
+    );
+    fallbackWaterLayersRef.current.forEach((l) =>
+      l.setStyle({ color: waterStroke, fillColor: waterFill })
+    );
+  }, [isDark]);
 
   // Attach or swap label-free CARTO tile layer when style or theme changes
   useEffect(() => {

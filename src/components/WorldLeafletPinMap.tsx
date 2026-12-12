@@ -97,10 +97,11 @@ function buildGeodesicSegments(
 }
 
 function ringCrossesAntimeridian(ring: readonly number[][]): boolean {
+  if (ring.length < 2) return false;
   for (let i = 1; i < ring.length; i++) {
     if (Math.abs(ring[i][0] - ring[i - 1][0]) > 180) return true;
   }
-  return false;
+  return Math.abs(ring[0][0] - ring[ring.length - 1][0]) > 180;
 }
 
 /**
@@ -168,6 +169,7 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const fallbackPaneRef = useRef<HTMLElement | null>(null);
+  const fallbackLayerRef = useRef<L.GeoJSON | null>(null);
   const graticuleGroupRef = useRef<L.LayerGroup | null>(null);
   const pinGroupRef = useRef<L.FeatureGroup | null>(null);
   const onPickRef = useRef(onPickCoords);
@@ -214,16 +216,17 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
     fallbackPaneRef.current = fallbackPane;
 
     try {
-      L.geoJSON(buildSafeOfflineFeatures(), {
+      const fallbackLayer = L.geoJSON(buildSafeOfflineFeatures(), {
         pane: 'worldFallbackPane',
         interactive: false,
         style: {
-          color: '#9EB3C8',
+          color: isDark ? '#3B506B' : '#9EB3C8',
           weight: 0.8,
-          fillColor: '#F4F6F9',
+          fillColor: isDark ? '#1A2940' : '#F4F6F9',
           fillOpacity: 1,
         },
       }).addTo(map);
+      fallbackLayerRef.current = fallbackLayer;
     } catch {
       // Ignore fallback mesh failure if geometry is unavailable
     }
@@ -262,12 +265,21 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
       mapRef.current = null;
       tileLayerRef.current = null;
       fallbackPaneRef.current = null;
+      fallbackLayerRef.current = null;
       graticuleGroupRef.current = null;
       pinGroupRef.current = null;
       lastFittedRevealKeyRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Keep offline vector fallback colors in sync with light/dark theme
+  useEffect(() => {
+    fallbackLayerRef.current?.setStyle({
+      color: isDark ? '#3B506B' : '#9EB3C8',
+      fillColor: isDark ? '#1A2940' : '#F4F6F9',
+    });
+  }, [isDark]);
 
   // Attach or swap label-free CARTO tile layer when style or theme changes
   useEffect(() => {

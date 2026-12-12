@@ -532,10 +532,18 @@ test('Bilingual GeoGrid and Capital Deduction respect Dutch and English names & 
   const microFb = evaluateCapitalDeduction(vatican, monaco, 'en');
   assert.equal(microFb.populationCompare, 'higher');
 
-  // GeoGrid guarantees >=2 valid countries per cell in BOTH Dutch and English
+  // GeoGrid guarantees identical criteria & >=2 valid countries per cell in BOTH Dutch and English
   for (const date of ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09']) {
     const gridNl = generateGeoGridPuzzle(date, 'nl');
     const gridEn = generateGeoGridPuzzle(date, 'en');
+    assert.deepEqual(
+      gridNl.rows.map((r) => r.id),
+      gridEn.rows.map((r) => r.id)
+    );
+    assert.deepEqual(
+      gridNl.cols.map((c) => c.id),
+      gridEn.cols.map((c) => c.id)
+    );
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 3; c++) {
         assert.ok(getValidCountriesForCell(gridNl.rows[r], gridNl.cols[c], 'nl').length >= 2);

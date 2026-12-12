@@ -357,14 +357,16 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                     <div
                       key={`${p.name}-${idx}`}
                       className={`flex items-center justify-between rounded-xl border p-4 ${
-                        idx === 0
-                          ? 'border-[#0D9488]/45 bg-[#F2FBF7] dark:border-[#14B8A6]/40 dark:bg-[#0D2A29]'
-                          : 'border-[#E2E7EE] bg-[#F8FAFC] dark:border-[#243247] dark:bg-[#0B1220]'
+                        tied
+                          ? 'border-[#F59E0B]/45 bg-[#FFFBEB] dark:border-[#FBBF24]/40 dark:bg-[#2A2210]'
+                          : idx === 0
+                            ? 'border-[#0D9488]/45 bg-[#F2FBF7] dark:border-[#14B8A6]/40 dark:bg-[#0D2A29]'
+                            : 'border-[#E2E7EE] bg-[#F8FAFC] dark:border-[#243247] dark:bg-[#0B1220]'
                       }`}
                     >
                       <div className="flex items-center gap-3">
                         <span className="font-mono text-sm font-bold text-[#64748B] dark:text-[#94A3B8]">
-                          #{idx + 1}
+                          #{tied ? 1 : idx + 1}
                         </span>
                         <span
                           className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white"
@@ -376,11 +378,17 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                           <div className="text-sm font-bold text-[#0F1B2D] dark:text-white">
                             {p.name} {p.isMe ? (lang === 'nl' ? '(Jij)' : '(You)') : ''}
                           </div>
-                          {idx === 0 && (
-                            <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#047857] dark:text-[#5EEAD4]">
-                              <Trophy className="h-3 w-3" />
-                              <span>{lang === 'nl' ? 'Winnaar' : 'Winner'}</span>
+                          {tied ? (
+                            <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B45309] dark:text-[#FCD34D]">
+                              <span>{lang === 'nl' ? 'Gelijkspel' : 'Tie'}</span>
                             </div>
+                          ) : (
+                            idx === 0 && (
+                              <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#047857] dark:text-[#5EEAD4]">
+                                <Trophy className="h-3 w-3" />
+                                <span>{lang === 'nl' ? 'Winnaar' : 'Winner'}</span>
+                              </div>
+                            )
                           )}
                         </div>
                       </div>

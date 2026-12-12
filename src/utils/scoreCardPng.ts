@@ -117,14 +117,18 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
   ctx.font = '700 24px system-ui, -apple-system, sans-serif';
   ctx.fillText(opts.lang === 'nl' ? 'EINDSCORE' : 'FINAL SCORE', 124, 392);
 
+  const locale = opts.lang === 'nl' ? 'nl-NL' : 'en-US';
+  const formattedScore = opts.score.toLocaleString(locale);
+  const formattedMax = opts.maxScore.toLocaleString(locale);
+
   ctx.fillStyle = '#FFC917';
   ctx.font = '800 94px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText(opts.score.toLocaleString('nl-NL'), 124, 492);
+  ctx.fillText(formattedScore, 124, 492);
 
-  const scoreWidth = ctx.measureText(opts.score.toLocaleString('nl-NL')).width;
+  const scoreWidth = ctx.measureText(formattedScore).width;
   ctx.fillStyle = '#CBD5E1';
   ctx.font = '600 40px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText(`/ ${opts.maxScore.toLocaleString('nl-NL')}`, 144 + scoreWidth, 490);
+  ctx.fillText(`/ ${formattedMax}`, 144 + scoreWidth, 490);
 
   ctx.fillStyle = '#34D399';
   ctx.font = '800 42px ui-monospace, monospace';
@@ -136,9 +140,11 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
   drawRoundedRect(ctx, 124, 528, W - 248, 22, 11);
   ctx.fillStyle = 'rgba(255,255,255,0.16)';
   ctx.fill();
-  drawRoundedRect(ctx, 124, 528, Math.max(22, ((W - 248) * pct) / 100), 22, 11);
-  ctx.fillStyle = pct >= 75 ? '#34D399' : pct >= 45 ? '#FFC917' : '#F87171';
-  ctx.fill();
+  if (pct > 0) {
+    drawRoundedRect(ctx, 124, 528, Math.max(22, ((W - 248) * pct) / 100), 22, 11);
+    ctx.fillStyle = pct >= 75 ? '#34D399' : pct >= 45 ? '#FFC917' : '#F87171';
+    ctx.fill();
+  }
 
   // Rows panel
   drawRoundedRect(ctx, 76, 616, W - 152, 560, 28);

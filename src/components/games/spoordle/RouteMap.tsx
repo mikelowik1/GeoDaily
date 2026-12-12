@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { EyeOff, RotateCcw } from 'lucide-react';
@@ -39,6 +39,21 @@ export const RouteMap: React.FC<RouteMapProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const featureGroupRef = useRef<L.FeatureGroup | null>(null);
+  const fallbackLandRef = useRef<L.Polygon[]>([]);
+  const fallbackWaterRef = useRef<L.Polygon | null>(null);
+  const [isDark, setIsDark] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains('dark'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
 
   // Initialize Leaflet map once with keyless Dutch Kadaster PDOK BRT-Achtergrondkaart Grijs
   // plus an offline vector Netherlands polygon underneath so offline/train play never shows a blank canvas.
@@ -62,34 +77,48 @@ export const RouteMap: React.FC<RouteMapProps> = ({
     const toLatLngs = (coords: readonly [number, number][]): [number, number][] =>
       coords.map(([lon, lat]) => [lat, lon]);
 
-    L.polygon(toLatLngs(NL_OUTLINE_COORDS), {
-      pane: 'nlFallbackPane',
-      color: '#9EB3C8',
-      weight: 1.5,
-      fillColor: '#FFFFFF',
-      fillOpacity: 1,
-      interactive: false,
-    }).addTo(map);
+    const darkNow =
+      typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+    const landFill = darkNow ? '#1A2940' : '#FFFFFF';
+    const landStroke = darkNow ? '#3B506B' : '#9EB3C8';
+    const waterFill = darkNow ? '#0F1E33' : '#DCE8F4';
 
-    NL_WADDEN_ISLANDS.forEach((island) => {
-      L.polygon(toLatLngs(island), {
+    const landPolys: L.Polygon[] = [];
+    landPolys.push(
+      L.polygon(toLatLngs(NL_OUTLINE_COORDS), {
         pane: 'nlFallbackPane',
-        color: '#9EB3C8',
-        weight: 1.2,
-        fillColor: '#FFFFFF',
+        color: landStroke,
+        weight: 1.5,
+        fillColor: landFill,
         fillOpacity: 1,
         interactive: false,
-      }).addTo(map);
+      }).addTo(map)
+    );
+
+    NL_WADDEN_ISLANDS.forEach((island) => {
+      landPolys.push(
+        L.polygon(toLatLngs(island), {
+          pane: 'nlFallbackPane',
+          color: landStroke,
+          weight: 1.2,
+          fillColor: landFill,
+          fillOpacity: 1,
+          interactive: false,
+        }).addTo(map)
+      );
     });
 
-    L.polygon(toLatLngs(NL_IJSSELMEER_COORDS), {
+    const waterPoly = L.polygon(toLatLngs(NL_IJSSELMEER_COORDS), {
       pane: 'nlFallbackPane',
-      color: '#9EB3C8',
+      color: landStroke,
       weight: 1,
-      fillColor: '#DCE8F4',
+      fillColor: waterFill,
       fillOpacity: 1,
       interactive: false,
     }).addTo(map);
+
+    fallbackLandRef.current = landPolys;
+    fallbackWaterRef.current = waterPoly;
 
     // Original Spoor-dle PDOK BRT-Achtergrondkaart Grijs WMTS layer
     const pdokTiles = L.tileLayer(
@@ -117,18 +146,37 @@ export const RouteMap: React.FC<RouteMapProps> = ({
     mapRef.current = map;
     featureGroupRef.current = group;
 
+    const resizeObs =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => map.invalidateSize({ animate: false, pan: false }))
+        : null;
+    if (resizeObs && containerRef.current) {
+      resizeObs.observe(containerRef.current);
+    }
+
     const timer = window.setTimeout(() => {
-      map.invalidateSize();
+      map.invalidateSize({ animate: false, pan: false });
     }, 150);
 
     return () => {
       window.clearTimeout(timer);
+      resizeObs?.disconnect();
       map.stop();
       map.remove();
       mapRef.current = null;
       featureGroupRef.current = null;
+      fallbackLandRef.current = [];
+      fallbackWaterRef.current = null;
     };
   }, [compact]);
+
+  useEffect(() => {
+    const landFill = isDark ? '#1A2940' : '#FFFFFF';
+    const landStroke = isDark ? '#3B506B' : '#9EB3C8';
+    const waterFill = isDark ? '#0F1E33' : '#DCE8F4';
+    fallbackLandRef.current.forEach((p) => p.setStyle({ color: landStroke, fillColor: landFill }));
+    fallbackWaterRef.current?.setStyle({ color: landStroke, fillColor: waterFill });
+  }, [isDark]);
 
   // Draw active route
   useEffect(() => {

@@ -288,7 +288,8 @@ export function generateGeoGridPuzzle(seed: string, lang: 'nl' | 'en' = 'en'): G
 
     const counts: number[][] = [];
     let allValid = true;
-    const unionCountries = new Set<string>();
+    const unionEn = new Set<string>();
+    const unionNl = new Set<string>();
 
     for (let r = 0; r < 3; r++) {
       const rowCounts: number[] = [];
@@ -300,14 +301,15 @@ export function generateGeoGridPuzzle(seed: string, lang: 'nl' | 'en' = 'en'): G
           allValid = false;
           break;
         }
-        matches.forEach((m) => unionCountries.add(m.iso2));
+        matchesEn.forEach((m) => unionEn.add(m.iso2));
+        matchesNl.forEach((m) => unionNl.add(m.iso2));
         rowCounts.push(matches.length);
       }
       if (!allValid) break;
       counts.push(rowCounts);
     }
 
-    if (allValid && unionCountries.size >= 9) {
+    if (allValid && unionEn.size >= 9 && unionNl.size >= 9) {
       return {
         rows: [rPick[0], rPick[1], rPick[2]],
         cols: [cPick[0], cPick[1], cPick[2]],

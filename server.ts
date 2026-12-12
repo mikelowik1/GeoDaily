@@ -279,7 +279,10 @@ async function startServer() {
       req.path.startsWith('/api/v1/matches') ||
       req.path.startsWith('/api/v1/leagues') ||
       typeof req.query.join === 'string' ||
-      typeof req.query.spoordleChallenge === 'string'
+      typeof req.query.spoordleChallenge === 'string' ||
+      typeof req.query.challenge === 'string' ||
+      typeof req.query.playlist === 'string' ||
+      typeof req.query.quiz === 'string'
     ) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     } else if (req.path === '/' || req.path === '/index.html') {
@@ -324,7 +327,10 @@ async function startServer() {
   app.get('/api/v1/dailies/:date', (req, res) => {
     const rawDate = req.params.date;
     const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : getTodayDateString();
-    const prefetchDays = Math.min(8, Math.max(1, Number(req.query.days ?? 1)));
+    const rawDays = Number(req.query.days ?? 1);
+    const prefetchDays = Number.isFinite(rawDays)
+      ? Math.min(8, Math.max(1, Math.trunc(rawDays)))
+      : 1;
 
     if (prefetchDays === 1) {
       res.json(buildDailyBundle(baseDate));
@@ -343,8 +349,17 @@ async function startServer() {
     const monthParam = String(req.query.month ?? getTodayDateString().slice(0, 7));
     const match = /^(\d{4})-(\d{2})$/.exec(monthParam);
     const today = getTodayDateString();
-    const year = match ? Number(match[1]) : Number(today.slice(0, 4));
-    const month = match ? Number(match[2]) : Number(today.slice(5, 7));
+    const parsedYear = match ? Number(match[1]) : NaN;
+    const parsedMonth = match ? Number(match[2]) : NaN;
+    const validMonth =
+      Number.isInteger(parsedYear) &&
+      parsedYear >= 2020 &&
+      parsedYear <= 2100 &&
+      Number.isInteger(parsedMonth) &&
+      parsedMonth >= 1 &&
+      parsedMonth <= 12;
+    const year = validMonth ? parsedYear : Number(today.slice(0, 4));
+    const month = validMonth ? parsedMonth : Number(today.slice(5, 7));
     const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
 
     const entries: Array<{ date: string; available: boolean }> = [];
@@ -725,9 +740,33 @@ async function startServer() {
       scores?: Record<string, number>;
     };
 
-    if (!userId || !date || !scores) {
-      res.status(400).json({ error: 'Missing sync fields.' });
+    if (
+      !userId ||
+      typeof userId !== 'string' ||
+      typeof date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !scores ||
+      typeof scores !== 'object' ||
+      Array.isArray(scores)
+    ) {
+      res.status(400).json({ error: 'Missing or invalid sync fields.' });
       return;
+    }
+
+    const sanitizedScores: Record<string, number> = {};
+    for (const [gameKey, val] of Object.entries(scores)) {
+      if (
+        !gameKey ||
+        gameKey === '__proto__' ||
+        gameKey === 'constructor' ||
+        gameKey === 'prototype' ||
+        !/^[a-z0-9_-]{1,32}$/i.test(gameKey)
+      ) {
+        continue;
+      }
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 100000) {
+        sanitizedScores[gameKey] = Math.round(val);
+      }
     }
 
     let member = league.members.find((m) => m.userId === userId);
@@ -745,7 +784,7 @@ async function startServer() {
 
     member.dailyScores[date] = {
       ...(member.dailyScores[date] ?? {}),
-      ...scores,
+      ...sanitizedScores,
     };
     saveStore(store);
     res.json(league);

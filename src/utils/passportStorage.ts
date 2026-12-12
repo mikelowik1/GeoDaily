@@ -135,6 +135,13 @@ export function mergeAtlasPassport(incoming: unknown): AtlasPassportMap {
   }
 
   saveAtlasPassport(merged);
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent('dailyglobe:passport-updated'));
+    } catch {
+      // Ignore in non-DOM test environments
+    }
+  }
   return merged;
 }
 
