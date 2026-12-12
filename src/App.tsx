@@ -11,6 +11,7 @@ import {
   Keyboard,
   RefreshCw,
   Search,
+  Share2,
   Shield,
   Shuffle,
   Sparkles,
@@ -70,6 +71,12 @@ import {
   saveProfile,
 } from './utils/storage';
 import { getPassportQuickSummary, loadAtlasPassport } from './utils/passportStorage';
+import {
+  canNativeShareText,
+  copyTextToClipboard,
+  getGameShareUrl,
+  shareTextNatively,
+} from './utils/shareUtils';
 import {
   claimNewMilestones,
   evaluateProgression,
@@ -2289,11 +2296,12 @@ export default function App() {
                     {
                       title: isMini ? t.miniDaily : t.dailyGauntlet,
                       subtitle: summaryDate,
-                      headline: isMini ? t.miniDailyComplete : t.gauntletComplete,
+                      badge: isMini ? 'MINI DAILY 5' : 'MARATHON',
                       score: total,
                       maxScore: max,
                       rows,
                       accentColor: '#FFC917',
+                      footerUrl: isMini ? 'https://dailyglobe.nl/kleine-daily' : 'https://dailyglobe.nl',
                       lang: prefs.lang,
                     },
                     `dailyglobe-${isMini ? 'mini5' : 'marathon'}-${summaryDate}.png`
@@ -2304,17 +2312,39 @@ export default function App() {
                 <Download className="h-4 w-4" />
                 <span>{prefs.lang === 'nl' ? 'Deel als PNG' : 'Save PNG'}</span>
               </button>
+              {canNativeShareText() && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const baseText = summaryModalMode === 'mini' ? miniShareText : gauntletShareText;
+                    const link =
+                      summaryModalMode === 'mini'
+                        ? 'https://dailyglobe.nl/kleine-daily'
+                        : 'https://dailyglobe.nl';
+                    await shareTextNatively({
+                      title: summaryModalMode === 'mini' ? t.miniDaily : t.dailyGauntlet,
+                      text: `${baseText}\n${link}`,
+                    });
+                  }}
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-semibold text-[#003082] hover:bg-[#EEF3FA] whitespace-nowrap dark:border-[#334155] dark:bg-[#151F32] dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
+                >
+                  <Share2 className="h-4 w-4" />
+                  <span>{prefs.lang === 'nl' ? 'Deel' : 'Share'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={async () => {
-                  const text = summaryModalMode === 'mini' ? miniShareText : gauntletShareText;
-                  try {
-                    await navigator.clipboard.writeText(text);
-                  } catch {
-                    // ignore
+                  const baseText = summaryModalMode === 'mini' ? miniShareText : gauntletShareText;
+                  const link =
+                    summaryModalMode === 'mini'
+                      ? 'https://dailyglobe.nl/kleine-daily'
+                      : 'https://dailyglobe.nl';
+                  const ok = await copyTextToClipboard(`${baseText}\n${link}`);
+                  if (ok) {
+                    setCopiedGauntlet(true);
+                    setTimeout(() => setCopiedGauntlet(false), 2000);
                   }
-                  setCopiedGauntlet(true);
-                  setTimeout(() => setCopiedGauntlet(false), 2000);
                 }}
                 className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white hover:bg-[#002366] whitespace-nowrap dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
               >
@@ -2336,10 +2366,12 @@ export default function App() {
         const emojiRows = reviewProgress.emojiRows?.length
           ? reviewProgress.emojiRows
           : [`${pct >= 80 ? '🟩' : pct >= 40 ? '🟨' : '⬜'} ${reviewProgress.score.toLocaleString('nl-NL')} / ${maxPts.toLocaleString('nl-NL')} ${ptsUnit}`];
+        const gameUrl = getGameShareUrl(reviewGame.id);
         const shareBlock = [
-          `dailyglobe.nl · ${getGameName(reviewGame, prefs.lang)} (${today})`,
-          `${reviewProgress.score.toLocaleString('nl-NL')} / ${maxPts.toLocaleString('nl-NL')} ${ptsUnit} (${pct}%)${reviewProgress.hardMode ? ' · HARD MODE' : ''}`,
+          `dailyglobe.nl — ${getGameName(reviewGame, prefs.lang)} (${today})`,
+          `Score: ${reviewProgress.score.toLocaleString('nl-NL')} / ${maxPts.toLocaleString('nl-NL')} (${pct}%)${reviewProgress.hardMode ? ' · HARD MODE' : ''}`,
           ...emojiRows,
+          gameUrl,
         ].join('\n');
 
         return (
@@ -2415,19 +2447,32 @@ export default function App() {
                 <button
                   type="button"
                   onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(shareBlock);
-                    } catch {
-                      // ignore clipboard errors
+                    const ok = await copyTextToClipboard(shareBlock);
+                    if (ok) {
+                      setCopiedReview(true);
+                      setTimeout(() => setCopiedReview(false), 2000);
                     }
-                    setCopiedReview(true);
-                    setTimeout(() => setCopiedReview(false), 2000);
                   }}
                   className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#003082] px-4 text-xs font-semibold text-white hover:bg-[#002366] whitespace-nowrap dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
                 >
                   {copiedReview ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   <span>{copiedReview ? t.copied : t.shareResult}</span>
                 </button>
+                {canNativeShareText() && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await shareTextNatively({
+                        title: `${getGameName(reviewGame, prefs.lang)} · dailyglobe.nl`,
+                        text: shareBlock,
+                      });
+                    }}
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-3.5 text-xs font-semibold text-[#003082] hover:bg-[#EEF3FA] whitespace-nowrap dark:border-[#334155] dark:bg-[#151F32] dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
+                  >
+                    <Share2 className="h-4 w-4" />
+                    <span>{prefs.lang === 'nl' ? 'Deel' : 'Share'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -2435,8 +2480,7 @@ export default function App() {
                       {
                         title: getGameName(reviewGame, prefs.lang),
                         subtitle: today,
-                        headline: `${reviewProgress.score.toLocaleString('nl-NL')} / ${maxPts.toLocaleString('nl-NL')} ${ptsUnit}`,
-                        badge: reviewProgress.hardMode ? 'HARD MODE' : undefined,
+                        badge: reviewProgress.hardMode ? 'HARD MODE' : pct === 100 ? 'PERFECT 100%' : 'DAILY',
                         score: reviewProgress.score,
                         maxScore: maxPts,
                         rows: emojiRows,
@@ -2445,6 +2489,7 @@ export default function App() {
                           : reviewGame.category === 'rail'
                             ? '#FFC917'
                             : '#0D9488',
+                        footerUrl: gameUrl,
                         lang: prefs.lang,
                       },
                       `dailyglobe-${reviewGame.id}-${today}.png`

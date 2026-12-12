@@ -14,6 +14,7 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { recordCountryMastery } from '../../utils/passportStorage';
+import { getGameShareUrl } from '../../utils/shareUtils';
 
 interface FlagRevealGameProps {
   seed: string;
@@ -35,6 +36,10 @@ interface FlagRevealGameProps {
 }
 
 const MAX_GUESSES = 6;
+
+type FlagAttempt =
+  | { type: 'guess'; feedback: CountryGuessFeedback }
+  | { type: 'skip' };
 
 export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
   seed,
@@ -68,18 +73,18 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
     return shuffleSeeded([0, 1, 2, 3, 4, 5], rng);
   }, [seed]);
 
-  const [guesses, setGuesses] = useState<CountryGuessFeedback[]>([]);
-  const solved = guesses.some((g) => g.isCorrect);
-  const failed = !solved && guesses.length >= MAX_GUESSES;
+  const [attempts, setAttempts] = useState<FlagAttempt[]>([]);
+  const solved = attempts.some((a) => a.type === 'guess' && a.feedback.isCorrect);
+  const failed = !solved && attempts.length >= MAX_GUESSES;
   const done = solved || failed;
-  const hardModeLocked = guesses.length > 0;
+  const hardModeLocked = attempts.length > 0;
 
-  // Start with 1 tile revealed; each wrong guess reveals 1 more tile; done reveals all 6
+  // Start with 1 tile revealed; each wrong guess or skip reveals 1 more tile; done reveals all 6
   const revealedTileSet = useMemo(() => {
     if (done) return new Set([0, 1, 2, 3, 4, 5]);
-    const count = Math.min(6, 1 + guesses.length);
+    const count = Math.min(6, 1 + attempts.length);
     return new Set(tileOrder.slice(0, count));
-  }, [done, guesses.length, tileOrder]);
+  }, [done, attempts.length, tileOrder]);
 
   const options = useMemo<FuzzyOption<CountryData>[]>(
     () =>
@@ -93,11 +98,23 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
     [lang]
   );
 
+  const buildAttemptRow = (list: FlagAttempt[]) => {
+    const hit = colorblind ? '🟦' : '🟩';
+    const miss = colorblind ? '🟧' : '🟥';
+    return (
+      list
+        .map((a) =>
+          a.type === 'skip' ? '⏭️' : a.feedback.isCorrect ? hit : miss
+        )
+        .join('') + '⬜'.repeat(Math.max(0, MAX_GUESSES - list.length))
+    );
+  };
+
   const handleGuess = (opt: FuzzyOption<CountryData>) => {
     if (done) return;
     const fb = evaluateCountryGuess(opt.value, target);
-    const next = [...guesses, fb];
-    setGuesses(next);
+    const next: FlagAttempt[] = [...attempts, { type: 'guess', feedback: fb }];
+    setAttempts(next);
 
     if (fb.isCorrect) {
       playSuccess(soundEnabled);
@@ -108,11 +125,7 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
 
     if (fb.isCorrect || next.length >= MAX_GUESSES) {
       const score = fb.isCorrect ? Math.max(300, 1000 - (next.length - 1) * 140) : 0;
-      const hit = colorblind ? '🟦' : '🟩';
-      const miss = colorblind ? '🟧' : '🟥';
-      const row =
-        next.map((g) => (g.isCorrect ? hit : miss)).join('') +
-        '⬜'.repeat(Math.max(0, MAX_GUESSES - next.length));
+      const row = buildAttemptRow(next);
       if (singleRoundMode && onMultiplayerSubmit) {
         onMultiplayerSubmit({ guessesCount: next.length, solved: fb.isCorrect, score });
       } else {
@@ -121,8 +134,24 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
     }
   };
 
-  const finalScore = solved ? Math.max(300, 1000 - (guesses.length - 1) * 140) : 0;
+  const handleSkipOrGiveUp = () => {
+    if (done) return;
+    playMiss(soundEnabled);
+    const next: FlagAttempt[] = [...attempts, { type: 'skip' }];
+    setAttempts(next);
+    if (next.length >= MAX_GUESSES) {
+      const row = buildAttemptRow(next);
+      if (singleRoundMode && onMultiplayerSubmit) {
+        onMultiplayerSubmit({ guessesCount: next.length, solved: false, score: 0 });
+      } else {
+        onComplete?.(0, 1000, [row]);
+      }
+    }
+  };
+
+  const finalScore = solved ? Math.max(300, 1000 - (attempts.length - 1) * 140) : 0;
   const targetName = lang === 'nl' ? target.nameNl : target.nameEn;
+  const emojiRow = buildAttemptRow(attempts);
 
   const summary: GameResultSummary | null =
     done && !singleRoundMode
@@ -136,24 +165,17 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
               : `Flag of ${targetName}`,
           subline: solved
             ? lang === 'nl'
-              ? `Herkenning na ${guesses.length} van ${MAX_GUESSES} onthulde tegels.`
-              : `Identified with ${guesses.length} of ${MAX_GUESSES} tiles revealed.`
+              ? `Herkenning na ${attempts.length} van ${MAX_GUESSES} onthulde tegels.`
+              : `Identified with ${attempts.length} of ${MAX_GUESSES} tiles revealed.`
             : `${target.continent} · ${lang === 'nl' ? target.capitalNl : target.capitalEn}`,
-          emojiPreviewRows: [
-            guesses
-              .map((g) => (g.isCorrect ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟥'))
-              .join('') + '⬜'.repeat(Math.max(0, MAX_GUESSES - guesses.length)),
-          ],
+          emojiPreviewRows: [emojiRow],
           shareText: buildEmojiShareCard({
             gameName: `${lang === 'nl' ? 'Vlag Onthullen' : 'Flag Reveal'}${hardMode ? ' 🔥 Hard' : ''}`,
             dateLabel: modeLabel,
             score: finalScore,
             maxScore: 1000,
-            rows: [
-              guesses
-                .map((g) => (g.isCorrect ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟥'))
-                .join('') + '⬜'.repeat(Math.max(0, MAX_GUESSES - guesses.length)),
-            ],
+            rows: [`${emojiRow} (${solved ? attempts.length : 'X'}/${MAX_GUESSES})`],
+            url: getGameShareUrl('flagreveal'),
           }),
         }
       : null;
@@ -201,14 +223,37 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
 
       {/* Guess Input & Clues */}
       <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-6">
-        <div className="mb-3 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
-          {lang === 'nl' ? 'Pogingen' : 'Attempts'}: {guesses.length} / {MAX_GUESSES}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+          <span>
+            {lang === 'nl' ? 'Pogingen' : 'Attempts'}: {attempts.length} / {MAX_GUESSES}
+          </span>
+          {!done && (
+            <button
+              type="button"
+              onClick={handleSkipOrGiveUp}
+              className="rounded-md border border-[#D4DCE6] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#334155] transition-colors hover:border-[#003082] hover:text-[#003082] dark:border-[#243247] dark:bg-[#151F32] dark:text-[#CBD5E1] dark:hover:border-[#60A5FA] dark:hover:text-[#93C5FD]"
+            >
+              {revealedTileSet.size < 6
+                ? lang === 'nl'
+                  ? 'Open volgende tegel (sla over)'
+                  : 'Reveal next tile (skip)'
+                : lang === 'nl'
+                  ? 'Geef op & onthul'
+                  : 'Give up & reveal'}
+            </button>
+          )}
         </div>
 
         <FuzzySearchInput
           options={options}
           onSelect={handleGuess}
-          excludeIds={new Set(guesses.map((g) => g.guess.iso2))}
+          excludeIds={
+            new Set(
+              attempts
+                .filter((a): a is { type: 'guess'; feedback: CountryGuessFeedback } => a.type === 'guess')
+                .map((a) => a.feedback.guess.iso2)
+            )
+          }
           disabled={done}
           placeholder={t.guessPlaceholderCountry}
           submitLabel={t.submitGuess}
@@ -217,8 +262,8 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
 
         <div className="mt-5 space-y-2.5">
           {Array.from({ length: MAX_GUESSES }).map((_, idx) => {
-            const g = guesses[idx];
-            if (!g) {
+            const attempt = attempts[idx];
+            if (!attempt) {
               return (
                 <div
                   key={idx}
@@ -228,16 +273,40 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
                 </div>
               );
             }
+            if (attempt.type === 'skip') {
+              return (
+                <div
+                  key={`skip-${idx}`}
+                  className="flex h-11 items-center justify-between rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3.5 text-xs text-[#64748B] dark:border-[#243247] dark:bg-[#151F32] dark:text-[#94A3B8]"
+                >
+                  <span className="font-medium">
+                    ⏭️ {lang === 'nl' ? 'Beurt overgeslagen' : 'Turn skipped'}
+                  </span>
+                  <span className="font-mono text-[11px]">
+                    {lang === 'nl' ? 'Extra tegel geopend' : 'Next tile opened'}
+                  </span>
+                </div>
+              );
+            }
+            const g = attempt.feedback;
             return (
               <div
                 key={g.guess.iso2}
-                className="flex items-center justify-between rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3.5 py-2.5 text-sm dark:border-[#243247] dark:bg-[#151F32]"
+                className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3.5 py-2.5 text-sm dark:border-[#243247] dark:bg-[#151F32]"
               >
-                <span className="font-semibold text-[#0F1B2D] dark:text-white">
-                  {lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}
+                <span className="flex min-w-0 items-center gap-2 font-semibold text-[#0F1B2D] dark:text-white">
+                  <span className="h-4 w-6 shrink-0 overflow-hidden rounded-[2px] border border-[#CBD5E1] dark:border-[#334155]">
+                    <SvgFlag iso2={g.guess.iso2} title={g.guess.nameEn} />
+                  </span>
+                  <span className="truncate">{lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}</span>
+                  {!hardMode && g.isNeighbor && !g.isCorrect && (
+                    <span className="shrink-0 rounded bg-[#EEF3FA] px-1.5 py-0.5 text-[10px] font-bold text-[#003082] dark:bg-[#1E3A5F] dark:text-[#93C5FD]">
+                      {lang === 'nl' ? 'Buurland' : 'Neighbor'}
+                    </span>
+                  )}
                 </span>
                 <span
-                  className={`font-mono text-xs font-semibold tabular-nums ${
+                  className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${
                     g.isCorrect
                       ? colorblind
                         ? 'text-[#0072B2] dark:text-[#38BDF8]'

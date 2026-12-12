@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -10,12 +10,20 @@ import {
   Lightbulb,
   RefreshCw,
   ArrowRight,
+  Share2,
   X,
 } from 'lucide-react';
 import { GameMeta, Lang, UI_TEXT, getGameName } from '../data/i18n';
 import { getGameDidYouKnow } from '../data/geoFacts';
 import { useGameHotkeys } from '../hooks/useGameHotkeys';
 import { downloadOrShareScoreCardPng } from '../utils/scoreCardPng';
+import {
+  appendShareUrlIfMissing,
+  canNativeShareText,
+  copyTextToClipboard,
+  getGameShareUrl,
+  shareTextNatively,
+} from '../utils/shareUtils';
 
 export interface GameResultSummary {
   score: number;
@@ -63,7 +71,24 @@ export const GameShell: React.FC<GameShellProps> = ({
   const [showRules, setShowRules] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sharedNative, setSharedNative] = useState(false);
   const [savedPng, setSavedPng] = useState(false);
+  const resultRef = useRef<HTMLElement>(null);
+  const prevHasResultRef = useRef(false);
+
+  const hasResult = Boolean(result);
+  useEffect(() => {
+    if (hasResult && !prevHasResultRef.current) {
+      const timer = window.setTimeout(() => {
+        resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 120);
+      prevHasResultRef.current = true;
+      return () => window.clearTimeout(timer);
+    }
+    if (!hasResult) {
+      prevHasResultRef.current = false;
+    }
+  }, [hasResult]);
 
   useGameHotkeys({
     enabled: showRules || showStats,
@@ -73,35 +98,58 @@ export const GameShell: React.FC<GameShellProps> = ({
     },
   });
 
+  const fullShareText = result ? appendShareUrlIfMissing(result.shareText, meta.id) : '';
+  const nativeShareAvailable = canNativeShareText();
+
   const handleCopy = async () => {
     if (!result) return;
-    try {
-      await navigator.clipboard.writeText(result.shareText);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
+    const ok = await copyTextToClipboard(fullShareText);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
   };
 
+  const handleNativeShare = async () => {
+    if (!result) return;
+    const status = await shareTextNatively({
+      title: `${getGameName(meta, lang)} · dailyglobe.nl`,
+      text: fullShareText,
+    });
+    if (status === 'shared') {
+      setSharedNative(true);
+      setTimeout(() => setSharedNative(false), 2000);
+    } else if (status === 'unsupported') {
+      await handleCopy();
+    }
+  };
+
   const handleSavePng = async () => {
     if (!result) return;
-    const ok = await downloadOrShareScoreCardPng(
+    const pct =
+      result.maxScore > 0 ? Math.min(100, Math.round((result.score / result.maxScore) * 100)) : 0;
+    const modeTag = modeLabel.split('·')[0]?.trim().toUpperCase() || 'DAILY';
+    const spoilerFreeBadge = hardMode
+      ? 'HARD MODE'
+      : pct === 100
+        ? 'PERFECT 100%'
+        : modeTag;
+
+    const status = await downloadOrShareScoreCardPng(
       {
         title: getGameName(meta, lang),
         subtitle: modeLabel,
-        headline: result.headline,
-        badge: hardMode ? 'HARD MODE' : undefined,
+        badge: spoilerFreeBadge,
         score: result.score,
         maxScore: result.maxScore,
         rows: result.emojiPreviewRows,
         accentColor: hardMode ? '#F97316' : meta.category === 'rail' ? '#FFC917' : '#0D9488',
+        footerUrl: getGameShareUrl(meta.id),
         lang,
       },
       `dailyglobe-${meta.id}.png`
     );
-    if (ok) {
+    if (status === 'shared' || status === 'downloaded') {
       setSavedPng(true);
       setTimeout(() => setSavedPng(false), 2200);
     }
@@ -200,8 +248,9 @@ export const GameShell: React.FC<GameShellProps> = ({
       {/* Results Sheet */}
       {result && (
         <section
+          ref={resultRef}
           aria-label="Game Results"
-          className="mt-8 rounded-2xl border border-[#D4DCE6] bg-white p-6 shadow-sm sm:p-8 dark:border-[#243248] dark:bg-[#111B2E]"
+          className="mt-8 scroll-mt-24 rounded-2xl border border-[#D4DCE6] bg-white p-6 shadow-sm sm:p-8 dark:border-[#243248] dark:bg-[#111B2E]"
         >
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-start">
             <div className="space-y-2">
@@ -282,6 +331,29 @@ export const GameShell: React.FC<GameShellProps> = ({
               )}
               <span className="whitespace-nowrap">{copied ? t.copied : t.shareResult}</span>
             </button>
+
+            {nativeShareAvailable && (
+              <button
+                type="button"
+                onClick={handleNativeShare}
+                className="inline-flex h-11 items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#EEF3FA] dark:border-[#334155] dark:bg-[#162238] dark:text-[#93C5FD] dark:hover:bg-[#1E2E4A]"
+              >
+                {sharedNative ? (
+                  <Check className="h-4 w-4 text-[#0D9488]" aria-hidden="true" />
+                ) : (
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span className="whitespace-nowrap">
+                  {sharedNative
+                    ? lang === 'nl'
+                      ? 'Gedeeld!'
+                      : 'Shared!'
+                    : lang === 'nl'
+                      ? 'Deel direct'
+                      : 'Share'}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"

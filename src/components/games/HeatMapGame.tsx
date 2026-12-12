@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { geoNaturalEarth1, geoPath } from 'd3-geo';
+import { Flag } from 'lucide-react';
 import { COUNTRIES, COUNTRY_BY_NUMERIC, CountryData, getCountryAreaKm2 } from '../../data/countries';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
 import {
@@ -13,9 +14,11 @@ import {
 import { getWorldFeatures, hasCountryPolygon } from '../../utils/worldGeo';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
+import { SvgFlag } from '../SvgFlag';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { recordCountryMastery } from '../../utils/passportStorage';
+import { getGameShareUrl } from '../../utils/shareUtils';
 
 interface HeatMapGameProps {
   seed: string;
@@ -55,8 +58,10 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
 
   const [guesses, setGuesses] = useState<CountryGuessFeedback[]>([]);
   const [hoveredName, setHoveredName] = useState<string | null>(null);
+  const [gaveUp, setGaveUp] = useState(false);
 
   const solved = guesses.some((g) => g.isCorrect);
+  const done = solved || gaveUp;
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
 
   const { paths, microstateMarkers } = useMemo(() => {
@@ -101,8 +106,20 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
     [lang]
   );
 
+  const buildHeatEmojiRow = (items: CountryGuessFeedback[]) =>
+    items
+      .map((g) => {
+        if (g.isCorrect) return '🎯';
+        if (g.isNeighbor) return '🔥';
+        if (g.distanceKm < 1200) return colorblind ? '🟧' : '🟥';
+        if (g.distanceKm < 2800) return '🟧';
+        if (g.distanceKm < 5500) return '🟨';
+        return '⬜';
+      })
+      .join('');
+
   const submitCountry = (country: CountryData) => {
-    if (solved || guessMap.has(country.iso2)) return;
+    if (done || guessMap.has(country.iso2)) return;
     const fb = evaluateCountryGuess(country, target);
     const next = [...guesses, fb];
     setGuesses(next);
@@ -112,15 +129,8 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
       recordCountryMastery(target.iso2, 'heatmap');
       const score = Math.max(200, 1000 - (next.length - 1) * 75);
       const rows = [
-        next
-          .map((g) => {
-            if (g.isCorrect) return '🎯';
-            if (g.distanceKm < 1200) return '🟥';
-            if (g.distanceKm < 2800) return '🟧';
-            if (g.distanceKm < 5500) return '🟨';
-            return '⬜';
-          })
-          .join(''),
+        `${next.length} ${lang === 'nl' ? 'gokken' : 'guesses'}`,
+        buildHeatEmojiRow(next),
       ];
       onComplete?.(score, 1000, rows);
     } else {
@@ -128,58 +138,60 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
     }
   };
 
+  const handleGiveUp = () => {
+    if (done) return;
+    setGaveUp(true);
+    const rows = [
+      `${guesses.length} ${lang === 'nl' ? 'gokken (opgegeven)' : 'guesses (revealed)'}`,
+      buildHeatEmojiRow(guesses) || '⬜',
+    ];
+    onComplete?.(0, 1000, rows);
+  };
+
   const sortedGuesses = useMemo(
-    () => [...guesses].sort((a, b) => a.distanceKm - b.distanceKm),
+    () =>
+      [...guesses].sort((a, b) => {
+        if (a.isCorrect !== b.isCorrect) return a.isCorrect ? -1 : 1;
+        if (a.isNeighbor !== b.isNeighbor) return a.isNeighbor ? -1 : 1;
+        return a.distanceKm - b.distanceKm;
+      }),
     [guesses]
   );
 
   const score = solved ? Math.max(200, 1000 - (guesses.length - 1) * 75) : 0;
   const targetName = lang === 'nl' ? target.nameNl : target.nameEn;
 
-  const summary: GameResultSummary | null = solved
+  const shareRows = [
+    solved
+      ? `${guesses.length} ${lang === 'nl' ? 'gokken' : 'guesses'}`
+      : `${guesses.length} ${lang === 'nl' ? 'gokken (opgegeven)' : 'guesses (revealed)'}`,
+    buildHeatEmojiRow(guesses) || '⬜',
+  ];
+
+  const summary: GameResultSummary | null = done
     ? {
         score,
         maxScore: 1000,
-        headline: `${targetName}!`,
-        subline:
-          lang === 'nl'
+        headline: solved
+          ? `${targetName}!`
+          : lang === 'nl'
+            ? `Het was ${targetName}`
+            : `It was ${targetName}`,
+        subline: solved
+          ? lang === 'nl'
             ? `Gevonden op de warmtekaart in ${guesses.length} gokken.`
-            : `Located on the heat map in ${guesses.length} guesses.`,
-        emojiPreviewRows: [
-          guesses
-            .map((g) =>
-              g.isCorrect
-                ? '🎯'
-                : g.distanceKm < 1200
-                  ? '🟥'
-                  : g.distanceKm < 2800
-                    ? '🟧'
-                    : g.distanceKm < 5500
-                      ? '🟨'
-                      : '⬜'
-            )
-            .join(''),
-        ],
+            : `Located on the heat map in ${guesses.length} guesses.`
+          : lang === 'nl'
+            ? `Hoofdstad: ${target.capitalNl} · Continent: ${target.continent}`
+            : `Capital: ${target.capitalEn} · Continent: ${target.continent}`,
+        emojiPreviewRows: shareRows,
         shareText: buildEmojiShareCard({
           gameName: lang === 'nl' ? 'Warmtekaart' : 'Heat Map',
           dateLabel: modeLabel,
           score,
           maxScore: 1000,
-          rows: [
-            guesses
-              .map((g) =>
-                g.isCorrect
-                  ? '🎯'
-                  : g.distanceKm < 1200
-                    ? '🟥'
-                    : g.distanceKm < 2800
-                      ? '🟧'
-                      : g.distanceKm < 5500
-                        ? '🟨'
-                        : '⬜'
-              )
-              .join(''),
-          ],
+          rows: shareRows,
+          url: getGameShareUrl('heatmap'),
         }),
       }
     : null;
@@ -213,9 +225,14 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
               <>
                 {paths.map(({ feature, d, country }) => {
                   const fb = country ? guessMap.get(country.iso2) : undefined;
-                  const fill = fb
-                    ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind).fill
-                    : undefined;
+                  const isRevealedTarget = gaveUp && country?.iso2 === target.iso2;
+                  const fill = isRevealedTarget
+                    ? colorblind
+                      ? '#0072B2'
+                      : '#0D9488'
+                    : fb
+                      ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind, fb.isNeighbor).fill
+                      : undefined;
                   return (
                     <path
                       key={feature.featureKey}
@@ -223,10 +240,10 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                       fill={fill}
                       vectorEffect="non-scaling-stroke"
                       strokeLinejoin="round"
-                      strokeWidth={fb ? 1.15 : 0.75}
+                      strokeWidth={fb || isRevealedTarget ? 1.15 : 0.75}
                       className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${
-                        !fb ? 'fill-white dark:fill-[#1A2940]' : ''
-                      } ${country && !solved ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}`}
+                        !fb && !isRevealedTarget ? 'fill-white dark:fill-[#1A2940]' : ''
+                      } ${country && !done ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}`}
                       onMouseEnter={() => {
                         if (country) {
                           setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
@@ -235,7 +252,7 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                       onMouseLeave={() => setHoveredName(null)}
                       onClick={() => {
                         if (shouldSuppressClick()) return;
-                        if (country && !solved) submitCountry(country);
+                        if (country && !done) submitCountry(country);
                       }}
                     />
                   );
@@ -243,10 +260,15 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                 {/* Clickable microstate markers so tiny nations remain easy to spot & click on 50m world map */}
                 {microstateMarkers.map(({ country, x, y }) => {
                   const fb = guessMap.get(country.iso2);
-                  const fill = fb
-                    ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind).fill
-                    : undefined;
-                  const r = (fb ? 4.2 : 3.0) / Math.pow(scale, 0.72);
+                  const isRevealedTarget = gaveUp && country.iso2 === target.iso2;
+                  const fill = isRevealedTarget
+                    ? colorblind
+                      ? '#0072B2'
+                      : '#0D9488'
+                    : fb
+                      ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind, fb.isNeighbor).fill
+                      : undefined;
+                  const r = (fb || isRevealedTarget ? 4.2 : 3.0) / Math.pow(scale, 0.72);
                   return (
                     <circle
                       key={`ms-${country.iso2}`}
@@ -257,15 +279,15 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                       vectorEffect="non-scaling-stroke"
                       strokeWidth={1.1}
                       className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${
-                        !fb ? 'fill-white dark:fill-[#2B3E5A]' : ''
-                      } ${!solved ? 'cursor-pointer transition-opacity hover:opacity-85' : ''}`}
+                        !fb && !isRevealedTarget ? 'fill-white dark:fill-[#2B3E5A]' : ''
+                      } ${!done ? 'cursor-pointer transition-opacity hover:opacity-85' : ''}`}
                       onMouseEnter={() =>
                         setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn)
                       }
                       onMouseLeave={() => setHoveredName(null)}
                       onClick={() => {
                         if (shouldSuppressClick()) return;
-                        if (!solved) submitCountry(country);
+                        if (!done) submitCountry(country);
                       }}
                     />
                   );
@@ -276,21 +298,22 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
 
           {/* Subtle legend + hover readout */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE3EC] bg-white px-4 py-2.5 text-xs text-[#526075] dark:border-[#243247] dark:bg-[#111B2E] dark:text-[#94A3B8]">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="font-medium text-[#0F1B2D] dark:text-white">
                 {lang === 'nl' ? 'Temperatuur:' : 'Heat scale:'}
               </span>
               {[
-                { km: 10000, label: lang === 'nl' ? 'Koud' : 'Cold' },
-                { km: 4000, label: lang === 'nl' ? 'Lauw' : 'Warm' },
-                { km: 1800, label: lang === 'nl' ? 'Heet' : 'Hot' },
-                { km: 600, label: lang === 'nl' ? 'Bloedheet' : 'Scorching' },
+                { km: 10000, isNeighbor: false, label: lang === 'nl' ? 'Koud' : 'Cold' },
+                { km: 4000, isNeighbor: false, label: lang === 'nl' ? 'Lauw' : 'Warm' },
+                { km: 1800, isNeighbor: false, label: lang === 'nl' ? 'Heet' : 'Hot' },
+                { km: 600, isNeighbor: false, label: lang === 'nl' ? 'Bloedheet' : 'Scorching' },
+                { km: 0, isNeighbor: true, label: lang === 'nl' ? 'Buurland' : 'Neighbouring' },
               ].map((s) => (
                 <span key={s.label} className="inline-flex items-center gap-1.5">
                   <span
                     className="h-3 w-3 rounded-sm border border-[#CBD5E1] dark:border-[#334155]"
                     style={{
-                      backgroundColor: getHeatMapColor(s.km, false, colorblind).fill,
+                      backgroundColor: getHeatMapColor(s.km, false, colorblind, s.isNeighbor).fill,
                     }}
                   />
                   <span>{s.label}</span>
@@ -320,11 +343,23 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
               options={options}
               onSelect={(opt) => submitCountry(opt.value)}
               excludeIds={new Set(guesses.map((g) => g.guess.iso2))}
-              disabled={solved}
+              disabled={done}
               placeholder={t.guessPlaceholderCountry}
               submitLabel={t.submitGuess}
               ariaLabel="Guess country on heat map"
             />
+            {!done && guesses.length >= 3 && (
+              <div className="mt-4 border-t border-[#EDF1F6] pt-3 dark:border-[#243247]">
+                <button
+                  type="button"
+                  onClick={handleGiveUp}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B] hover:text-[#DC2626] dark:text-[#94A3B8] dark:hover:text-[#F87171]"
+                >
+                  <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{lang === 'nl' ? 'Opgeven & land tonen' : 'Give up & reveal country'}</span>
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-7">
@@ -340,27 +375,44 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
             ) : (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {sortedGuesses.slice(0, 8).map((g) => {
-                  const heat = getHeatMapColor(g.distanceKm, g.isCorrect, colorblind);
+                  const heat = getHeatMapColor(g.distanceKm, g.isCorrect, colorblind, g.isNeighbor);
                   return (
                     <div
                       key={g.guess.iso2}
-                      className="flex items-center justify-between rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3 py-2 text-sm dark:border-[#243247] dark:bg-[#151F32]"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3 py-2 text-sm dark:border-[#243247] dark:bg-[#151F32]"
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
                         <span
                           className="h-3.5 w-3.5 shrink-0 rounded-sm border border-[#0F1B2D]/15 dark:border-white/15"
                           style={{ backgroundColor: heat.fill }}
                         />
-                        <span className="font-medium text-[#0F1B2D] dark:text-white">
+                        <span className="h-3.5 w-5 shrink-0 overflow-hidden rounded-[2px] border border-black/10">
+                          <SvgFlag iso2={g.guess.iso2} title={g.guess.nameEn} />
+                        </span>
+                        <span className="truncate font-medium text-[#0F1B2D] dark:text-white">
                           {lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}
                         </span>
                       </div>
-                      <span className="font-mono text-xs text-[#526075] tabular-nums dark:text-[#CBD5E1]">
+                      <span
+                        className={`shrink-0 font-mono text-xs tabular-nums ${
+                          g.isCorrect
+                            ? 'font-semibold text-[#0D9488] dark:text-[#5EEAD4]'
+                            : g.isNeighbor
+                              ? colorblind
+                                ? 'font-semibold text-[#9A3412] dark:text-[#FDBA74]'
+                                : 'font-semibold text-[#991B1B] dark:text-[#FCA5A5]'
+                              : 'text-[#526075] dark:text-[#CBD5E1]'
+                        }`}
+                      >
                         {g.isCorrect
                           ? lang === 'nl'
                             ? 'Gevonden!'
                             : 'Found!'
-                          : `${g.distanceKm.toLocaleString()} km · ${lang === 'nl' ? heat.labelNl : heat.labelEn}`}
+                          : g.isNeighbor
+                            ? lang === 'nl'
+                              ? 'Buurland'
+                              : 'Neighbouring'
+                            : `${g.distanceKm.toLocaleString()} km · ${lang === 'nl' ? heat.labelNl : heat.labelEn}`}
                       </span>
                     </div>
                   );

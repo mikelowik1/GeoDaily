@@ -18,9 +18,11 @@ import {
 import { getWorldFeatures, hasCountryPolygon } from '../../utils/worldGeo';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
+import { SvgFlag } from '../SvgFlag';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { recordCountryMastery } from '../../utils/passportStorage';
+import { getGameShareUrl } from '../../utils/shareUtils';
 
 interface NeighborRushGameProps {
   seed: string;
@@ -61,6 +63,7 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
   const [foundIso2s, setFoundIso2s] = useState<string[]>([]);
   const [wrongIso2s, setWrongIso2s] = useState<string[]>([]);
   const [gaveUp, setGaveUp] = useState(false);
+  const [hoveredName, setHoveredName] = useState<string | null>(null);
 
   const neighborSet = useMemo(() => new Set(puzzle.neighbors), [puzzle.neighbors]);
   const allFound = foundIso2s.length === puzzle.neighbors.length;
@@ -126,7 +129,7 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
       .map((iso) => (nextFound.includes(iso) ? (colorblind ? '🟦' : '🟩') : '⬜'))
       .join('');
     onComplete?.(finalScore, 1000, [
-      `${puzzle.target.iso2}: ${nextFound.length}/${puzzle.neighbors.length}`,
+      `${nextFound.length}/${puzzle.neighbors.length} ${lang === 'nl' ? 'buurlanden' : 'neighbors'} · ${nextWrong.length} ${lang === 'nl' ? 'fouten' : 'mistakes'}`,
       blocks,
     ]);
   };
@@ -166,6 +169,13 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
     wrongIso2s.length
   );
 
+  const spoilerFreeRows = [
+    `${foundIso2s.length}/${puzzle.neighbors.length} ${lang === 'nl' ? 'buurlanden' : 'neighbors'} · ${wrongIso2s.length} ${lang === 'nl' ? 'fouten' : 'mistakes'}`,
+    puzzle.neighbors
+      .map((iso) => (foundIso2s.includes(iso) ? (colorblind ? '🟦' : '🟩') : '⬜'))
+      .join(''),
+  ];
+
   const summary: GameResultSummary | null = done
     ? {
         score: finalScore,
@@ -183,23 +193,14 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
             return c ? (lang === 'nl' ? c.nameNl : c.nameEn) : iso;
           })
           .join(', ')}`,
-        emojiPreviewRows: [
-          `${targetName} (${foundIso2s.length}/${puzzle.neighbors.length})`,
-          puzzle.neighbors
-            .map((iso) => (foundIso2s.includes(iso) ? (colorblind ? '🟦' : '🟩') : '⬜'))
-            .join(''),
-        ],
+        emojiPreviewRows: spoilerFreeRows,
         shareText: buildEmojiShareCard({
           gameName: lang === 'nl' ? 'Buurlanden Race' : 'Neighbor Rush',
           dateLabel: modeLabel,
           score: finalScore,
           maxScore: 1000,
-          rows: [
-            `${targetName} (${foundIso2s.length}/${puzzle.neighbors.length})`,
-            puzzle.neighbors
-              .map((iso) => (foundIso2s.includes(iso) ? (colorblind ? '🟦' : '🟩') : '⬜'))
-              .join(''),
-          ],
+          rows: spoilerFreeRows,
+          url: getGameShareUrl('neighborrush'),
         }),
       }
     : null;
@@ -227,7 +228,12 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
               <div className="text-[11px] font-medium text-[#526075] dark:text-[#94A3B8]">
                 {lang === 'nl' ? 'Noem alle buurlanden van' : 'Name every neighbor of'}
               </div>
-              <h2 className="font-display text-xl font-bold text-[#003082] dark:text-[#93C5FD]">{targetName}</h2>
+              <div className="flex items-center gap-2">
+                <span className="h-4 w-6 overflow-hidden rounded-[2px] border border-black/10">
+                  <SvgFlag iso2={puzzle.target.iso2} title={targetName} />
+                </span>
+                <h2 className="font-display text-xl font-bold text-[#003082] dark:text-[#93C5FD]">{targetName}</h2>
+              </div>
             </div>
             <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
               <span className="font-bold text-[#0F1B2D] dark:text-white">
@@ -292,6 +298,12 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                       className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${extraClass} ${
                         clickable ? 'cursor-pointer transition-opacity hover:opacity-80' : ''
                       }`}
+                      onMouseEnter={() => {
+                        if (country) {
+                          setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+                        }
+                      }}
+                      onMouseLeave={() => setHoveredName(null)}
                       onClick={() => {
                         if (shouldSuppressClick()) return;
                         if (country && clickable) submitCountry(country);
@@ -328,6 +340,10 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                       className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${extraClass} ${
                         clickable ? 'cursor-pointer transition-opacity hover:opacity-85' : ''
                       }`}
+                      onMouseEnter={() =>
+                        setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn)
+                      }
+                      onMouseLeave={() => setHoveredName(null)}
                       onClick={() => {
                         if (shouldSuppressClick()) return;
                         if (clickable) submitCountry(country);
@@ -350,8 +366,12 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                 <span>{lang === 'nl' ? 'Gevonden' : 'Found'}</span>
               </span>
             </div>
-            <span className="text-[#003082] dark:text-[#93C5FD]">
-              {lang === 'nl' ? 'Scroll om te zoomen · klik of typ' : 'Scroll to zoom · click or type'}
+            <span className="font-medium text-[#003082] dark:text-[#93C5FD]">
+              {hoveredName
+                ? `${lang === 'nl' ? 'Klik om te kiezen' : 'Click to pick'}: ${hoveredName}`
+                : lang === 'nl'
+                  ? 'Scroll om te zoomen · klik of typ'
+                  : 'Scroll to zoom · click or type'}
             </span>
           </div>
         </div>
@@ -390,6 +410,11 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                         <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: foundColor }} />
                       ) : (
                         <span className="font-mono text-xs">{idx + 1}.</span>
+                      )}
+                      {(isFound || done) && c && (
+                        <span className="h-3.5 w-5 shrink-0 overflow-hidden rounded-[2px] border border-black/10">
+                          <SvgFlag iso2={c.iso2} title={label} />
+                        </span>
                       )}
                       <span className="truncate">{isFound || done ? label : '???'}</span>
                     </span>

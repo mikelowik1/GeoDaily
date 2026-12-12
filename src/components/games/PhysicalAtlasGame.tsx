@@ -14,6 +14,7 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { WorldLeafletPinMap } from '../WorldLeafletPinMap';
 import { playBullseye, playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
+import { getGameShareUrl, getRoundScoreEmoji } from '../../utils/shareUtils';
 
 interface PhysicalAtlasGameProps {
   seed: string;
@@ -42,6 +43,8 @@ interface PhysicalAtlasGameProps {
 
 interface FeatureRoundResult {
   featureName: string;
+  pinLon: number;
+  pinLat: number;
   distanceKm: number;
   score: number;
 }
@@ -87,14 +90,17 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
   const [revealed, setRevealed] = useState(false);
   const [results, setResults] = useState<FeatureRoundResult[]>([]);
   const [finished, setFinished] = useState(false);
+  const [reviewIdx, setReviewIdx] = useState<number | null>(null);
 
-  const current = features[roundIdx];
+  const displayIdx = finished && reviewIdx !== null ? reviewIdx : roundIdx;
+  const current = features[displayIdx];
   const hardModeLocked = roundIdx > 0 || revealed || results.length > 0;
 
   const handleLockPin = () => {
-    if (!pinCoords || revealed || !current) return;
+    const activeFeature = features[roundIdx];
+    if (!pinCoords || revealed || !activeFeature) return;
     const [pinLon, pinLat] = pinCoords;
-    const distanceKm = haversineKm(pinLat, pinLon, current.lat, current.lon);
+    const distanceKm = haversineKm(pinLat, pinLon, activeFeature.lat, activeFeature.lon);
     const effectiveHint = hardMode ? false : hintUsed;
     const score = scorePhysicalFeatureDistance(distanceKm, region, effectiveHint);
 
@@ -104,7 +110,9 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
 
     setRevealed(true);
     const entry: FeatureRoundResult = {
-      featureName: lang === 'nl' ? current.nameNl : current.nameEn,
+      featureName: lang === 'nl' ? activeFeature.nameNl : activeFeature.nameEn,
+      pinLon,
+      pinLat,
       distanceKm,
       score,
     };
@@ -117,17 +125,18 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
         pinLon,
         distanceKm,
         score,
-        label: lang === 'nl' ? current.nameNl : current.nameEn,
+        label: lang === 'nl' ? activeFeature.nameNl : activeFeature.nameEn,
       });
       return;
     }
 
     if (roundIdx === features.length - 1) {
       setFinished(true);
+      setReviewIdx(roundIdx);
       const total = next.reduce((s, r) => s + r.score, 0);
       const max = features.length * 1000;
       const emojiRows = next.map((r, i) => {
-        const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
+        const icon = getRoundScoreEmoji(r.score, colorblind);
         return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
       });
       onComplete?.(total, max, emojiRows);
@@ -153,16 +162,34 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
         : undefined,
   });
 
+  const displayPin: [number, number] | null =
+    finished && results[displayIdx]
+      ? [results[displayIdx].pinLon, results[displayIdx].pinLat]
+      : pinCoords;
   const currentDistance =
-    pinCoords && current
-      ? haversineKm(pinCoords[1], pinCoords[0], current.lat, current.lon)
-      : 0;
-  const currentRoundScore = pinCoords
-    ? scorePhysicalFeatureDistance(currentDistance, region, hardMode ? false : hintUsed)
-    : 0;
+    finished && results[displayIdx]
+      ? results[displayIdx].distanceKm
+      : pinCoords && current
+        ? haversineKm(pinCoords[1], pinCoords[0], current.lat, current.lon)
+        : 0;
+  const currentRoundScore =
+    finished && results[displayIdx]
+      ? results[displayIdx].score
+      : pinCoords
+        ? scorePhysicalFeatureDistance(currentDistance, region, hardMode ? false : hintUsed)
+        : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
   const maxScore = features.length * 1000;
+  const avgDistance =
+    results.length > 0
+      ? Math.round(results.reduce((s, r) => s + r.distanceKm, 0) / results.length)
+      : 0;
+
+  const shareRows = results.map((r, i) => {
+    const icon = getRoundScoreEmoji(r.score, colorblind);
+    return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
+  });
 
   const summary: GameResultSummary | null = finished
     ? {
@@ -178,22 +205,23 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
               : '5 Physical Features Located',
         subline:
           lang === 'nl'
-            ? `Totale score ${totalScore} van ${maxScore} punten.`
-            : `Total score ${totalScore} out of ${maxScore} points.`,
-        emojiPreviewRows: results.map((r, i) => {
-          const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-          return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km`;
-        }),
+            ? `Gemiddelde afwijking: ${avgDistance.toLocaleString('nl-NL')} km.`
+            : `Average miss: ${avgDistance.toLocaleString()} km.`,
+        details: [
+          {
+            label: lang === 'nl' ? 'Gem. afstand' : 'Avg distance',
+            value: `${avgDistance.toLocaleString()} km`,
+          },
+        ],
+        didYouKnow: current ? (lang === 'nl' ? current.hintNl : current.hintEn) : undefined,
+        emojiPreviewRows: shareRows,
         shareText: buildEmojiShareCard({
           gameName: `${lang === 'nl' ? 'Fysische Atlas' : 'Physical Atlas'}${hardMode ? ' 🔥 Hard' : ''}`,
           dateLabel: modeLabel,
           score: totalScore,
           maxScore,
-          rows: results.map((r, i) => {
-            const icon =
-              r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-            return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km`;
-          }),
+          rows: shareRows,
+          url: getGameShareUrl('physicalatlas'),
         }),
       }
     : null;
@@ -214,7 +242,7 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             <Mountain className="h-3.5 w-3.5 text-[#003082] dark:text-[#FFC917]" aria-hidden="true" />
             <span>
-              {t.roundOf} {roundIdx + 1} / {features.length}
+              {t.roundOf} {displayIdx + 1} / {features.length}
             </span>
             <span className="rounded-md bg-[#EEF3FA] px-2 py-0.5 font-semibold text-[#003082] dark:bg-[#1E2E4A] dark:text-[#FFC917]">
               {catLabel}
@@ -290,19 +318,21 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
           allowStyleToggle={true}
           showEquator={region !== 'Europe' && !hardMode}
           showTropics={region !== 'Europe' && !hardMode}
-          pinCoords={pinCoords}
+          pinCoords={displayPin}
           targetCoords={[current.lon, current.lat]}
           targetLabel={featureName}
-          revealed={revealed}
-          resetKey={`${seed}-${region}-${roundIdx}`}
+          revealed={revealed || finished}
+          resetKey={`${seed}-${region}-${displayIdx}`}
           userPinColor={userPinColor}
           targetPinColor={targetPinColor}
-          onPickCoords={setPinCoords}
+          onPickCoords={(coords) => {
+            if (!revealed && !finished) setPinCoords(coords);
+          }}
           ariaLabel="Label-free CARTO map for locating physical geography features"
           testId="physicalatlas-map"
         />
 
-        {revealed && (
+        {(revealed || finished) && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm dark:border-[#243248] dark:bg-[#111B2E]">
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
@@ -321,6 +351,38 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
           </div>
         )}
       </div>
+
+      {/* Round Progress & Interactive Post-Game Review Strip */}
+      {results.length > 0 && !singleRoundMode && (
+        <div className="flex flex-wrap items-center gap-2">
+          {results.map((r, i) => {
+            const isSelected = finished && displayIdx === i;
+            return (
+              <button
+                key={`${r.featureName}-${i}`}
+                type="button"
+                disabled={!finished}
+                onClick={() => finished && setReviewIdx(i)}
+                className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                  isSelected
+                    ? 'border-[#003082] bg-[#EEF3FA] dark:border-[#60A5FA] dark:bg-[#172742]'
+                    : 'border-[#E2E7EE] bg-white dark:border-[#243248] dark:bg-[#111B2E]'
+                } ${finished ? 'cursor-pointer hover:border-[#003082]/60 dark:hover:border-[#60A5FA]/60' : 'cursor-default'}`}
+              >
+                <span className="font-semibold text-[#0F1B2D] dark:text-[#F1F5F9]">
+                  R{i + 1}: {r.featureName}
+                </span>
+                <span className="font-mono text-[#526075] tabular-nums dark:text-[#94A3B8]">
+                  {r.distanceKm.toLocaleString()} km
+                </span>
+                <span className="font-mono font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
+                  {r.score}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 

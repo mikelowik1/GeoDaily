@@ -38,6 +38,41 @@ export function shuffleSeeded<T>(items: readonly T[], rng: () => number): T[] {
   return arr;
 }
 
+export function pickWeightedSeeded<T>(
+  items: readonly T[],
+  getWeight: (item: T) => number,
+  rng: () => number
+): T {
+  let totalWeight = 0;
+  for (let i = 0; i < items.length; i++) {
+    totalWeight += Math.max(0, getWeight(items[i]));
+  }
+  if (totalWeight <= 0) {
+    return pickSeeded(items, rng);
+  }
+  let threshold = rng() * totalWeight;
+  for (let i = 0; i < items.length; i++) {
+    threshold -= Math.max(0, getWeight(items[i]));
+    if (threshold <= 0) return items[i];
+  }
+  return items[items.length - 1];
+}
+
+export function shuffleWeightedSeeded<T>(
+  items: readonly T[],
+  getWeight: (item: T) => number,
+  rng: () => number
+): T[] {
+  return items
+    .map((item) => {
+      const w = Math.max(1e-6, getWeight(item));
+      const u = Math.max(1e-9, rng());
+      return { item, key: Math.pow(u, 1 / w) };
+    })
+    .sort((a, b) => b.key - a.key)
+    .map((entry) => entry.item);
+}
+
 export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
   const toRad = (deg: number) => (deg * Math.PI) / 180;

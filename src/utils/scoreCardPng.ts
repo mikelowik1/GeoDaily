@@ -3,12 +3,14 @@ import { GAMES_CATALOG, Lang } from '../data/i18n';
 export interface VisualScoreCardOptions {
   title: string;
   subtitle: string;
+  /** @deprecated Avoid passing spoiler answers; use `badge` for spoiler-free tags only. */
   headline?: string;
   score: number;
   maxScore: number;
   rows: string[];
   badge?: string;
   accentColor?: string;
+  footerUrl?: string;
   lang: Lang;
   filename?: string;
 }
@@ -35,7 +37,7 @@ function drawRoundedRect(
 }
 
 /**
- * Generates a high-contrast 1080x1350 PNG scorecard purely client-side via HTML5 Canvas
+ * Generates a high-contrast, spoiler-free 1080x1350 PNG scorecard purely client-side via HTML5 Canvas
  * (ideal for WhatsApp, Instagram Stories, and Discord — 100% static, zero backend).
  */
 export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasElement {
@@ -44,7 +46,8 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
 
   // Background gradient
   const grad = ctx.createLinearGradient(0, 0, W, H);
@@ -74,7 +77,7 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
   ctx.fillStyle = opts.accentColor || '#FFC917';
   ctx.fillRect(0, 0, W, 12);
 
-  // Top brand pill & badge
+  // Top brand pill & spoiler-free mode badge
   drawRoundedRect(ctx, 76, 76, 290, 62, 16);
   ctx.fillStyle = '#FFC917';
   ctx.fill();
@@ -82,22 +85,26 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
   ctx.font = '800 32px system-ui, -apple-system, sans-serif';
   ctx.fillText('dailyglobe.nl', 112, 118);
 
-  const topBadge = opts.badge ?? opts.headline;
+  const topBadge = opts.badge?.trim();
   if (topBadge) {
-    ctx.fillStyle = 'rgba(255,255,255,0.14)';
-    drawRoundedRect(ctx, W - 400, 82, 324, 50, 14);
+    const isHard = topBadge.toUpperCase().includes('HARD');
+    ctx.fillStyle = isHard ? 'rgba(249,115,22,0.28)' : 'rgba(255,255,255,0.14)';
+    drawRoundedRect(ctx, W - 380, 82, 304, 50, 14);
     ctx.fill();
-    ctx.fillStyle = '#E2E8F0';
+    ctx.strokeStyle = isHard ? 'rgba(251,146,60,0.65)' : 'rgba(255,255,255,0.2)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = isHard ? '#FED7AA' : '#E2E8F0';
     ctx.font = '700 20px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(topBadge.slice(0, 22), W - 238, 114);
+    ctx.fillText(topBadge.slice(0, 20), W - 228, 114);
     ctx.textAlign = 'left';
   }
 
   // Title & Subtitle
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 62px system-ui, -apple-system, sans-serif';
-  ctx.fillText(opts.title.slice(0, 26), 76, 232);
+  ctx.font = '800 60px system-ui, -apple-system, sans-serif';
+  ctx.fillText(opts.title.slice(0, 28), 76, 232);
 
   ctx.fillStyle = '#93C5FD';
   ctx.font = '600 30px system-ui, -apple-system, sans-serif';
@@ -130,8 +137,8 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
   ctx.font = '600 40px ui-monospace, SFMono-Regular, monospace';
   ctx.fillText(`/ ${formattedMax}`, 144 + scoreWidth, 490);
 
-  ctx.fillStyle = '#34D399';
-  ctx.font = '800 42px ui-monospace, monospace';
+  ctx.fillStyle = pct >= 75 ? '#34D399' : pct >= 45 ? '#FFC917' : '#FCA5A5';
+  ctx.font = '800 44px ui-monospace, monospace';
   ctx.textAlign = 'right';
   ctx.fillText(`${pct}%`, W - 124, 490);
   ctx.textAlign = 'left';
@@ -146,7 +153,7 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
     ctx.fill();
   }
 
-  // Rows panel
+  // Rows panel (spoiler-free breakdown)
   drawRoundedRect(ctx, 76, 616, W - 152, 560, 28);
   ctx.fillStyle = 'rgba(11, 18, 32, 0.72)';
   ctx.fill();
@@ -156,27 +163,32 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
 
   ctx.fillStyle = '#94A3B8';
   ctx.font = '700 22px system-ui, sans-serif';
-  ctx.fillText(opts.lang === 'nl' ? 'OVERZICHT PER RONDE' : 'ROUND BREAKDOWN', 124, 672);
+  ctx.fillText(
+    opts.lang === 'nl' ? 'SPOILERVRIJ OVERZICHT' : 'SPOILER-FREE BREAKDOWN',
+    124,
+    672
+  );
 
   const visibleRows = opts.rows.slice(0, 12);
-  const rowStep = visibleRows.length > 7 ? 38 : 58;
-  const rowFontSize = visibleRows.length > 7 ? 24 : 30;
-  ctx.font = `600 ${rowFontSize}px ui-monospace, SFMono-Regular, monospace`;
+  const rowStep = visibleRows.length > 8 ? 38 : visibleRows.length > 5 ? 52 : 68;
+  const rowFontSize = visibleRows.length > 8 ? 24 : visibleRows.length > 5 ? 28 : 34;
+  ctx.font = `600 ${rowFontSize}px ui-monospace, SFMono-Regular, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", monospace`;
   ctx.fillStyle = '#F8FAFC';
 
   visibleRows.forEach((row, idx) => {
-    const y = 730 + idx * rowStep;
-    ctx.fillText(row.slice(0, 46), 124, y);
+    const y = 738 + idx * rowStep;
+    ctx.fillText(row.slice(0, 44), 124, y);
   });
 
   // Footer call-to-action
   const totalGames = GAMES_CATALOG.length;
+  const footerDisplayUrl = (opts.footerUrl || 'dailyglobe.nl').replace(/^https?:\/\//, '');
   ctx.fillStyle = '#CBD5E1';
-  ctx.font = '600 26px system-ui, sans-serif';
+  ctx.font = '600 25px system-ui, sans-serif';
   ctx.fillText(
     opts.lang === 'nl'
-      ? `Speel mee op dailyglobe.nl — ${totalGames} dagelijkse aardrijkskundespellen`
-      : `Play daily at dailyglobe.nl — ${totalGames} daily geography games`,
+      ? `Speel mee op ${footerDisplayUrl} · ${totalGames} dagelijkse spellen`
+      : `Play at ${footerDisplayUrl} · ${totalGames} daily geography games`,
     76,
     H - 72
   );
@@ -187,7 +199,7 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
 export async function downloadOrShareScoreCardPng(
   opts: VisualScoreCardOptions,
   filenameOverride?: string
-): Promise<'shared' | 'downloaded'> {
+): Promise<'shared' | 'downloaded' | 'aborted'> {
   const canvas = renderScoreCardCanvas(opts);
   const filename = filenameOverride ?? opts.filename ?? 'dailyglobe-score.png';
 
@@ -205,13 +217,16 @@ export async function downloadOrShareScoreCardPng(
       if (navWithCanShare.canShare?.({ files: [file] })) {
         await navigator.share({
           title: opts.title,
-          text: `${opts.title} — ${opts.score}/${opts.maxScore} ${opts.lang === 'nl' ? 'op' : 'on'} dailyglobe.nl`,
+          text: `${opts.title} — ${opts.score}/${opts.maxScore} ${opts.lang === 'nl' ? 'op' : 'on'} ${opts.footerUrl || 'https://dailyglobe.nl'}`,
           files: [file],
         });
         return 'shared';
       }
-    } catch {
-      // Fallback to direct PNG download if user cancels share or unsupported
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return 'aborted';
+      }
+      // Fallback to direct PNG download if unsupported
     }
   }
 

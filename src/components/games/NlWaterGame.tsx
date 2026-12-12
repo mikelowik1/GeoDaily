@@ -12,6 +12,7 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { NlLeafletPinMap } from '../NlLeafletPinMap';
 import { playBullseye, playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
+import { getGameShareUrl, getRoundScoreEmoji } from '../../utils/shareUtils';
 
 interface NlWaterGameProps {
   seed: string;
@@ -34,6 +35,8 @@ interface NlWaterGameProps {
 interface NlWaterRoundResult {
   featureName: string;
   province: string;
+  pinLon: number;
+  pinLat: number;
   distanceKm: number;
   score: number;
 }
@@ -68,14 +71,17 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
   const [revealed, setRevealed] = useState(false);
   const [results, setResults] = useState<NlWaterRoundResult[]>([]);
   const [finished, setFinished] = useState(false);
+  const [reviewIdx, setReviewIdx] = useState<number | null>(null);
 
-  const currentFeature = features[roundIdx];
+  const displayIdx = finished && reviewIdx !== null ? reviewIdx : roundIdx;
+  const currentFeature = features[displayIdx];
   const hardModeLocked = roundIdx > 0 || revealed || results.length > 0;
 
   const handleLockPin = () => {
-    if (!pinCoords || revealed || !currentFeature) return;
+    const activeFeature = features[roundIdx];
+    if (!pinCoords || revealed || !activeFeature) return;
     const [pinLon, pinLat] = pinCoords;
-    const distanceKm = haversineKm(pinLat, pinLon, currentFeature.lat, currentFeature.lon);
+    const distanceKm = haversineKm(pinLat, pinLon, activeFeature.lat, activeFeature.lon);
     const roundScore = scoreNlWaterDistance(distanceKm, hardMode ? false : hintUsed);
 
     if (distanceKm <= 10) playBullseye(soundEnabled);
@@ -83,14 +89,16 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
     else playMiss(soundEnabled);
 
     setRevealed(true);
-    const featureLabel = lang === 'nl' ? currentFeature.nameNl : currentFeature.nameEn;
-    const provinceLabel = lang === 'nl' ? currentFeature.provinceNl : currentFeature.provinceEn;
+    const featureLabel = lang === 'nl' ? activeFeature.nameNl : activeFeature.nameEn;
+    const provinceLabel = lang === 'nl' ? activeFeature.provinceNl : activeFeature.provinceEn;
 
     const nextResults: NlWaterRoundResult[] = [
       ...results,
       {
         featureName: featureLabel,
         province: provinceLabel,
+        pinLon,
+        pinLat,
         distanceKm,
         score: roundScore,
       },
@@ -104,11 +112,12 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
 
     if (roundIdx === features.length - 1) {
       setFinished(true);
+      setReviewIdx(roundIdx);
       const total = nextResults.reduce((s, r) => s + r.score, 0);
       const max = features.length * 1000;
       const rows = nextResults.map((r, i) => {
-        const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-        return `R${i + 1} ${icon} ${r.featureName}: ${r.distanceKm} km (${r.score})`;
+        const icon = getRoundScoreEmoji(r.score, colorblind);
+        return `R${i + 1} ${icon} ${r.distanceKm} km (${r.score})`;
       });
       onComplete?.(total, max, rows);
     }
@@ -132,19 +141,37 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
     },
   });
 
+  const displayPin: [number, number] | null =
+    finished && results[displayIdx]
+      ? [results[displayIdx].pinLon, results[displayIdx].pinLat]
+      : pinCoords;
   const currentDistance =
-    pinCoords && currentFeature
-      ? haversineKm(pinCoords[1], pinCoords[0], currentFeature.lat, currentFeature.lon)
-      : 0;
-  const currentRoundScore = pinCoords
-    ? scoreNlWaterDistance(currentDistance, hardMode ? false : hintUsed)
-    : 0;
+    finished && results[displayIdx]
+      ? results[displayIdx].distanceKm
+      : pinCoords && currentFeature
+        ? haversineKm(pinCoords[1], pinCoords[0], currentFeature.lat, currentFeature.lon)
+        : 0;
+  const currentRoundScore =
+    finished && results[displayIdx]
+      ? results[displayIdx].score
+      : pinCoords
+        ? scoreNlWaterDistance(currentDistance, hardMode ? false : hintUsed)
+        : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
   const maxScore = features.length * 1000;
+  const avgDistance =
+    results.length > 0
+      ? Math.round(results.reduce((s, r) => s + r.distanceKm, 0) / results.length)
+      : 0;
 
   const targetPinColor = colorblind ? '#0072B2' : '#0D9488';
   const userPinColor = colorblind ? '#D55E00' : '#DC2626';
+
+  const spoilerFreeRows = results.map((r, i) => {
+    const icon = getRoundScoreEmoji(r.score, colorblind);
+    return `R${i + 1} ${icon} ${r.distanceKm} km (${r.score})`;
+  });
 
   const summary: GameResultSummary | null =
     finished && !singleRoundMode
@@ -161,23 +188,22 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
                 : '5 Dutch Landmarks Pinpointed',
           subline:
             lang === 'nl'
-              ? `Totale score: ${totalScore} van ${maxScore} punten.`
-              : `Total score: ${totalScore} out of ${maxScore} points.`,
-          emojiPreviewRows: results.map((r, i) => {
-            const icon =
-              r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-            return `R${i + 1} ${icon} ${r.featureName} (${r.distanceKm} km)`;
-          }),
+              ? `Gemiddelde afwijking: ${avgDistance} km over ${features.length} gebieden.`
+              : `Average miss: ${avgDistance} km across ${features.length} landmarks.`,
+          details: [
+            {
+              label: lang === 'nl' ? 'Gem. afstand' : 'Avg distance',
+              value: `${avgDistance} km`,
+            },
+          ],
+          emojiPreviewRows: spoilerFreeRows,
           shareText: buildEmojiShareCard({
             gameName: `${lang === 'nl' ? 'NL Wateren & Landschap' : 'Dutch Waters & Landscapes'}${hardMode ? ' 🔥 Hard' : ''}`,
             dateLabel: modeLabel,
             score: totalScore,
             maxScore,
-            rows: results.map((r, i) => {
-              const icon =
-                r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-              return `R${i + 1} ${icon} ${r.featureName}: ${r.distanceKm} km`;
-            }),
+            rows: spoilerFreeRows,
+            url: getGameShareUrl('nlwater'),
           }),
           didYouKnow:
             lang === 'nl' ? currentFeature?.factNl : currentFeature?.factEn,
@@ -199,14 +225,16 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
           lang={lang}
           defaultStyle="voyager"
           allowStyleToggle
-          pinCoords={pinCoords}
+          pinCoords={displayPin}
           targetCoords={[currentFeature.lon, currentFeature.lat]}
           targetLabel={featureName}
-          revealed={revealed}
-          resetKey={`${seed}-${roundIdx}`}
+          revealed={revealed || finished}
+          resetKey={`${seed}-${displayIdx}`}
           userPinColor={userPinColor}
           targetPinColor={targetPinColor}
-          onPickCoords={(coords) => setPinCoords(coords)}
+          onPickCoords={(coords) => {
+            if (!revealed && !finished) setPinCoords(coords);
+          }}
           ariaLabel={
             lang === 'nl'
               ? 'Blinde topografische kaart van Nederland voor NL Wateren en Landschap'
@@ -222,7 +250,7 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
           <div className="flex items-center justify-between text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             <span className="inline-flex items-center gap-1.5">
               <Waves className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#38BDF8]" aria-hidden="true" />
-              {t.roundOf} {roundIdx + 1} / {features.length}
+              {t.roundOf} {displayIdx + 1} / {features.length}
             </span>
             <span className="font-mono font-bold text-[#003082] tabular-nums dark:text-[#93C5FD]">
               {totalScore} / {maxScore}
@@ -294,23 +322,40 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
             </div>
           )}
 
-          {/* Completed Rounds History */}
+          {/* Completed Rounds History (clickable after finish to inspect on map) */}
           {results.length > 0 && !singleRoundMode && (
             <div className="mt-4 space-y-1.5">
-              {results.map((r, i) => (
-                <div
-                  key={`${r.featureName}-${i}`}
-                  className="flex items-center justify-between rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3 py-2 text-xs dark:border-[#243247] dark:bg-[#0B1220]"
-                >
-                  <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
-                    {i + 1}. {r.featureName}
-                  </span>
-                  <span className="font-mono text-[#526075] tabular-nums dark:text-[#94A3B8]">
-                    {r.distanceKm} km ·{' '}
-                    <strong className="text-[#003082] dark:text-[#93C5FD]">{r.score}</strong>
-                  </span>
+              {finished && (
+                <div className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                  {lang === 'nl'
+                    ? 'Klik op een ronde om je pin op de kaart te bekijken'
+                    : 'Click any round to inspect your pin on the map'}
                 </div>
-              ))}
+              )}
+              {results.map((r, i) => {
+                const isActiveReview = finished && displayIdx === i;
+                return (
+                  <button
+                    key={`${r.featureName}-${i}`}
+                    type="button"
+                    disabled={!finished}
+                    onClick={() => finished && setReviewIdx(i)}
+                    className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                      isActiveReview
+                        ? 'border-[#003082] bg-[#EEF3FA] dark:border-[#60A5FA] dark:bg-[#172742]'
+                        : 'border-[#E2E7EE] bg-[#F7F8FA] dark:border-[#243247] dark:bg-[#0B1220]'
+                    } ${finished ? 'cursor-pointer hover:border-[#003082]/60 dark:hover:border-[#60A5FA]/60' : 'cursor-default'}`}
+                  >
+                    <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
+                      {i + 1}. {r.featureName}
+                    </span>
+                    <span className="font-mono text-[#526075] tabular-nums dark:text-[#94A3B8]">
+                      {r.distanceKm} km ·{' '}
+                      <strong className="text-[#003082] dark:text-[#93C5FD]">{r.score}</strong>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

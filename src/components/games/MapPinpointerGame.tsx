@@ -12,6 +12,7 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { WorldLeafletPinMap } from '../WorldLeafletPinMap';
 import { playBullseye, playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
+import { getGameShareUrl, getRoundScoreEmoji } from '../../utils/shareUtils';
 
 interface MapPinpointerGameProps {
   seed: string;
@@ -76,14 +77,17 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
   const [revealed, setRevealed] = useState(false);
   const [results, setResults] = useState<PinRoundResult[]>([]);
   const [finished, setFinished] = useState(false);
+  const [reviewIdx, setReviewIdx] = useState<number | null>(null);
 
-  const currentCity = cities[roundIdx];
+  const displayIdx = finished && reviewIdx !== null ? reviewIdx : roundIdx;
+  const currentCity = cities[displayIdx];
   const hardModeLocked = roundIdx > 0 || revealed || results.length > 0;
 
   const handleLockPin = () => {
-    if (!pinCoords || revealed || !currentCity) return;
+    const activeCity = cities[roundIdx];
+    if (!pinCoords || revealed || !activeCity) return;
     const [pinLon, pinLat] = pinCoords;
-    const distanceKm = haversineKm(pinLat, pinLon, currentCity.lat, currentCity.lon);
+    const distanceKm = haversineKm(pinLat, pinLon, activeCity.lat, activeCity.lon);
     const score = scorePinpointDistance(distanceKm, region);
 
     if (distanceKm <= 50) playBullseye(soundEnabled);
@@ -98,7 +102,7 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
     }
 
     const entry: PinRoundResult = {
-      cityName: lang === 'nl' ? currentCity.nameNl : currentCity.nameEn,
+      cityName: lang === 'nl' ? activeCity.nameNl : activeCity.nameEn,
       pinLat,
       pinLon,
       distanceKm,
@@ -109,10 +113,11 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
 
     if (roundIdx === cities.length - 1) {
       setFinished(true);
+      setReviewIdx(roundIdx);
       const total = next.reduce((s, r) => s + r.score, 0);
       const max = cities.length * 1000;
       const emojiRows = next.map((r, i) => {
-        const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
+        const icon = getRoundScoreEmoji(r.score, colorblind);
         return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
       });
       onComplete?.(total, max, emojiRows);
@@ -133,14 +138,34 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
     },
   });
 
+  const displayPin: [number, number] | null =
+    finished && results[displayIdx]
+      ? [results[displayIdx].pinLon, results[displayIdx].pinLat]
+      : pinCoords;
   const currentDistance =
-    pinCoords && currentCity
-      ? haversineKm(pinCoords[1], pinCoords[0], currentCity.lat, currentCity.lon)
-      : 0;
-  const currentRoundScore = pinCoords ? scorePinpointDistance(currentDistance, region) : 0;
+    finished && results[displayIdx]
+      ? results[displayIdx].distanceKm
+      : pinCoords && currentCity
+        ? haversineKm(pinCoords[1], pinCoords[0], currentCity.lat, currentCity.lon)
+        : 0;
+  const currentRoundScore =
+    finished && results[displayIdx]
+      ? results[displayIdx].score
+      : pinCoords
+        ? scorePinpointDistance(currentDistance, region)
+        : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
   const maxScore = cities.length * 1000;
+  const avgDistance =
+    results.length > 0
+      ? Math.round(results.reduce((s, r) => s + r.distanceKm, 0) / results.length)
+      : 0;
+
+  const shareRows = results.map((r, i) => {
+    const icon = getRoundScoreEmoji(r.score, colorblind);
+    return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
+  });
 
   const summary: GameResultSummary | null =
     finished && !singleRoundMode
@@ -157,22 +182,22 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
                 : '5 Cities Pinpointed',
           subline:
             lang === 'nl'
-              ? `Totale score ${totalScore} van ${maxScore} punten.`
-              : `Total score ${totalScore} out of ${maxScore} points.`,
-          emojiPreviewRows: results.map((r, i) => {
-            const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-            return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
-          }),
+              ? `Gemiddelde afwijking: ${avgDistance.toLocaleString('nl-NL')} km.`
+              : `Average miss: ${avgDistance.toLocaleString()} km.`,
+          details: [
+            {
+              label: lang === 'nl' ? 'Gem. afstand' : 'Avg distance',
+              value: `${avgDistance.toLocaleString()} km`,
+            },
+          ],
+          emojiPreviewRows: shareRows,
           shareText: buildEmojiShareCard({
             gameName: `${lang === 'nl' ? 'Kaartprikker' : 'Map Pinpointer'}${hardMode ? ' 🔥 Hard' : ''}`,
             dateLabel: modeLabel,
             score: totalScore,
             maxScore,
-            rows: results.map((r, i) => {
-              const icon =
-                r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-              return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
-            }),
+            rows: shareRows,
+            url: getGameShareUrl('pinpointer'),
           }),
         }
       : null;
@@ -191,10 +216,14 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4DCE6] bg-white px-5 py-4 dark:border-[#243247] dark:bg-[#111B2E]">
         <div>
           <div className="text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
-            {t.roundOf} {roundIdx + 1} / {cities.length} ·{' '}
-            {lang === 'nl'
-              ? 'Klik op de kaart om je pin te plaatsen'
-              : 'Click the map to drop your pin'}
+            {t.roundOf} {displayIdx + 1} / {cities.length} ·{' '}
+            {finished
+              ? lang === 'nl'
+                ? 'Klik op een ronde hieronder om je pin te bekijken'
+                : 'Click a round below to inspect your pin'
+              : lang === 'nl'
+                ? 'Klik op de kaart om je pin te plaatsen'
+                : 'Click the map to drop your pin'}
           </div>
           <div className="mt-0.5 flex items-baseline gap-2">
             <h2 className="font-display text-2xl font-bold text-[#0F1B2D] dark:text-white">
@@ -250,19 +279,21 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
           defaultStyle="voyager"
           allowStyleToggle={true}
           showEquator={false}
-          pinCoords={pinCoords}
+          pinCoords={displayPin}
           targetCoords={[currentCity.lon, currentCity.lat]}
           targetLabel={`${cityName}, ${countryName}`}
-          revealed={revealed}
-          resetKey={`${seed}-${region}-${roundIdx}`}
+          revealed={revealed || finished}
+          resetKey={`${seed}-${region}-${displayIdx}`}
           userPinColor={userPinColor}
           targetPinColor={targetPinColor}
-          onPickCoords={setPinCoords}
+          onPickCoords={(coords) => {
+            if (!revealed && !finished) setPinCoords(coords);
+          }}
           ariaLabel="Label-free CARTO world map for dropping city pins"
           testId="pinpointer-map"
         />
 
-        {revealed && (
+        {(revealed || finished) && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm dark:border-[#243247] dark:bg-[#111B2E]">
             <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
               {lang === 'nl' ? 'Afstand tot werkelijke stad:' : 'Distance to true city:'}{' '}
@@ -276,6 +307,38 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
           </div>
         )}
       </div>
+
+      {/* Round Progress & Interactive Post-Game Review Strip */}
+      {results.length > 0 && !singleRoundMode && (
+        <div className="flex flex-wrap items-center gap-2">
+          {results.map((r, i) => {
+            const isSelected = finished && displayIdx === i;
+            return (
+              <button
+                key={`${r.cityName}-${i}`}
+                type="button"
+                disabled={!finished}
+                onClick={() => finished && setReviewIdx(i)}
+                className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                  isSelected
+                    ? 'border-[#003082] bg-[#EEF3FA] dark:border-[#60A5FA] dark:bg-[#172742]'
+                    : 'border-[#E2E7EE] bg-white dark:border-[#243247] dark:bg-[#111B2E]'
+                } ${finished ? 'cursor-pointer hover:border-[#003082]/60 dark:hover:border-[#60A5FA]/60' : 'cursor-default'}`}
+              >
+                <span className="font-semibold text-[#0F1B2D] dark:text-[#F1F5F9]">
+                  R{i + 1}: {r.cityName}
+                </span>
+                <span className="font-mono text-[#526075] tabular-nums dark:text-[#94A3B8]">
+                  {r.distanceKm.toLocaleString()} km
+                </span>
+                <span className="font-mono font-bold text-[#003082] tabular-nums dark:text-[#93C5FD]">
+                  {r.score}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 

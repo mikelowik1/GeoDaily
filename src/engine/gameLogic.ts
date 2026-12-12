@@ -17,8 +17,10 @@ import {
   createSeededRng,
   haversineKm,
   pickSeeded,
+  pickWeightedSeeded,
   proximityPercent,
   shuffleSeeded,
+  shuffleWeightedSeeded,
 } from './geoMath';
 import { GameId } from '../data/i18n';
 import {
@@ -167,8 +169,8 @@ export function generateBorderRoutePuzzle(
   });
 
   for (let i = 0; i < 400; i++) {
-    const a = pickSeeded(pool, rng);
-    const b = pickSeeded(pool, rng);
+    const a = pickWeightedSeeded(pool, getCountrySelectionWeight, rng);
+    const b = pickWeightedSeeded(pool, getCountrySelectionWeight, rng);
     if (a.iso2 === b.iso2) continue;
     const path = findShortestBorderPath(a.iso2, b.iso2);
     if (!path) continue;
@@ -341,6 +343,30 @@ export function generateGeoGridPuzzle(seed: string, lang: 'nl' | 'en' = 'en'): G
 // 4. SILHOUETTE, HEAT MAP, FLAG REVEAL, PINPOINTER, CAPITAL DEDUCTION
 // ---------------------------------------------------------------------------
 
+/**
+ * Relative draw weight for country-based games.
+ * Keeps all 197 sovereign countries eligible while making tiny island nations
+ * and microstates show up less frequently than larger, more populous nations.
+ */
+export function getCountrySelectionWeight(country: CountryData): number {
+  const area = getCountryAreaKm2(country.iso2);
+  const pop = country.populationM;
+
+  if (area < 1000 && pop < 0.35) {
+    return country.island ? 0.14 : 0.2;
+  }
+
+  if (country.island && area < 15000 && pop < 1.5) {
+    return 0.3;
+  }
+
+  if (area < 5000 && pop < 1.0) {
+    return 0.45;
+  }
+
+  return 1.0;
+}
+
 export function pickCountryForGame(
   game: 'silhouette' | 'heatmap' | 'flagreveal' | 'capitaldeduction',
   seed: string,
@@ -358,7 +384,7 @@ export function pickCountryForGame(
     if (flagged.length > 0) pool = flagged;
   }
 
-  return pickSeeded(pool, rng);
+  return pickWeightedSeeded(pool, getCountrySelectionWeight, rng);
 }
 
 export function generatePinpointerCities(
@@ -383,6 +409,7 @@ export function scorePinpointDistance(distanceKm: number, region: RegionFilter =
 export interface CountryGuessFeedback {
   guess: CountryData;
   isCorrect: boolean;
+  isNeighbor: boolean;
   distanceKm: number;
   bearing: BearingResult;
   proximity: number;
@@ -393,10 +420,13 @@ export function evaluateCountryGuess(
   target: CountryData
 ): CountryGuessFeedback {
   const isCorrect = guess.iso2 === target.iso2;
+  const isNeighbor =
+    !isCorrect &&
+    (target.borders.includes(guess.iso2) || guess.borders.includes(target.iso2));
   const distanceKm = isCorrect ? 0 : haversineKm(guess.lat, guess.lon, target.lat, target.lon);
   const bearing = compassBearing(guess.lat, guess.lon, target.lat, target.lon);
   const proximity = isCorrect ? 100 : proximityPercent(distanceKm);
-  return { guess, isCorrect, distanceKm, bearing, proximity };
+  return { guess, isCorrect, isNeighbor, distanceKm, bearing, proximity };
 }
 
 export interface CapitalDeductionFeedback {
@@ -455,13 +485,21 @@ export function evaluateCapitalDeduction(
 export function getHeatMapColor(
   distanceKm: number,
   isTarget: boolean,
-  colorblind: boolean
+  colorblind: boolean,
+  isNeighbor = false
 ): { fill: string; labelEn: string; labelNl: string } {
   if (isTarget) {
     return {
       fill: colorblind ? '#0072B2' : '#0D9488',
       labelEn: 'Found',
       labelNl: 'Gevonden',
+    };
+  }
+  if (isNeighbor) {
+    return {
+      fill: colorblind ? '#9A3412' : '#7F1D1D',
+      labelEn: 'Neighbouring',
+      labelNl: 'Buurland',
     };
   }
   if (distanceKm < 1200) {
@@ -475,7 +513,7 @@ export function getHeatMapColor(
     return {
       fill: colorblind ? '#E69F00' : '#EA580C',
       labelEn: 'Hot',
-      labelNl: 'Warm',
+      labelNl: 'Heet',
     };
   }
   if (distanceKm < 5500) {
@@ -524,7 +562,7 @@ export function generateHigherLowerRounds(
     region === 'Europe'
       ? COUNTRIES.filter((c) => c.continent === 'Europe')
       : [...COUNTRIES];
-  const shuffled = shuffleSeeded(pool, rng);
+  const shuffled = shuffleWeightedSeeded(pool, getCountrySelectionWeight, rng);
   const rounds: HigherLowerRound[] = [];
   let cursor = 0;
 
@@ -687,7 +725,7 @@ export function generateCapitalSprintDeck(
 
   const deckCountries: CountryData[] = [];
   while (deckCountries.length < count) {
-    deckCountries.push(...shuffleSeeded(pool, rng));
+    deckCountries.push(...shuffleWeightedSeeded(pool, getCountrySelectionWeight, rng));
   }
 
   return deckCountries.slice(0, count).map((country) => {
@@ -864,10 +902,19 @@ export function buildEmojiShareCard(params: {
   score: number;
   maxScore: number;
   rows: string[];
+  url?: string;
 }): string {
-  return [
+  const pct =
+    params.maxScore > 0
+      ? Math.min(100, Math.max(0, Math.round((params.score / params.maxScore) * 100)))
+      : 0;
+  const lines = [
     `dailyglobe.nl — ${params.gameName} (${params.dateLabel})`,
-    `Score: ${params.score} / ${params.maxScore}`,
+    `Score: ${params.score} / ${params.maxScore} (${pct}%)`,
     ...params.rows,
-  ].join('\n');
+  ];
+  if (params.url) {
+    lines.push(params.url);
+  }
+  return lines.join('\n');
 }

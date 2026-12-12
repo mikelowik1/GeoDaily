@@ -12,6 +12,7 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
+import { getGameShareUrl } from '../../utils/shareUtils';
 
 interface DistanceDuelGameProps {
   seed: string;
@@ -186,6 +187,7 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
               .map((r) => (r ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟥'))
               .join(''),
           ],
+          url: getGameShareUrl('distanceduel'),
         }),
       }
     : null;
@@ -221,6 +223,29 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
             <div className="mt-1 flex items-baseline gap-2">
               <h2 className="font-display text-2xl font-bold text-[#003082] dark:text-[#93C5FD]">{anchorName}</h2>
               <span className="text-sm text-[#64748B] dark:text-[#94A3B8]">{anchorCountry}</span>
+            </div>
+            <div className="mt-2.5 flex items-center gap-1.5">
+              {rounds.map((_, idx) => {
+                const res = outcomes[idx];
+                return (
+                  <span
+                    key={idx}
+                    className={`h-2 w-6 rounded-full transition-colors ${
+                      res === undefined
+                        ? idx === roundIdx
+                          ? 'bg-[#003082] dark:bg-[#60A5FA]'
+                          : 'bg-[#E2E8F0] dark:bg-[#1E293B]'
+                        : res
+                          ? colorblind
+                            ? 'bg-[#0072B2]'
+                            : 'bg-[#0D9488]'
+                          : colorblind
+                            ? 'bg-[#D55E00]'
+                            : 'bg-[#DC2626]'
+                    }`}
+                  />
+                );
+              })}
             </div>
           </div>
 
@@ -274,8 +299,13 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                 }`}
               >
                 <div>
-                  <div className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
-                    {lang === 'nl' ? `Optie ${side}` : `Option ${side}`}
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                    <span>{lang === 'nl' ? `Optie ${side}` : `Option ${side}`}</span>
+                    {!revealed && (
+                      <kbd className="rounded border border-[#CBD5E1] bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[10px] text-[#64748B] dark:border-[#334155] dark:bg-[#0B1220] dark:text-[#94A3B8]">
+                        {side}
+                      </kbd>
+                    )}
                   </div>
                   <div className="mt-0.5 font-display text-xl font-bold text-[#0F1B2D] dark:text-white">
                     {lang === 'nl' ? city.nameNl : city.nameEn}
@@ -390,29 +420,68 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                   {picked && cityAPt && (
                     <g transform={`translate(${cityAPt[0]}, ${cityAPt[1]})`}>
                       <circle
-                        r={6 * markerFactor}
+                        r={8 * markerFactor}
                         fill={current.closer === 'A' ? goodColor : '#64748B'}
                         stroke="#FFFFFF"
                         vectorEffect="non-scaling-stroke"
                         strokeWidth={1.8}
                       />
+                      <text
+                        y={3.2 * markerFactor}
+                        textAnchor="middle"
+                        fontSize={9 * markerFactor}
+                        fontWeight="800"
+                        fill="#FFFFFF"
+                      >
+                        A
+                      </text>
                     </g>
                   )}
                   {picked && cityBPt && (
                     <g transform={`translate(${cityBPt[0]}, ${cityBPt[1]})`}>
                       <circle
-                        r={6 * markerFactor}
+                        r={8 * markerFactor}
                         fill={current.closer === 'B' ? goodColor : '#64748B'}
                         stroke="#FFFFFF"
                         vectorEffect="non-scaling-stroke"
                         strokeWidth={1.8}
                       />
+                      <text
+                        y={3.2 * markerFactor}
+                        textAnchor="middle"
+                        fontSize={9 * markerFactor}
+                        fontWeight="800"
+                        fill="#FFFFFF"
+                      >
+                        B
+                      </text>
                     </g>
                   )}
                 </>
               );
             }}
           </ZoomableSvgMap>
+          {picked !== null && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-xs text-[#334155] dark:border-[#243247] dark:bg-[#111B2E] dark:text-[#CBD5E1]">
+              <span>
+                <strong style={{ color: goodColor }}>
+                  {current.closer === 'A'
+                    ? lang === 'nl'
+                      ? current.cityA.nameNl
+                      : current.cityA.nameEn
+                    : lang === 'nl'
+                      ? current.cityB.nameNl
+                      : current.cityB.nameEn}
+                </strong>{' '}
+                {lang === 'nl'
+                  ? `ligt ${Math.abs(current.distanceAKm - current.distanceBKm).toLocaleString()} km dichter bij ${anchorName}.`
+                  : `is ${Math.abs(current.distanceAKm - current.distanceBKm).toLocaleString()} km closer to ${anchorName}.`}
+              </span>
+              <span className="font-mono text-[#64748B] tabular-nums dark:text-[#94A3B8]">
+                A: {current.distanceAKm.toLocaleString()} km · B: {current.distanceBKm.toLocaleString()} km
+              </span>
+            </div>
+          )}
         </div>
       </div>
     </GameShell>

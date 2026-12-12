@@ -199,7 +199,7 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
       scrollWheelZoom: true,
       zoomAnimation: false,
       markerZoomAnimation: false,
-      fadeAnimation: true,
+      fadeAnimation: false,
       worldCopyJump: true,
       maxBounds: WORLD_MAX_BOUNDS,
       maxBoundsViscosity: 0.7,
@@ -207,12 +207,11 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
       maxZoom: 12,
     }).setView(initial.center, initial.zoom);
 
-    // Offline-only vector fallback pane stays hidden while online CARTO tiles render cleanly
+    // Vector landmass fallback stays strictly below opaque CARTO tiles (zIndex 190 < tilePane 200)
+    // so zoom transitions, reveal fitBounds, and offline play never flash a blank ocean box.
     const fallbackPane = map.createPane('worldFallbackPane');
     fallbackPane.style.zIndex = '190';
     fallbackPane.style.pointerEvents = 'none';
-    fallbackPane.style.display =
-      typeof navigator !== 'undefined' && navigator.onLine === false ? '' : 'none';
     fallbackPaneRef.current = fallbackPane;
 
     try {
@@ -298,8 +297,6 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
         : TILE_URLS.positron;
 
     const retryTimers = new Set<number>();
-    let permanentErrors = 0;
-    let loadedTiles = 0;
 
     const layer = L.tileLayer(tileUrl, {
       attribution:
@@ -313,16 +310,12 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
     });
 
     layer.on('tileload', (e) => {
-      loadedTiles += 1;
       const tile = (e as { tile?: HTMLImageElement }).tile;
       if (tile) {
         tile.classList.add('leaflet-tile-loaded');
         tile.style.opacity = '1';
         tile.style.visibility = 'visible';
         delete tile.dataset.retryCount;
-      }
-      if (fallbackPaneRef.current) {
-        fallbackPaneRef.current.style.display = 'none';
       }
     });
 
@@ -352,11 +345,6 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
         retryTimers.add(timerId);
       } else {
         tile.style.opacity = '0';
-        permanentErrors += 1;
-        // Only expose offline vector fallback when tiles genuinely cannot be reached at all
-        if (permanentErrors >= 4 && loadedTiles === 0 && fallbackPaneRef.current) {
-          fallbackPaneRef.current.style.display = '';
-        }
       }
     });
 
@@ -580,13 +568,12 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
     <div
       data-testid={testId}
       aria-label={ariaLabel}
-      className={`relative w-full overflow-hidden bg-[#D9E8F5] dark:bg-[#0D1E35] ${className}`}
+      className={`relative w-full overflow-hidden bg-[#D9E8F5] dark:bg-[#0D1E35] ${
+        revealed ? '' : '[&_.leaflet-container]:cursor-crosshair'
+      } ${className}`}
     >
-      <div
-        ref={containerRef}
-        className={`h-full w-full ${revealed ? '' : '[&_.leaflet-container]:cursor-crosshair'}`}
-        style={{ cursor: revealed ? 'grab' : 'crosshair' }}
-      />
+      {/* Keep containerRef className static so React never wipes Leaflet's .leaflet-container classes on re-render */}
+      <div ref={containerRef} className="h-full w-full" />
 
       {/* Top-right Map Controls (44px touch targets) */}
       <div className="pointer-events-auto absolute top-3 right-3 z-[400] flex items-center gap-1.5">

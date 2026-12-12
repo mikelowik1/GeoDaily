@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, XCircle } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Flame, XCircle } from 'lucide-react';
 import { formatAreaKm2, formatPopulation } from '../../data/countries';
 import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
 import {
@@ -12,6 +12,7 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { recordCountryMastery } from '../../utils/passportStorage';
+import { getGameShareUrl } from '../../utils/shareUtils';
 
 interface HigherLowerGameProps {
   seed: string;
@@ -132,6 +133,15 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
   const goodColor = colorblind ? '#0072B2' : '#0D9488';
   const badColor = colorblind ? '#D55E00' : '#DC2626';
 
+  const currentStreak = useMemo(() => {
+    let s = 0;
+    for (let i = outcomes.length - 1; i >= 0; i--) {
+      if (outcomes[i]) s += 1;
+      else break;
+    }
+    return s;
+  }, [outcomes]);
+
   const summary: GameResultSummary | null = finished
     ? {
         score,
@@ -146,8 +156,8 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
               : `${outcomes.filter(Boolean).length} of ${rounds.length} correct`,
         subline:
           lang === 'nl'
-            ? `Je scoorde ${score} van ${maxScore} punten in de 10 landenduellen.`
-            : `You scored ${score} out of ${maxScore} points across 10 nation duels.`,
+            ? `Je scoorde ${score} van ${maxScore} punten in de ${rounds.length} landenduellen.`
+            : `You scored ${score} out of ${maxScore} points across ${rounds.length} nation duels.`,
         emojiPreviewRows: [
           outcomes
             .map((ok) => (ok ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟥'))
@@ -163,9 +173,12 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
               .map((ok) => (ok ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟥'))
               .join(''),
           ],
+          url: getGameShareUrl('higherlower'),
         }),
       }
     : null;
+
+  if (!current) return null;
 
   const isCorrect = choice !== null && choice === current.correctAnswer;
   const metricLabel =
@@ -176,6 +189,17 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
       : lang === 'nl'
         ? 'Oppervlakte'
         : 'Land Area';
+  const ratioText = (() => {
+    if (current.leftValue <= 0 || current.rightValue <= 0) return '';
+    const larger = Math.max(current.leftValue, current.rightValue);
+    const smaller = Math.min(current.leftValue, current.rightValue);
+    const ratio = larger / smaller;
+    const formatted = ratio >= 10 ? Math.round(ratio).toLocaleString() : ratio.toFixed(1);
+    if (current.rightValue >= current.leftValue) {
+      return lang === 'nl' ? `${formatted}× groter` : `${formatted}× larger`;
+    }
+    return lang === 'nl' ? `${formatted}× kleiner` : `${formatted}× smaller`;
+  })();
 
   return (
     <GameShell
@@ -223,6 +247,12 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
           </div>
 
           <div className="flex items-center gap-4">
+            {currentStreak >= 2 && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-[#FEF3C7] px-2.5 py-1 font-mono text-xs font-bold text-[#B45309] dark:bg-[#451A03]/60 dark:text-[#FBBF24]">
+                <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                {currentStreak}
+              </span>
+            )}
             <div className="text-right">
               <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Score</div>
               <div className="font-mono text-xl font-bold text-[#003082] tabular-nums dark:text-[#93C5FD]">
@@ -309,6 +339,9 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
                     >
                       <ArrowUp className="h-4 w-4 text-[#FFC917]" aria-hidden="true" />
                       <span>{lang === 'nl' ? 'Hoger' : 'Higher'}</span>
+                      <kbd className="hidden rounded border border-white/25 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white/80 sm:inline">
+                        ↑
+                      </kbd>
                     </button>
                     <button
                       type="button"
@@ -317,6 +350,9 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
                     >
                       <ArrowDown className="h-4 w-4" aria-hidden="true" />
                       <span>{lang === 'nl' ? 'Lager' : 'Lower'}</span>
+                      <kbd className="hidden rounded border border-[#CBD5E1] bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[10px] text-[#64748B] dark:border-[#334155] dark:bg-[#0B1220] dark:text-[#94A3B8] sm:inline">
+                        ↓
+                      </kbd>
                     </button>
                   </div>
                 </div>
@@ -349,6 +385,14 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
                     <div className="mt-1 font-mono text-3xl font-bold text-[#0F1B2D] tabular-nums dark:text-white">
                       {formatStat(current.rightValue, current.metric, lang)}
                     </div>
+                    {ratioText && (
+                      <div className="mt-1 text-xs font-medium text-[#526075] dark:text-[#CBD5E1]">
+                        {ratioText}{' '}
+                        {lang === 'nl'
+                          ? `dan ${current.left.nameNl}`
+                          : `than ${current.left.nameEn}`}
+                      </div>
+                    )}
                   </div>
 
                   {!finished && (

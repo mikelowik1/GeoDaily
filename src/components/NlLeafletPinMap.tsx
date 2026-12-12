@@ -102,19 +102,18 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
       scrollWheelZoom: true,
       zoomAnimation: false,
       markerZoomAnimation: false,
-      fadeAnimation: true,
+      fadeAnimation: false,
       maxBounds: NL_MAX_BOUNDS,
       maxBoundsViscosity: 0.75,
       minZoom: 6,
       maxZoom: 13,
     }).setView(NL_CENTER, NL_DEFAULT_ZOOM);
 
-    // Offline-only vector fallback pane stays hidden while online CARTO tiles render cleanly
+    // Vector landmass fallback sits strictly below opaque CARTO tiles (zIndex 190 < tilePane 200)
+    // so zoom transitions, reveal fitBounds, and offline play never flash a blank water box.
     const fallbackPane = map.createPane('nlFallbackPane');
     fallbackPane.style.zIndex = '190';
     fallbackPane.style.pointerEvents = 'none';
-    fallbackPane.style.display =
-      typeof navigator !== 'undefined' && navigator.onLine === false ? '' : 'none';
     fallbackPaneRef.current = fallbackPane;
 
     const toLatLngs = (coords: readonly [number, number][]): [number, number][] =>
@@ -252,8 +251,6 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
         : TILE_URLS.positron;
 
     const retryTimers = new Set<number>();
-    let permanentErrors = 0;
-    let loadedTiles = 0;
 
     const layer = L.tileLayer(tileUrl, {
       attribution:
@@ -267,16 +264,12 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
     });
 
     layer.on('tileload', (e) => {
-      loadedTiles += 1;
       const tile = (e as { tile?: HTMLImageElement }).tile;
       if (tile) {
         tile.classList.add('leaflet-tile-loaded');
         tile.style.opacity = '1';
         tile.style.visibility = 'visible';
         delete tile.dataset.retryCount;
-      }
-      if (fallbackPaneRef.current) {
-        fallbackPaneRef.current.style.display = 'none';
       }
     });
 
@@ -306,10 +299,6 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
         retryTimers.add(timerId);
       } else {
         tile.style.opacity = '0';
-        permanentErrors += 1;
-        if (permanentErrors >= 4 && loadedTiles === 0 && fallbackPaneRef.current) {
-          fallbackPaneRef.current.style.display = '';
-        }
       }
     });
 
@@ -462,13 +451,12 @@ const NlLeafletCanvas: React.FC<NlLeafletCanvasProps> = ({
     <div
       data-testid={testId}
       aria-label={ariaLabel}
-      className={`relative w-full overflow-hidden bg-[#D9E8F5] dark:bg-[#0D1E35] ${className}`}
+      className={`relative w-full overflow-hidden bg-[#D9E8F5] dark:bg-[#0D1E35] ${
+        revealed ? '' : '[&_.leaflet-container]:cursor-crosshair'
+      } ${className}`}
     >
-      <div
-        ref={containerRef}
-        className={`h-full w-full ${revealed ? '' : '[&_.leaflet-container]:cursor-crosshair'}`}
-        style={{ cursor: revealed ? 'grab' : 'crosshair' }}
-      />
+      {/* Keep containerRef className static so React never wipes Leaflet's .leaflet-container classes on re-render */}
+      <div ref={containerRef} className="h-full w-full" />
 
       {/* Top-right Map Controls (Recenter + Optional Basemap Toggle) */}
       <div className="pointer-events-auto absolute top-3 right-3 z-[400] flex items-center gap-1.5">

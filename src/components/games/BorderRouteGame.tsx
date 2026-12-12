@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { geoNaturalEarth1, geoPath } from 'd3-geo';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Flag } from 'lucide-react';
 import {
   COUNTRIES,
   COUNTRY_BY_ISO2,
@@ -19,9 +19,11 @@ import {
 import { getWorldFeatures, hasCountryPolygon } from '../../utils/worldGeo';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
+import { SvgFlag } from '../SvgFlag';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { recordCountryMastery } from '../../utils/passportStorage';
+import { getGameShareUrl } from '../../utils/shareUtils';
 
 interface BorderRouteGameProps {
   seed: string;
@@ -60,11 +62,13 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
   const endCountry = COUNTRY_BY_ISO2.get(puzzle.endIso2)!;
 
   const [guesses, setGuesses] = useState<string[]>([]);
+  const [hoveredName, setHoveredName] = useState<string | null>(null);
+  const [gaveUp, setGaveUp] = useState(false);
   const solved = useMemo(
     () => isBorderRouteComplete(puzzle.startIso2, puzzle.endIso2, guesses),
     [puzzle.startIso2, puzzle.endIso2, guesses]
   );
-  const failed = !solved && guesses.length >= puzzle.maxGuesses;
+  const failed = !solved && (guesses.length >= puzzle.maxGuesses || gaveUp);
   const done = solved || failed;
 
   const connectedSet = useMemo(
@@ -124,13 +128,20 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
     [lang, puzzle.startIso2, puzzle.endIso2]
   );
 
-  const handleGuess = (opt: FuzzyOption<CountryData>) => {
-    if (done || guesses.includes(opt.value.iso2)) return;
-    const next = [...guesses, opt.value.iso2];
+  const submitCountry = (country: CountryData) => {
+    if (
+      done ||
+      country.iso2 === puzzle.startIso2 ||
+      country.iso2 === puzzle.endIso2 ||
+      guesses.includes(country.iso2)
+    ) {
+      return;
+    }
+    const next = [...guesses, country.iso2];
     setGuesses(next);
 
     const nowSolved = isBorderRouteComplete(puzzle.startIso2, puzzle.endIso2, next);
-    const onOptimal = puzzle.optimalPath.includes(opt.value.iso2);
+    const onOptimal = puzzle.optimalPath.includes(country.iso2);
 
     if (nowSolved || onOptimal) {
       playSuccess(soundEnabled);
@@ -154,14 +165,41 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
         .map((iso) => (puzzle.optimalPath.includes(iso) ? optIcon : detourIcon))
         .join('');
       onComplete?.(score, 1000, [
-        `${puzzle.startIso2} → ${puzzle.endIso2} (${next.length}/${puzzle.optimalSteps})`,
-        row,
+        `${nowSolved ? '✓' : '✗'} ${next.length}/${puzzle.optimalSteps} ${lang === 'nl' ? 'stappen' : 'stops'}`,
+        row || '⬜',
       ]);
     }
   };
 
+  const handleGuess = (opt: FuzzyOption<CountryData>) => {
+    submitCountry(opt.value);
+  };
+
+  const handleGiveUp = () => {
+    if (done) return;
+    setGaveUp(true);
+    const optIcon = colorblind ? '🟦' : '🟩';
+    const detourIcon = colorblind ? '🟧' : '🟨';
+    const row = guesses
+      .map((iso) => (puzzle.optimalPath.includes(iso) ? optIcon : detourIcon))
+      .join('');
+    onComplete?.(0, 1000, [
+      `✗ ${guesses.length}/${puzzle.optimalSteps} ${lang === 'nl' ? 'stappen' : 'stops'}`,
+      row || '⬜',
+    ]);
+  };
+
   const extraSteps = Math.max(0, guesses.length - puzzle.optimalSteps);
   const finalScore = solved ? Math.max(400, 1000 - extraSteps * 150) : 0;
+
+  const spoilerFreeRows = [
+    `${solved ? '✓' : '✗'} ${guesses.length}/${puzzle.optimalSteps} ${lang === 'nl' ? 'stappen' : 'stops'}`,
+    guesses
+      .map((iso) =>
+        puzzle.optimalPath.includes(iso) ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟨'
+      )
+      .join('') || '⬜',
+  ];
 
   const summary: GameResultSummary | null = done
     ? {
@@ -173,30 +211,21 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
             : 'Border Route Connected!'
           : lang === 'nl'
             ? 'Niet op tijd verbonden'
-            : 'Out of Guesses',
+            : 'Route Revealed',
         subline: `${lang === 'nl' ? 'Kortste route' : 'Shortest path'}: ${puzzle.optimalPath
           .map((iso) => {
             const c = COUNTRY_BY_ISO2.get(iso);
             return c ? (lang === 'nl' ? c.nameNl : c.nameEn) : iso;
           })
           .join(' → ')}`,
-        emojiPreviewRows: [
-          `${puzzle.startIso2} → ${puzzle.endIso2}`,
-          guesses
-            .map((iso) => (puzzle.optimalPath.includes(iso) ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟨'))
-            .join('') || '⬜',
-        ],
+        emojiPreviewRows: spoilerFreeRows,
         shareText: buildEmojiShareCard({
           gameName: lang === 'nl' ? 'Grensroute' : 'Border Route',
           dateLabel: modeLabel,
           score: finalScore,
           maxScore: 1000,
-          rows: [
-            `${puzzle.startIso2} → ${puzzle.endIso2} (${guesses.length}/${puzzle.optimalSteps})`,
-            guesses
-              .map((iso) => (puzzle.optimalPath.includes(iso) ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟨'))
-              .join(''),
-          ],
+          rows: spoilerFreeRows,
+          url: getGameShareUrl('borderroute'),
         }),
       }
     : null;
@@ -217,12 +246,18 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
         {/* Zoomed Route Map */}
         <div className="overflow-hidden rounded-2xl border border-[#CBD5E1] bg-[#DFECF8] dark:border-[#243247] dark:bg-[#0A1628] lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EC] bg-white px-5 py-3.5 dark:border-[#243247] dark:bg-[#111B2E]">
-            <div className="flex items-center gap-2.5 text-base font-bold text-[#0F1B2D] dark:text-white">
-              <span className="font-display">
+            <div className="flex items-center gap-2 text-base font-bold text-[#0F1B2D] dark:text-white">
+              <span className="inline-flex items-center gap-1.5 font-display">
+                <span className="h-3.5 w-5 overflow-hidden rounded-[2px] border border-black/10">
+                  <SvgFlag iso2={startCountry.iso2} title={startCountry.nameEn} />
+                </span>
                 {lang === 'nl' ? startCountry.nameNl : startCountry.nameEn}
               </span>
               <ArrowRight className="h-4 w-4 text-[#003082] dark:text-[#60A5FA]" aria-hidden="true" />
-              <span className="font-display">
+              <span className="inline-flex items-center gap-1.5 font-display">
+                <span className="h-3.5 w-5 overflow-hidden rounded-[2px] border border-black/10">
+                  <SvgFlag iso2={endCountry.iso2} title={endCountry.nameEn} />
+                </span>
                 {lang === 'nl' ? endCountry.nameNl : endCountry.nameEn}
               </span>
             </div>
@@ -243,7 +278,7 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
             enableDoubleClickZoom
             testId="borderroute-map"
           >
-            {({ scale }) => (
+            {({ scale, shouldSuppressClick }) => (
               <>
                 {mapPaths.map(({ feature, d, country }) => {
                   const iso = country?.iso2;
@@ -270,6 +305,13 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                     fill = '#93C5FD';
                     extraClass = '';
                   }
+                  const clickable = Boolean(
+                    country &&
+                      !done &&
+                      iso !== puzzle.startIso2 &&
+                      iso !== puzzle.endIso2 &&
+                      !guesses.includes(country.iso2)
+                  );
                   return (
                     <path
                       key={feature.featureKey}
@@ -278,7 +320,19 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                       vectorEffect="non-scaling-stroke"
                       strokeLinejoin="round"
                       strokeWidth={isHighlighted ? 1.15 : 0.8}
-                      className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${extraClass}`}
+                      className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${extraClass} ${
+                        clickable ? 'cursor-pointer transition-opacity hover:opacity-80' : ''
+                      }`}
+                      onMouseEnter={() => {
+                        if (country) {
+                          setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+                        }
+                      }}
+                      onMouseLeave={() => setHoveredName(null)}
+                      onClick={() => {
+                        if (shouldSuppressClick()) return;
+                        if (country && clickable) submitCountry(country);
+                      }}
                     />
                   );
                 })}
@@ -302,6 +356,11 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                     fill = '#93C5FD';
                     extraClass = '';
                   }
+                  const clickable =
+                    !done &&
+                    iso !== puzzle.startIso2 &&
+                    iso !== puzzle.endIso2 &&
+                    !guesses.includes(iso);
                   return (
                     <circle
                       key={`ms-${iso}`}
@@ -311,7 +370,17 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                       fill={fill}
                       vectorEffect="non-scaling-stroke"
                       strokeWidth={1.1}
-                      className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${extraClass}`}
+                      className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${extraClass} ${
+                        clickable ? 'cursor-pointer transition-opacity hover:opacity-85' : ''
+                      }`}
+                      onMouseEnter={() =>
+                        setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn)
+                      }
+                      onMouseLeave={() => setHoveredName(null)}
+                      onClick={() => {
+                        if (shouldSuppressClick()) return;
+                        if (clickable) submitCountry(country);
+                      }}
                     />
                   );
                 })}
@@ -340,8 +409,12 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                 <span>{lang === 'nl' ? 'Gekoppeld' : 'Linked'}</span>
               </span>
             </div>
-            <span className="text-[#003082] dark:text-[#93C5FD]">
-              {lang === 'nl' ? 'Scroll of sleep om in te zoomen' : 'Scroll or drag to zoom'}
+            <span className="font-medium text-[#003082] dark:text-[#93C5FD]">
+              {hoveredName
+                ? `${lang === 'nl' ? 'Klik om toe te voegen' : 'Click to add'}: ${hoveredName}`
+                : lang === 'nl'
+                  ? 'Scroll om te zoomen · klik of typ een land'
+                  : 'Scroll to zoom · click or type a country'}
             </span>
           </div>
         </div>
@@ -387,7 +460,7 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                   >
                     <div className="flex items-center gap-2">
                       <CheckCircle2
-                        className={`h-4 w-4 ${
+                        className={`h-4 w-4 shrink-0 ${
                           onOptimal
                             ? 'text-[#0D9488] dark:text-[#2DD4BF]'
                             : connected
@@ -396,6 +469,9 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                         }`}
                         aria-hidden="true"
                       />
+                      <span className="h-3.5 w-5 shrink-0 overflow-hidden rounded-[2px] border border-black/10">
+                        <SvgFlag iso2={c.iso2} title={c.nameEn} />
+                      </span>
                       <span className="font-medium text-[#0F1B2D] dark:text-white">
                         {lang === 'nl' ? c.nameNl : c.nameEn}
                       </span>
@@ -418,6 +494,19 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
               })
             )}
           </div>
+
+          {!done && (
+            <div className="mt-5 border-t border-[#EDF1F6] pt-3 dark:border-[#243247]">
+              <button
+                type="button"
+                onClick={handleGiveUp}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B] hover:text-[#DC2626] dark:text-[#94A3B8] dark:hover:text-[#F87171]"
+              >
+                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'nl' ? 'Opgeven & kortste route tonen' : 'Give up & reveal shortest path'}</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </GameShell>

@@ -14,6 +14,7 @@ import { WorldLeafletPinMap } from '../WorldLeafletPinMap';
 import { playBullseye, playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
 import { recordCountryMastery } from '../../utils/passportStorage';
+import { getGameShareUrl, getRoundScoreEmoji } from '../../utils/shareUtils';
 
 interface WorldLandmarksGameProps {
   seed: string;
@@ -43,6 +44,8 @@ interface WorldLandmarksGameProps {
 interface LandmarkRoundResult {
   name: string;
   country: string;
+  pinLon: number;
+  pinLat: number;
   distanceKm: number;
   score: number;
 }
@@ -86,14 +89,17 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
   const [revealed, setRevealed] = useState(false);
   const [results, setResults] = useState<LandmarkRoundResult[]>([]);
   const [finished, setFinished] = useState(false);
+  const [reviewIdx, setReviewIdx] = useState<number | null>(null);
 
-  const current = landmarks[roundIdx];
+  const displayIdx = finished && reviewIdx !== null ? reviewIdx : roundIdx;
+  const current = landmarks[displayIdx];
   const hardModeLocked = roundIdx > 0 || revealed || results.length > 0;
 
   const handleLockPin = () => {
-    if (!pinCoords || revealed || !current) return;
+    const activeLandmark = landmarks[roundIdx];
+    if (!pinCoords || revealed || !activeLandmark) return;
     const [pinLon, pinLat] = pinCoords;
-    const distanceKm = haversineKm(pinLat, pinLon, current.lat, current.lon);
+    const distanceKm = haversineKm(pinLat, pinLon, activeLandmark.lat, activeLandmark.lon);
     const effectiveHint = hardMode ? false : hintUsed;
     const score = scoreLandmarkDistance(distanceKm, region, effectiveHint);
 
@@ -102,13 +108,15 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
     else playMiss(soundEnabled);
 
     if (score >= 650) {
-      recordCountryMastery(current.countryIso2, 'landmarks');
+      recordCountryMastery(activeLandmark.countryIso2, 'landmarks');
     }
 
     setRevealed(true);
     const entry: LandmarkRoundResult = {
-      name: lang === 'nl' ? current.nameNl : current.nameEn,
-      country: lang === 'nl' ? current.countryNl : current.countryEn,
+      name: lang === 'nl' ? activeLandmark.nameNl : activeLandmark.nameEn,
+      country: lang === 'nl' ? activeLandmark.countryNl : activeLandmark.countryEn,
+      pinLon,
+      pinLat,
       distanceKm,
       score,
     };
@@ -128,10 +136,11 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
 
     if (roundIdx === landmarks.length - 1) {
       setFinished(true);
+      setReviewIdx(roundIdx);
       const total = next.reduce((s, r) => s + r.score, 0);
       const max = landmarks.length * 1000;
       const emojiRows = next.map((r, i) => {
-        const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
+        const icon = getRoundScoreEmoji(r.score, colorblind);
         return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
       });
       onComplete?.(total, max, emojiRows);
@@ -156,7 +165,11 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
     },
   });
 
-  const lastResult = results[results.length - 1];
+  const displayPin: [number, number] | null =
+    finished && results[displayIdx]
+      ? [results[displayIdx].pinLon, results[displayIdx].pinLat]
+      : pinCoords;
+  const activeRevealResult = finished ? results[displayIdx] : results[results.length - 1];
   const totalScore = results.reduce((s, r) => s + r.score, 0);
   const avgDistance =
     results.length > 0
@@ -165,6 +178,11 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
 
   const userPinColor = colorblind ? '#E69F00' : '#D97706';
   const targetPinColor = colorblind ? '#0072B2' : '#0D9488';
+
+  const shareRows = results.map((r, i) => {
+    const icon = getRoundScoreEmoji(r.score, colorblind);
+    return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
+  });
 
   const summary: GameResultSummary | null =
     finished && !singleRoundMode
@@ -181,13 +199,9 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
                 : 'All 5 World Landmarks Pinpointed',
           subline:
             lang === 'nl'
-              ? `Gemiddelde afwijking: ${avgDistance.toLocaleString()} km`
+              ? `Gemiddelde afwijking: ${avgDistance.toLocaleString('nl-NL')} km`
               : `Average miss: ${avgDistance.toLocaleString()} km`,
-          emojiPreviewRows: results.map((r, i) => {
-            const icon =
-              r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-            return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
-          }),
+          emojiPreviewRows: shareRows,
           details: [
             {
               label: lang === 'nl' ? 'Gem. afstand' : 'Avg distance',
@@ -200,11 +214,8 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
             dateLabel: modeLabel,
             score: totalScore,
             maxScore: landmarks.length * 1000,
-            rows: results.map((r, i) => {
-              const icon =
-                r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-              return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
-            }),
+            rows: shareRows,
+            url: getGameShareUrl('landmarks'),
           }),
         }
       : null;
@@ -221,7 +232,7 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             <span>
-              {t.roundOf} {roundIdx + 1} / {landmarks.length}
+              {t.roundOf} {displayIdx + 1} / {landmarks.length}
             </span>
             <span>·</span>
             <span className="inline-flex items-center gap-1 rounded bg-[#EEF3FA] px-2 py-0.5 text-[11px] font-semibold text-[#003082] dark:bg-[#1E3A5F] dark:text-[#93C5FD]">
@@ -298,14 +309,16 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
           defaultStyle="voyager"
           allowStyleToggle={true}
           showEquator={!hardMode}
-          pinCoords={pinCoords}
+          pinCoords={displayPin}
           targetCoords={[current.lon, current.lat]}
           targetLabel={targetName}
-          revealed={revealed}
-          resetKey={`${seed}-${roundIdx}`}
+          revealed={revealed || finished}
+          resetKey={`${seed}-${displayIdx}`}
           userPinColor={userPinColor}
           targetPinColor={targetPinColor}
-          onPickCoords={setPinCoords}
+          onPickCoords={(coords) => {
+            if (!revealed && !finished) setPinCoords(coords);
+          }}
           ariaLabel={
             lang === 'nl'
               ? 'Blinde wereldkaart voor Wereldwonderen'
@@ -315,7 +328,7 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
         />
 
         {/* Round Reveal Bar */}
-        {revealed && lastResult && (
+        {(revealed || finished) && activeRevealResult && (
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E2E7EE] bg-[#F8FAFC] px-5 py-3.5 dark:border-[#243248] dark:bg-[#0D1627]">
             <div className="space-y-0.5">
               <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
@@ -334,13 +347,13 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
                   {lang === 'nl' ? 'Afstand' : 'Distance'}
                 </div>
                 <div className="font-mono text-base font-bold text-[#0F1B2D] tabular-nums dark:text-white">
-                  {lastResult.distanceKm.toLocaleString()} km
+                  {activeRevealResult.distanceKm.toLocaleString()} km
                 </div>
               </div>
               <div className="text-right">
                 <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Score</div>
                 <div className="font-mono text-base font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
-                  +{lastResult.score}
+                  +{activeRevealResult.score}
                 </div>
               </div>
             </div>
@@ -348,25 +361,35 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
         )}
       </div>
 
-      {/* Round Progress Strip */}
+      {/* Round Progress Strip (clickable after finishing to inspect each pin) */}
       {results.length > 0 && !singleRoundMode && (
         <div className="flex flex-wrap items-center gap-2">
-          {results.map((r, i) => (
-            <div
-              key={`${r.name}-${i}`}
-              className="flex items-center gap-2 rounded-lg border border-[#E2E7EE] bg-white px-3 py-1.5 text-xs dark:border-[#243248] dark:bg-[#111B2E]"
-            >
-              <span className="font-semibold text-[#0F1B2D] dark:text-[#F1F5F9]">
-                R{i + 1}: {r.name}
-              </span>
-              <span className="font-mono text-[#526075] tabular-nums dark:text-[#94A3B8]">
-                {r.distanceKm.toLocaleString()} km
-              </span>
-              <span className="font-mono font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
-                {r.score}
-              </span>
-            </div>
-          ))}
+          {results.map((r, i) => {
+            const isSelected = finished && displayIdx === i;
+            return (
+              <button
+                key={`${r.name}-${i}`}
+                type="button"
+                disabled={!finished}
+                onClick={() => finished && setReviewIdx(i)}
+                className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                  isSelected
+                    ? 'border-[#003082] bg-[#EEF3FA] dark:border-[#60A5FA] dark:bg-[#172742]'
+                    : 'border-[#E2E7EE] bg-white dark:border-[#243248] dark:bg-[#111B2E]'
+                } ${finished ? 'cursor-pointer hover:border-[#003082]/60 dark:hover:border-[#60A5FA]/60' : 'cursor-default'}`}
+              >
+                <span className="font-semibold text-[#0F1B2D] dark:text-[#F1F5F9]">
+                  R{i + 1}: {r.name}
+                </span>
+                <span className="font-mono text-[#526075] tabular-nums dark:text-[#94A3B8]">
+                  {r.distanceKm.toLocaleString()} km
+                </span>
+                <span className="font-mono font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
+                  {r.score}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

@@ -12,6 +12,8 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { recordCountryMastery } from '../../utils/passportStorage';
+import { useGameHotkeys } from '../../hooks/useGameHotkeys';
+import { getGameShareUrl } from '../../utils/shareUtils';
 
 interface GeoGridGameProps {
   seed: string;
@@ -76,12 +78,34 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
     [lang]
   );
 
+  const hitEmoji = colorblind ? '🟦' : '🟩';
+
+  useGameHotkeys({
+    enabled: !finished && selectedCell !== null,
+    onEscape: () => setSelectedCell(null),
+  });
+
+  const findNextEmptyCell = (
+    grid: (CountryData | null)[][],
+    startR: number,
+    startC: number
+  ): [number, number] | null => {
+    const startLinear = startR * 3 + startC;
+    for (let offset = 1; offset <= 9; offset++) {
+      const idx = (startLinear + offset) % 9;
+      const nr = Math.floor(idx / 3);
+      const nc = idx % 3;
+      if (!grid[nr][nc]) return [nr, nc];
+    }
+    return null;
+  };
+
   const conclude = (grid: (CountryData | null)[][]) => {
     setFinished(true);
     setSelectedCell(null);
     const count = grid.flat().filter(Boolean).length;
     const score = count * 100;
-    const emojiRows = grid.map((r) => r.map((c) => (c ? '🟩' : '⬜')).join(''));
+    const emojiRows = grid.map((r) => r.map((c) => (c ? hitEmoji : '⬜')).join(''));
     onComplete?.(score, 900, emojiRows);
   };
 
@@ -95,7 +119,10 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
     const nextAttempts = attemptsLeft - 1;
     setAttemptsLeft(nextAttempts);
 
-    if (rowCrit.matches(candidate, lang) && colCrit.matches(candidate, lang)) {
+    const rowOk = rowCrit.matches(candidate, lang);
+    const colOk = colCrit.matches(candidate, lang);
+
+    if (rowOk && colOk) {
       playSuccess(soundEnabled);
       recordCountryMastery(candidate.iso2, 'geogrid');
       setErrorMsg(null);
@@ -103,19 +130,37 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
         row.map((val, ci) => (ri === r && ci === c ? candidate : val))
       );
       setCells(nextGrid);
-      setSelectedCell(null);
 
       const newFilled = nextGrid.flat().filter(Boolean).length;
       if (newFilled === 9 || nextAttempts === 0) {
         conclude(nextGrid);
+      } else {
+        setSelectedCell(findNextEmptyCell(nextGrid, r, c));
       }
     } else {
       playMiss(soundEnabled);
-      setErrorMsg(
-        lang === 'nl'
-          ? `${candidate.nameNl} voldoet niet aan beide criteria.`
-          : `${candidate.nameEn} does not satisfy both row and column criteria.`
-      );
+      const candName = lang === 'nl' ? candidate.nameNl : candidate.nameEn;
+      const rowLabel = lang === 'nl' ? rowCrit.labelNl : rowCrit.labelEn;
+      const colLabel = lang === 'nl' ? colCrit.labelNl : colCrit.labelEn;
+      if (rowOk && !colOk) {
+        setErrorMsg(
+          lang === 'nl'
+            ? `${candName} voldoet wel aan "${rowLabel}", maar niet aan "${colLabel}".`
+            : `${candName} matches "${rowLabel}", but not "${colLabel}".`
+        );
+      } else if (!rowOk && colOk) {
+        setErrorMsg(
+          lang === 'nl'
+            ? `${candName} voldoet wel aan "${colLabel}", maar niet aan "${rowLabel}".`
+            : `${candName} matches "${colLabel}", but not "${rowLabel}".`
+        );
+      } else {
+        setErrorMsg(
+          lang === 'nl'
+            ? `${candName} voldoet aan geen van beide criteria ("${rowLabel}" × "${colLabel}").`
+            : `${candName} does not match either "${rowLabel}" or "${colLabel}".`
+        );
+      }
       if (nextAttempts === 0) {
         conclude(cells);
       }
@@ -123,6 +168,7 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
   };
 
   const score = filledCount * 100;
+  const gridEmojiRows = cells.map((r) => r.map((c) => (c ? hitEmoji : '⬜')).join(''));
 
   const summary: GameResultSummary | null = finished
     ? {
@@ -138,13 +184,14 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
           lang === 'nl'
             ? `Je behaalde ${score} van de 900 punten.`
             : `You scored ${score} out of 900 points.`,
-        emojiPreviewRows: cells.map((r) => r.map((c) => (c ? '🟩' : '⬜')).join('')),
+        emojiPreviewRows: gridEmojiRows,
         shareText: buildEmojiShareCard({
           gameName: 'GeoGrid 3×3',
           dateLabel: modeLabel,
           score,
           maxScore: 900,
-          rows: cells.map((r) => r.map((c) => (c ? '🟩' : '⬜')).join('')),
+          rows: gridEmojiRows,
+          url: getGameShareUrl('geogrid'),
         }),
       }
     : null;

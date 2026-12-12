@@ -13,6 +13,7 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { WorldLeafletPinMap } from '../WorldLeafletPinMap';
 import { playBullseye, playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
+import { getGameShareUrl, getRoundScoreEmoji } from '../../utils/shareUtils';
 
 interface AntipodeGameProps {
   seed: string;
@@ -40,6 +41,8 @@ interface AntipodeGameProps {
 
 interface AntipodeRoundResult {
   originName: string;
+  pinLon: number;
+  pinLat: number;
   distanceKm: number;
   score: number;
 }
@@ -74,14 +77,17 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
   const [revealed, setRevealed] = useState(false);
   const [results, setResults] = useState<AntipodeRoundResult[]>([]);
   const [finished, setFinished] = useState(false);
+  const [reviewIdx, setReviewIdx] = useState<number | null>(null);
 
-  const current = rounds[roundIdx];
+  const displayIdx = finished && reviewIdx !== null ? reviewIdx : roundIdx;
+  const current = rounds[displayIdx];
   const hardModeLocked = roundIdx > 0 || revealed || results.length > 0;
 
   const handleLockPin = () => {
-    if (!pinCoords || revealed || !current) return;
+    const activeRound = rounds[roundIdx];
+    if (!pinCoords || revealed || !activeRound) return;
     const [pinLon, pinLat] = pinCoords;
-    const distanceKm = haversineKm(pinLat, pinLon, current.antipodeLat, current.antipodeLon);
+    const distanceKm = haversineKm(pinLat, pinLon, activeRound.antipodeLat, activeRound.antipodeLon);
     const score = scoreAntipodeDistance(distanceKm);
 
     if (distanceKm <= 100) playBullseye(soundEnabled);
@@ -90,7 +96,9 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
 
     setRevealed(true);
     const entry: AntipodeRoundResult = {
-      originName: lang === 'nl' ? current.origin.nameNl : current.origin.nameEn,
+      originName: lang === 'nl' ? activeRound.origin.nameNl : activeRound.origin.nameEn,
+      pinLon,
+      pinLat,
       distanceKm,
       score,
     };
@@ -103,17 +111,18 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
         pinLon,
         distanceKm,
         score,
-        label: lang === 'nl' ? current.origin.nameNl : current.origin.nameEn,
+        label: lang === 'nl' ? activeRound.origin.nameNl : activeRound.origin.nameEn,
       });
       return;
     }
 
     if (roundIdx === rounds.length - 1) {
       setFinished(true);
+      setReviewIdx(roundIdx);
       const total = next.reduce((s, r) => s + r.score, 0);
       const max = rounds.length * 1000;
       const emojiRows = next.map((r, i) => {
-        const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
+        const icon = getRoundScoreEmoji(r.score, colorblind);
         return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
       });
       onComplete?.(total, max, emojiRows);
@@ -137,14 +146,34 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
         : undefined,
   });
 
+  const displayPin: [number, number] | null =
+    finished && results[displayIdx]
+      ? [results[displayIdx].pinLon, results[displayIdx].pinLat]
+      : pinCoords;
   const currentDistance =
-    pinCoords && current
-      ? haversineKm(pinCoords[1], pinCoords[0], current.antipodeLat, current.antipodeLon)
-      : 0;
-  const currentRoundScore = pinCoords ? scoreAntipodeDistance(currentDistance) : 0;
+    finished && results[displayIdx]
+      ? results[displayIdx].distanceKm
+      : pinCoords && current
+        ? haversineKm(pinCoords[1], pinCoords[0], current.antipodeLat, current.antipodeLon)
+        : 0;
+  const currentRoundScore =
+    finished && results[displayIdx]
+      ? results[displayIdx].score
+      : pinCoords
+        ? scoreAntipodeDistance(currentDistance)
+        : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
   const maxScore = rounds.length * 1000;
+  const avgDistance =
+    results.length > 0
+      ? Math.round(results.reduce((s, r) => s + r.distanceKm, 0) / results.length)
+      : 0;
+
+  const shareRows = results.map((r, i) => {
+    const icon = getRoundScoreEmoji(r.score, colorblind);
+    return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
+  });
 
   const summary: GameResultSummary | null = finished
     ? {
@@ -160,22 +189,22 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
               : '5 Antipodes Mapped',
         subline:
           lang === 'nl'
-            ? `Totale score ${totalScore} van ${maxScore} punten.`
-            : `Total score ${totalScore} out of ${maxScore} points.`,
-        emojiPreviewRows: results.map((r, i) => {
-          const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-          return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km`;
-        }),
+            ? `Gemiddelde afwijking: ${avgDistance.toLocaleString('nl-NL')} km.`
+            : `Average miss: ${avgDistance.toLocaleString()} km.`,
+        details: [
+          {
+            label: lang === 'nl' ? 'Gem. afstand' : 'Avg distance',
+            value: `${avgDistance.toLocaleString()} km`,
+          },
+        ],
+        emojiPreviewRows: shareRows,
         shareText: buildEmojiShareCard({
           gameName: `${lang === 'nl' ? 'Tegenvoeter Jager' : 'Antipode Hunter'}${hardMode ? ' 🔥 Hard' : ''}`,
           dateLabel: modeLabel,
           score: totalScore,
           maxScore,
-          rows: results.map((r, i) => {
-            const icon =
-              r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-            return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km`;
-          }),
+          rows: shareRows,
+          url: getGameShareUrl('antipode'),
         }),
       }
     : null;
@@ -196,7 +225,7 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
           <div className="flex items-center gap-1.5 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             <Orbit className="h-3.5 w-3.5 text-[#003082] dark:text-[#FFC917]" aria-hidden="true" />
             <span>
-              {t.roundOf} {roundIdx + 1} / {rounds.length} ·{' '}
+              {t.roundOf} {displayIdx + 1} / {rounds.length} ·{' '}
               {lang === 'nl'
                 ? 'Graaf recht door de aarde — waar kom je boven?'
                 : 'Tunnel straight through Earth’s center — where do you emerge?'}
@@ -263,21 +292,23 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
           originCoords={[current.origin.lon, current.origin.lat]}
           originLabel={originName}
           originPinColor="#003082"
-          pinCoords={pinCoords}
+          pinCoords={displayPin}
           targetCoords={[current.antipodeLon, current.antipodeLat]}
           targetLabel={lang === 'nl' ? 'Tegenvoeter' : 'Antipode'}
-          revealed={revealed}
-          resetKey={`${seed}-${roundIdx}`}
+          revealed={revealed || finished}
+          resetKey={`${seed}-${displayIdx}`}
           userPinColor={userPinColor}
           targetPinColor={targetPinColor}
-          onPickCoords={setPinCoords}
+          onPickCoords={(coords) => {
+            if (!revealed && !finished) setPinCoords(coords);
+          }}
           ariaLabel="Label-free CARTO global map for finding the exact antipode of the pinned origin city"
           testId="antipode-map"
         />
 
         {/* Compact Map Legend / Reveal Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EC] bg-white px-5 py-3 text-sm dark:border-[#243248] dark:bg-[#111B2E]">
-          {revealed ? (
+          {revealed || finished ? (
             <>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
@@ -318,6 +349,38 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
           )}
         </div>
       </div>
+
+      {/* Round Progress & Post-Game Review Strip */}
+      {results.length > 0 && !singleRoundMode && (
+        <div className="flex flex-wrap items-center gap-2">
+          {results.map((r, i) => {
+            const isSelected = finished && displayIdx === i;
+            return (
+              <button
+                key={`${r.originName}-${i}`}
+                type="button"
+                disabled={!finished}
+                onClick={() => finished && setReviewIdx(i)}
+                className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                  isSelected
+                    ? 'border-[#003082] bg-[#EEF3FA] dark:border-[#60A5FA] dark:bg-[#172742]'
+                    : 'border-[#E2E7EE] bg-white dark:border-[#243248] dark:bg-[#111B2E]'
+                } ${finished ? 'cursor-pointer hover:border-[#003082]/60 dark:hover:border-[#60A5FA]/60' : 'cursor-default'}`}
+              >
+                <span className="font-semibold text-[#0F1B2D] dark:text-[#F1F5F9]">
+                  R{i + 1}: {r.originName}
+                </span>
+                <span className="font-mono text-[#526075] tabular-nums dark:text-[#94A3B8]">
+                  {r.distanceKm.toLocaleString()} km
+                </span>
+                <span className="font-mono font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
+                  {r.score}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 

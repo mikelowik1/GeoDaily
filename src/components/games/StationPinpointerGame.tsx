@@ -11,6 +11,7 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { NlLeafletPinMap } from '../NlLeafletPinMap';
 import { playBullseye, playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
+import { getGameShareUrl, getRoundScoreEmoji } from '../../utils/shareUtils';
 
 interface StationPinpointerGameProps {
   seed: string;
@@ -31,6 +32,8 @@ interface StationPinpointerGameProps {
 interface StationRoundResult {
   stationName: string;
   province: string;
+  pinLon: number;
+  pinLat: number;
   distanceKm: number;
   score: number;
 }
@@ -60,14 +63,17 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
   const [revealed, setRevealed] = useState(false);
   const [results, setResults] = useState<StationRoundResult[]>([]);
   const [finished, setFinished] = useState(false);
+  const [reviewIdx, setReviewIdx] = useState<number | null>(null);
 
-  const currentStation = stations[roundIdx];
+  const displayIdx = finished && reviewIdx !== null ? reviewIdx : roundIdx;
+  const currentStation = stations[displayIdx];
   const hardModeLocked = roundIdx > 0 || revealed || results.length > 0;
 
   const handleLockPin = () => {
-    if (!pinCoords || revealed || !currentStation) return;
+    const activeStation = stations[roundIdx];
+    if (!pinCoords || revealed || !activeStation) return;
     const [pinLon, pinLat] = pinCoords;
-    const distanceKm = haversineKm(pinLat, pinLon, currentStation.lat, currentStation.lon);
+    const distanceKm = haversineKm(pinLat, pinLon, activeStation.lat, activeStation.lon);
     const roundScore = scoreDutchStationDistance(distanceKm, hardMode ? false : hintUsed);
 
     if (distanceKm <= 10) playBullseye(soundEnabled);
@@ -78,8 +84,10 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
     const nextResults: StationRoundResult[] = [
       ...results,
       {
-        stationName: currentStation.name,
-        province: currentStation.province,
+        stationName: activeStation.name,
+        province: activeStation.province,
+        pinLon,
+        pinLat,
         distanceKm,
         score: roundScore,
       },
@@ -88,11 +96,12 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
 
     if (roundIdx === stations.length - 1) {
       setFinished(true);
+      setReviewIdx(roundIdx);
       const total = nextResults.reduce((s, r) => s + r.score, 0);
       const max = stations.length * 1000;
       const rows = nextResults.map((r, i) => {
-        const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-        return `R${i + 1} ${icon} ${r.stationName}: ${r.distanceKm} km (${r.score})`;
+        const icon = getRoundScoreEmoji(r.score, colorblind);
+        return `R${i + 1} ${icon} ${r.distanceKm} km (${r.score})`;
       });
       onComplete?.(total, max, rows);
     }
@@ -116,19 +125,37 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
     },
   });
 
+  const displayPin: [number, number] | null =
+    finished && results[displayIdx]
+      ? [results[displayIdx].pinLon, results[displayIdx].pinLat]
+      : pinCoords;
   const currentDistance =
-    pinCoords && currentStation
-      ? haversineKm(pinCoords[1], pinCoords[0], currentStation.lat, currentStation.lon)
-      : 0;
-  const currentRoundScore = pinCoords
-    ? scoreDutchStationDistance(currentDistance, hardMode ? false : hintUsed)
-    : 0;
+    finished && results[displayIdx]
+      ? results[displayIdx].distanceKm
+      : pinCoords && currentStation
+        ? haversineKm(pinCoords[1], pinCoords[0], currentStation.lat, currentStation.lon)
+        : 0;
+  const currentRoundScore =
+    finished && results[displayIdx]
+      ? results[displayIdx].score
+      : pinCoords
+        ? scoreDutchStationDistance(currentDistance, hardMode ? false : hintUsed)
+        : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
   const maxScore = stations.length * 1000;
+  const avgDistance =
+    results.length > 0
+      ? Math.round(results.reduce((s, r) => s + r.distanceKm, 0) / results.length)
+      : 0;
 
   const targetPinColor = colorblind ? '#0072B2' : '#0D9488';
   const userPinColor = colorblind ? '#D55E00' : '#DC2626';
+
+  const spoilerFreeRows = results.map((r, i) => {
+    const icon = getRoundScoreEmoji(r.score, colorblind);
+    return `R${i + 1} ${icon} ${r.distanceKm} km (${r.score})`;
+  });
 
   const summary: GameResultSummary | null = finished
     ? {
@@ -144,22 +171,22 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
               : '5 NS Stations Pinpointed',
         subline:
           lang === 'nl'
-            ? `Totale score: ${totalScore} van ${maxScore} punten.`
-            : `Total score: ${totalScore} out of ${maxScore} points.`,
-        emojiPreviewRows: results.map((r, i) => {
-          const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-          return `R${i + 1} ${icon} ${r.stationName} (${r.distanceKm} km)`;
-        }),
+            ? `Gemiddelde afwijking: ${avgDistance} km over ${stations.length} stations.`
+            : `Average miss: ${avgDistance} km across ${stations.length} stations.`,
+        details: [
+          {
+            label: lang === 'nl' ? 'Gem. afstand' : 'Avg distance',
+            value: `${avgDistance} km`,
+          },
+        ],
+        emojiPreviewRows: spoilerFreeRows,
         shareText: buildEmojiShareCard({
           gameName: `${lang === 'nl' ? 'NS Station Prikker' : 'NS Station Pinpointer'}${hardMode ? ' 🔥 Hard' : ''}`,
           dateLabel: modeLabel,
           score: totalScore,
           maxScore,
-          rows: results.map((r, i) => {
-            const icon =
-              r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-            return `R${i + 1} ${icon} ${r.stationName}: ${r.distanceKm} km`;
-          }),
+          rows: spoilerFreeRows,
+          url: getGameShareUrl('stationpinpointer'),
         }),
       }
     : null;
@@ -188,14 +215,16 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
             lang={lang}
             defaultStyle="positron"
             showRailOverlay={!hardMode || revealed}
-            pinCoords={pinCoords}
+            pinCoords={displayPin}
             targetCoords={[currentStation.lon, currentStation.lat]}
             targetLabel={currentStation.name}
-            revealed={revealed}
-            resetKey={`${seed}-${roundIdx}`}
+            revealed={revealed || finished}
+            resetKey={`${seed}-${displayIdx}`}
             userPinColor={userPinColor}
             targetPinColor={targetPinColor}
-            onPickCoords={(coords) => setPinCoords(coords)}
+            onPickCoords={(coords) => {
+              if (!revealed && !finished) setPinCoords(coords);
+            }}
             ariaLabel={
               lang === 'nl'
                 ? 'Blinde spoorwegkaart van Nederland om NS-stations te prikken'
@@ -211,7 +240,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
             <div className="flex items-center justify-between text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
               <span className="inline-flex items-center gap-1.5">
                 <TrainFront className="h-3.5 w-3.5 text-[#003082] dark:text-[#93C5FD]" aria-hidden="true" />
-                {t.roundOf} {roundIdx + 1} / {stations.length}
+                {t.roundOf} {displayIdx + 1} / {stations.length}
               </span>
               <span className="font-mono font-bold text-[#003082] tabular-nums dark:text-[#93C5FD]">
                 {totalScore} / {maxScore}
@@ -263,22 +292,39 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
               </div>
             )}
 
-            {/* Completed Rounds History */}
+            {/* Completed Rounds History (clickable after finish to inspect on map) */}
             {results.length > 0 && (
               <div className="mt-5 space-y-1.5">
-                {results.map((r, i) => (
-                  <div
-                    key={r.stationName}
-                    className="flex items-center justify-between rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3 py-2 text-xs dark:border-[#243247] dark:bg-[#0B1220]"
-                  >
-                    <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
-                      {i + 1}. {r.stationName}
-                    </span>
-                    <span className="font-mono text-[#526075] tabular-nums dark:text-[#94A3B8]">
-                      {r.distanceKm} km · <strong className="text-[#003082] dark:text-[#93C5FD]">{r.score}</strong>
-                    </span>
+                {finished && (
+                  <div className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                    {lang === 'nl'
+                      ? 'Klik op een ronde om je pin op de kaart te bekijken'
+                      : 'Click any round to inspect your pin on the map'}
                   </div>
-                ))}
+                )}
+                {results.map((r, i) => {
+                  const isActiveReview = finished && displayIdx === i;
+                  return (
+                    <button
+                      key={`${r.stationName}-${i}`}
+                      type="button"
+                      disabled={!finished}
+                      onClick={() => finished && setReviewIdx(i)}
+                      className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                        isActiveReview
+                          ? 'border-[#003082] bg-[#EEF3FA] dark:border-[#60A5FA] dark:bg-[#172742]'
+                          : 'border-[#E2E7EE] bg-[#F7F8FA] dark:border-[#243247] dark:bg-[#0B1220]'
+                      } ${finished ? 'cursor-pointer hover:border-[#003082]/60 dark:hover:border-[#60A5FA]/60' : 'cursor-default'}`}
+                    >
+                      <span className="font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
+                        {i + 1}. {r.stationName}
+                      </span>
+                      <span className="font-mono text-[#526075] tabular-nums dark:text-[#94A3B8]">
+                        {r.distanceKm} km · <strong className="text-[#003082] dark:text-[#93C5FD]">{r.score}</strong>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

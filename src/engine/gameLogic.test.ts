@@ -7,6 +7,7 @@ import {
   buildEmojiShareCard,
   buildGauntletShareCard,
   evaluateCapitalDeduction,
+  evaluateCountryGuess,
   findShortestBorderPath,
   generateCapitalSprintDeck,
   generateDistanceDuelRounds,
@@ -18,6 +19,8 @@ import {
   generateNlProvinceRounds,
   generateNlWaterRounds,
   generateSpoordleRounds,
+  getCountrySelectionWeight,
+  getHeatMapColor,
   getValidCountriesForCell,
   isBorderRouteComplete,
   pickCountryForGame,
@@ -36,6 +39,11 @@ import {
   scoreLandmarkDistance,
 } from '../data/worldLandmarksData';
 import { getPassportQuickSummary, mergeAtlasPassport } from '../utils/passportStorage';
+import {
+  appendShareUrlIfMissing,
+  getGameShareUrl,
+  getRoundScoreEmoji,
+} from '../utils/shareUtils';
 import {
   COUNTRIES,
   COUNTRY_AREA_KM2,
@@ -597,6 +605,98 @@ test('50m Natural Earth vector geometry, mainland silhouettes, context maps, and
   assert.ok(nlProj.centerLat > 50 && nlProj.centerLat < 54, `NL silhouette centroid lat out of Europe: ${nlProj.centerLat}`);
 });
 
+test('Heat Map detects bordering countries as Neighbouring / Buurland regardless of centroid distance', () => {
+  const laos = COUNTRY_BY_ISO2.get('LA')!;
+  const thailand = COUNTRY_BY_ISO2.get('TH')!;
+  const vietnam = COUNTRY_BY_ISO2.get('VN')!;
+  const nepal = COUNTRY_BY_ISO2.get('NP')!;
+  const russia = COUNTRY_BY_ISO2.get('RU')!;
+  const china = COUNTRY_BY_ISO2.get('CN')!;
 
+  const thFb = evaluateCountryGuess(thailand, laos);
+  const vnFb = evaluateCountryGuess(vietnam, laos);
+  const npFb = evaluateCountryGuess(nepal, laos);
+  const selfFb = evaluateCountryGuess(laos, laos);
+  const ruCnFb = evaluateCountryGuess(russia, china);
+
+  assert.equal(thFb.isNeighbor, true);
+  assert.equal(vnFb.isNeighbor, true);
+  assert.equal(npFb.isNeighbor, false);
+  assert.equal(selfFb.isCorrect, true);
+  assert.equal(selfFb.isNeighbor, false);
+  assert.equal(ruCnFb.isNeighbor, true);
+
+  const neighborHeat = getHeatMapColor(ruCnFb.distanceKm, false, false, ruCnFb.isNeighbor);
+  assert.equal(neighborHeat.labelEn, 'Neighbouring');
+  assert.equal(neighborHeat.labelNl, 'Buurland');
+
+  const neighborHeatCb = getHeatMapColor(thFb.distanceKm, false, true, thFb.isNeighbor);
+  assert.equal(neighborHeatCb.labelEn, 'Neighbouring');
+  assert.equal(neighborHeatCb.labelNl, 'Buurland');
+
+  const scorchingHeat = getHeatMapColor(472, false, false, false);
+  assert.equal(scorchingHeat.labelEn, 'Scorching');
+});
+
+test('Weighted country selection keeps all 197 nations eligible while lowering tiny island & microstate frequency', () => {
+  // Every single country still has a positive selection weight
+  for (const c of COUNTRIES) {
+    const w = getCountrySelectionWeight(c);
+    assert.ok(w > 0 && w <= 1, `Expected weight in (0, 1] for ${c.iso2}, got ${w}`);
+  }
+
+  // Tiny island nations & microstates are weighted lower than standard nations
+  assert.ok(getCountrySelectionWeight(COUNTRY_BY_ISO2.get('TV')!) < 0.2);
+  assert.ok(getCountrySelectionWeight(COUNTRY_BY_ISO2.get('NR')!) < 0.2);
+  assert.ok(getCountrySelectionWeight(COUNTRY_BY_ISO2.get('KN')!) < 0.2);
+  assert.ok(getCountrySelectionWeight(COUNTRY_BY_ISO2.get('VA')!) < 0.25);
+  assert.equal(getCountrySelectionWeight(COUNTRY_BY_ISO2.get('NL')!), 1);
+  assert.equal(getCountrySelectionWeight(COUNTRY_BY_ISO2.get('JP')!), 1);
+  assert.equal(getCountrySelectionWeight(COUNTRY_BY_ISO2.get('BR')!), 1);
+
+  // Across 1,000 deterministic seeds, tiny microstates/islands still appear, but far less than uniform (~18%)
+  let smallCount = 0;
+  for (let i = 0; i < 1000; i++) {
+    const picked = pickCountryForGame('heatmap', `weight-sample-${i}`, 'World');
+    if (getCountrySelectionWeight(picked) < 1) {
+      smallCount += 1;
+    }
+  }
+  assert.ok(smallCount >= 15, `Expected small nations to still appear occasionally, got ${smallCount}/1000`);
+  assert.ok(smallCount <= 90, `Expected small nations to appear < 9% of draws, got ${smallCount}/1000`);
+});
+
+test('Spoiler-free share cards format percentages, attach direct game URLs, and avoid URL duplication', () => {
+  const url = getGameShareUrl('heatmap');
+  assert.equal(url, 'https://dailyglobe.nl/warmtekaart');
+
+  const card = buildEmojiShareCard({
+    gameName: 'Heat Map',
+    dateLabel: 'Daily · 2026-12-12',
+    score: 840,
+    maxScore: 1000,
+    rows: ['🟦🟨🟧🔥🎯 (5)'],
+    url,
+  });
+
+  const lines = card.split('\n');
+  assert.equal(lines[0], 'dailyglobe.nl — Heat Map (Daily · 2026-12-12)');
+  assert.equal(lines[1], 'Score: 840 / 1000 (84%)');
+  assert.equal(lines[2], '🟦🟨🟧🔥🎯 (5)');
+  assert.equal(lines[3], 'https://dailyglobe.nl/warmtekaart');
+
+  // Calling appendShareUrlIfMissing must not duplicate an already-attached URL
+  assert.equal(appendShareUrlIfMissing(card, 'heatmap'), card);
+  // Appending to a card without URL attaches the game URL
+  const bare = 'dailyglobe.nl — Heat Map (Daily)\nScore: 840 / 1000 (84%)';
+  assert.ok(appendShareUrlIfMissing(bare, 'heatmap').endsWith('https://dailyglobe.nl/warmtekaart'));
+
+  // Colorblind-aware round score emojis
+  assert.equal(getRoundScoreEmoji(950, false), '🎯');
+  assert.equal(getRoundScoreEmoji(750, false), '🟩');
+  assert.equal(getRoundScoreEmoji(750, true), '🟦');
+  assert.equal(getRoundScoreEmoji(200, false), '🟥');
+  assert.equal(getRoundScoreEmoji(200, true), '🟧');
+});
 
 

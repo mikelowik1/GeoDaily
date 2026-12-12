@@ -7,6 +7,7 @@ import { formatLat, formatLon, generateClimateRounds } from '../../engine/realGe
 import { GameResultSummary, GameShell } from '../GameShell';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
+import { getGameShareUrl } from '../../utils/shareUtils';
 
 interface ClimateDetectiveGameProps {
   seed: string;
@@ -429,6 +430,7 @@ export const ClimateDetectiveGame: React.FC<ClimateDetectiveGameProps> = ({
               )
               .join(''),
           ],
+          url: getGameShareUrl('climatedetective'),
         }),
       }
     : null;
@@ -462,6 +464,9 @@ export const ClimateDetectiveGame: React.FC<ClimateDetectiveGameProps> = ({
                     ? 'Toon Köppen-code & hoogte (-50 pt)'
                     : 'Show Köppen Code & Elevation (-50 pts)'}
                 </span>
+                <kbd className="hidden rounded border border-[#CBD5E1] bg-white px-1 py-0.5 font-mono text-[10px] text-[#64748B] dark:border-[#334155] dark:bg-[#0B1220] dark:text-[#94A3B8] sm:inline">
+                  H
+                </kbd>
               </button>
             ) : (
               <span className="inline-flex items-center gap-2 rounded-lg bg-[#EEF3FA] px-3 py-1 font-mono text-xs font-semibold text-[#003082] dark:bg-[#1E2E4A] dark:text-[#FFC917]">
@@ -473,6 +478,33 @@ export const ClimateDetectiveGame: React.FC<ClimateDetectiveGameProps> = ({
               </span>
             )}
           </div>
+          {!singleRoundMode && (
+            <div className="mt-2.5 flex items-center gap-1.5">
+              {rounds.map((_, idx) => {
+                const s = roundScores[idx];
+                return (
+                  <span
+                    key={idx}
+                    className={`h-2 w-7 rounded-full transition-colors ${
+                      s === undefined
+                        ? idx === roundIdx
+                          ? 'bg-[#003082] dark:bg-[#FFC917]'
+                          : 'bg-[#E2E8F0] dark:bg-[#1E293B]'
+                        : s >= 200
+                          ? colorblind
+                            ? 'bg-[#0072B2]'
+                            : 'bg-[#0D9488]'
+                          : s > 0
+                            ? 'bg-[#F59E0B]'
+                            : colorblind
+                              ? 'bg-[#D55E00]'
+                              : 'bg-[#DC2626]'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-4">

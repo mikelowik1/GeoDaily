@@ -22,6 +22,7 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { recordCountryMastery } from '../../utils/passportStorage';
+import { getGameShareUrl } from '../../utils/shareUtils';
 
 interface SilhouetteGameProps {
   seed: string;
@@ -201,6 +202,12 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
   const finalScore = solved ? Math.max(300, 1000 - (guesses.length - 1) * 140) : 0;
   const targetName = lang === 'nl' ? target.nameNl : target.nameEn;
 
+  const shareRows = guesses.map((g) => {
+    const blocks = Math.round(g.proximity / 20);
+    const fill = colorblind ? '🟦' : '🟩';
+    return `${fill.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.isNeighbor && !hardMode ? '🔥' : g.bearing.arrow}`;
+  });
+
   const summary: GameResultSummary | null =
     done && !singleRoundMode
       ? {
@@ -218,21 +225,17 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
             : lang === 'nl'
               ? `Hoofdstad: ${target.capitalNl} · Continent: ${target.continent}`
               : `Capital: ${target.capitalEn} · Continent: ${target.continent}`,
-          emojiPreviewRows: guesses.map((g) => {
-            const blocks = Math.round(g.proximity / 20);
-            const fill = colorblind ? '🟦' : '🟩';
-            return `${fill.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.bearing.arrow}`;
-          }),
+          emojiPreviewRows: shareRows,
           shareText: buildEmojiShareCard({
             gameName: `${lang === 'nl' ? 'Omtrek-Raadspel' : 'Silhouette Guesser'}${hardMode ? ' 🔥 Hard' : ''}`,
             dateLabel: modeLabel,
             score: finalScore,
             maxScore: 1000,
-            rows: guesses.map((g) => {
-              const blocks = Math.round(g.proximity / 20);
-              const fill = colorblind ? '🟦' : '🟩';
-              return `${fill.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.bearing.arrow}`;
-            }),
+            rows: [
+              `${solved ? guesses.length : 'X'}/${MAX_GUESSES}`,
+              ...shareRows,
+            ],
+            url: getGameShareUrl('silhouette'),
           }),
         }
       : null;
@@ -535,10 +538,26 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
                 key={g.guess.iso2}
                 className="flex items-center justify-between gap-3 rounded-lg border border-[#E2E7EE] bg-[#F7F8FA] px-3.5 py-2.5 text-sm dark:border-[#243247] dark:bg-[#151F32]"
               >
-                <span className="font-semibold text-[#0F1B2D] dark:text-white">
-                  {lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}
-                </span>
-                <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="h-3.5 w-5 shrink-0 overflow-hidden rounded-[2px] border border-black/10">
+                    <SvgFlag iso2={g.guess.iso2} title={g.guess.nameEn} />
+                  </span>
+                  <span className="truncate font-semibold text-[#0F1B2D] dark:text-white">
+                    {lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}
+                  </span>
+                  {g.isNeighbor && !g.isCorrect && !hardMode && (
+                    <span
+                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                        colorblind
+                          ? 'bg-[#FFEDD5] text-[#9A3412] dark:bg-[#431407] dark:text-[#FDBA74]'
+                          : 'bg-[#FEE2E2] text-[#991B1B] dark:bg-[#450A0A] dark:text-[#FCA5A5]'
+                      }`}
+                    >
+                      {lang === 'nl' ? 'Buurland' : 'Neighbor'}
+                    </span>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-3 font-mono text-xs tabular-nums">
                   <span className="text-[#334155] dark:text-[#CBD5E1]">
                     {g.isCorrect ? '0 km' : `${g.distanceKm.toLocaleString()} km`}
                   </span>

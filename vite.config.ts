@@ -138,7 +138,7 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\/\/(service\.pdok\.nl|[a-c]\.tile\.openstreetmap\.org)\/.*/i,
+              urlPattern: /^https:\/\/(service\.pdok\.nl|[a-c]\.tile\.openstreetmap\.org|[a-d]\.basemaps\.cartocdn\.com)\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'map-tiles-cache-v4',

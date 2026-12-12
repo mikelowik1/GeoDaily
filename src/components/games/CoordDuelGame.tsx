@@ -13,6 +13,7 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
+import { getGameShareUrl } from '../../utils/shareUtils';
 
 interface CoordDuelGameProps {
   seed: string;
@@ -207,6 +208,7 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
               .map((r) => (r ? (colorblind ? '🟦' : '🟩') : colorblind ? '🟧' : '🟥'))
               .join(''),
           ],
+          url: getGameShareUrl('coordduel'),
         }),
       }
     : null;
@@ -247,6 +249,31 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
                 ? 'Welke plaats ligt OOSTELIJKER?'
                 : 'Which place is further EAST?'}
           </h2>
+          {!singleRoundMode && (
+            <div className="mt-2.5 flex items-center gap-1.5">
+              {rounds.map((_, idx) => {
+                const res = outcomes[idx];
+                return (
+                  <span
+                    key={idx}
+                    className={`h-2 w-6 rounded-full transition-colors ${
+                      res === undefined
+                        ? idx === roundIdx
+                          ? 'bg-[#003082] dark:bg-[#FFC917]'
+                          : 'bg-[#E2E8F0] dark:bg-[#1E293B]'
+                        : res
+                          ? colorblind
+                            ? 'bg-[#0072B2]'
+                            : 'bg-[#0D9488]'
+                          : colorblind
+                            ? 'bg-[#D55E00]'
+                            : 'bg-[#DC2626]'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-4">
@@ -303,8 +330,13 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
               }`}
             >
               <div>
-                <div className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
-                  {lang === 'nl' ? `Plaats ${side}` : `Place ${side}`}
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                  <span>{lang === 'nl' ? `Plaats ${side}` : `Place ${side}`}</span>
+                  {!revealed && (
+                    <kbd className="rounded border border-[#CBD5E1] bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[10px] text-[#64748B] dark:border-[#334155] dark:bg-[#0B1220] dark:text-[#94A3B8]">
+                      {side}
+                    </kbd>
+                  )}
                 </div>
                 <div className="mt-0.5 font-display text-xl font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
                   {lang === 'nl' ? place.nameNl : place.nameEn}
@@ -420,33 +452,51 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
                 {picked && ptA && (
                   <g transform={`translate(${ptA[0]}, ${ptA[1]})`}>
                     <circle
-                      r={10 * markerFactor}
+                      r={11 * markerFactor}
                       fill={current.winner === 'A' ? goodColor : '#64748B'}
                       opacity="0.22"
                     />
                     <circle
-                      r={6 * markerFactor}
+                      r={8 * markerFactor}
                       fill={current.winner === 'A' ? goodColor : '#64748B'}
                       stroke="#FFFFFF"
                       vectorEffect="non-scaling-stroke"
                       strokeWidth={1.8}
                     />
+                    <text
+                      y={3.2 * markerFactor}
+                      textAnchor="middle"
+                      fontSize={9 * markerFactor}
+                      fontWeight="800"
+                      fill="#FFFFFF"
+                    >
+                      A
+                    </text>
                   </g>
                 )}
                 {picked && ptB && (
                   <g transform={`translate(${ptB[0]}, ${ptB[1]})`}>
                     <circle
-                      r={10 * markerFactor}
+                      r={11 * markerFactor}
                       fill={current.winner === 'B' ? goodColor : '#64748B'}
                       opacity="0.22"
                     />
                     <circle
-                      r={6 * markerFactor}
+                      r={8 * markerFactor}
                       fill={current.winner === 'B' ? goodColor : '#64748B'}
                       stroke="#FFFFFF"
                       vectorEffect="non-scaling-stroke"
                       strokeWidth={1.8}
                     />
+                    <text
+                      y={3.2 * markerFactor}
+                      textAnchor="middle"
+                      fontSize={9 * markerFactor}
+                      fontWeight="800"
+                      fill="#FFFFFF"
+                    >
+                      B
+                    </text>
                   </g>
                 )}
               </>

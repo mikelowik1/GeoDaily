@@ -11,6 +11,17 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { recordCountryMastery } from '../../utils/passportStorage';
+import { getGameShareUrl } from '../../utils/shareUtils';
+
+interface MissedCapital {
+  iso2: string;
+  countryNameNl: string;
+  countryNameEn: string;
+  correctCapitalNl: string;
+  correctCapitalEn: string;
+  pickedCapitalNl: string;
+  pickedCapitalEn: string;
+}
 
 interface CapitalSprintGameProps {
   seed: string;
@@ -59,6 +70,7 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
   const [flash, setFlash] = useState<{ iso2: string; ok: boolean } | null>(null);
+  const [missed, setMissed] = useState<MissedCapital[]>([]);
   const [finished, setFinished] = useState(false);
 
   const deadlineRef = useRef<number | null>(null);
@@ -139,6 +151,22 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
         recordCountryMastery(currentQ.country.iso2, 'capitalsprint');
       } else {
         playMiss(soundEnabled);
+        const pickedOpt = currentQ.options.find((o) => o.iso2 === optionIso2);
+        const correctOpt = currentQ.options.find((o) => o.iso2 === currentQ.correctIso2);
+        if (pickedOpt && correctOpt) {
+          setMissed((prev) => [
+            ...prev,
+            {
+              iso2: currentQ.country.iso2,
+              countryNameNl: currentQ.country.nameNl,
+              countryNameEn: currentQ.country.nameEn,
+              correctCapitalNl: correctOpt.capitalNl,
+              correctCapitalEn: correctOpt.capitalEn,
+              pickedCapitalNl: pickedOpt.capitalNl,
+              pickedCapitalEn: pickedOpt.capitalEn,
+            },
+          ]);
+        }
       }
 
       const nextCorrect = correctCount + (ok ? 1 : 0);
@@ -244,6 +272,7 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
           score: liveScore,
           maxScore: 1000,
           rows: [`⚡ ${correctCount}/${answeredCount} (${accuracy}%) · 🔥 ${bestStreak}`],
+          url: getGameShareUrl('capitalsprint'),
         }),
       }
     : null;
@@ -331,7 +360,7 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
           </div>
 
           {/* Minimal Fast Focal Card */}
-          {currentQ && (
+          {currentQ && !finished && (
             <div className="p-6">
               <div className="flex flex-col items-center text-center">
                 <div className="h-14 w-21 overflow-hidden rounded-lg border border-[#DCE3EC] shadow-xs dark:border-[#243247]">
@@ -372,6 +401,55 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* Post-Sprint Missed Capitals Review */}
+          {finished && (
+            <div className="p-5">
+              {missed.length === 0 ? (
+                <div className="rounded-xl border border-[#DCE3EC] bg-[#F8FAFC] px-4 py-4 text-center text-sm font-semibold text-[#0D9488] dark:border-[#243247] dark:bg-[#0E1729] dark:text-[#5EEAD4]">
+                  {answeredCount > 0
+                    ? lang === 'nl'
+                      ? `Foutloze sprint — alle ${correctCount} antwoorden waren direct goed!`
+                      : `Flawless sprint — all ${correctCount} answers were spot on!`
+                    : lang === 'nl'
+                      ? 'Tijd om! Probeer een nieuwe sprint.'
+                      : 'Time is up! Try another sprint.'}
+                </div>
+              ) : (
+                <div>
+                  <div className="mb-2.5 text-xs font-bold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
+                    {lang === 'nl'
+                      ? `Gemiste hoofdsteden (${missed.length})`
+                      : `Missed capitals (${missed.length})`}
+                  </div>
+                  <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                    {missed.map((m, i) => (
+                      <div
+                        key={`${m.iso2}-${i}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E7EE] bg-[#F8FAFC] px-3 py-2 text-xs dark:border-[#243247] dark:bg-[#151F32]"
+                      >
+                        <span className="flex items-center gap-2 font-semibold text-[#0F1B2D] dark:text-white">
+                          <span className="h-4 w-6 shrink-0 overflow-hidden rounded-[2px] border border-[#CBD5E1] dark:border-[#334155]">
+                            <SvgFlag iso2={m.iso2} title={m.countryNameEn} />
+                          </span>
+                          <span>{lang === 'nl' ? m.countryNameNl : m.countryNameEn}</span>
+                        </span>
+                        <span className="flex items-center gap-2 font-mono">
+                          <span className="line-through text-[#DC2626] dark:text-[#FCA5A5]">
+                            {lang === 'nl' ? m.pickedCapitalNl : m.pickedCapitalEn}
+                          </span>
+                          <span className="text-[#94A3B8]">→</span>
+                          <span className="font-bold text-[#0D9488] dark:text-[#5EEAD4]">
+                            {lang === 'nl' ? m.correctCapitalNl : m.correctCapitalEn}
+                          </span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

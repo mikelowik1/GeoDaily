@@ -10,8 +10,10 @@ import {
 } from '../../engine/gameLogic';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
+import { SvgFlag } from '../SvgFlag';
 import { playMiss, playSuccess } from '../../utils/sound';
 import { recordCountryMastery } from '../../utils/passportStorage';
+import { getGameShareUrl } from '../../utils/shareUtils';
 
 interface CapitalDeductionGameProps {
   seed: string;
@@ -29,6 +31,19 @@ interface CapitalDeductionGameProps {
 }
 
 const MAX_GUESSES = 7;
+
+const CONTINENT_NL: Record<string, string> = {
+  Europe: 'Europa',
+  Asia: 'Azië',
+  Africa: 'Afrika',
+  'North America': 'Noord-Amerika',
+  'South America': 'Zuid-Amerika',
+  Oceania: 'Oceanië',
+};
+
+function formatContinent(continent: string, lang: Lang): string {
+  return lang === 'nl' ? CONTINENT_NL[continent] ?? continent : continent;
+}
 
 export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
   seed,
@@ -53,8 +68,9 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
   );
 
   const [guesses, setGuesses] = useState<CapitalDeductionFeedback[]>([]);
+  const [gaveUp, setGaveUp] = useState(false);
   const solved = guesses.some((g) => g.isCorrect);
-  const failed = !solved && guesses.length >= MAX_GUESSES;
+  const failed = !solved && (guesses.length >= MAX_GUESSES || gaveUp);
   const done = solved || failed;
 
   const options = useMemo<FuzzyOption<CountryData>[]>(
@@ -62,7 +78,7 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
       COUNTRIES.map((c) => ({
         id: c.iso2,
         label: `${lang === 'nl' ? c.nameNl : c.nameEn} (${lang === 'nl' ? c.capitalNl : c.capitalEn})`,
-        secondary: c.continent,
+        secondary: formatContinent(c.continent, lang),
         searchTerms: [c.nameEn, c.nameNl, c.capitalEn, c.capitalNl, c.iso2, ...c.aliases],
         value: c,
       })),
@@ -113,19 +129,30 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
       `${g.continentMatch ? hitEmoji : '⬜'}${g.capitalInitialMatch ? hitEmoji : '⬜'}${g.currencyMatch ? hitEmoji : '⬜'}${g.languageMatch === 'exact' ? hitEmoji : g.languageMatch === 'partial' ? partialEmoji : '⬜'}${g.populationCompare === 'equal' ? hitEmoji : g.populationCompare === 'higher' ? '⬆️' : '⬇️'}`
   );
 
+  const handleGiveUp = () => {
+    if (done) return;
+    setGaveUp(true);
+    playMiss(soundEnabled);
+    onComplete?.(0, 1000, summaryRows.length > 0 ? summaryRows : ['🏳️']);
+  };
+
   const summary: GameResultSummary | null = done
     ? {
         score: finalScore,
         maxScore: 1000,
         headline: `${targetName} — ${targetCap}`,
-        subline: `${target.continent} · ${target.currency} (${target.currencyCode}) · ${formatPopulation(target.populationM, lang)}`,
+        subline: `${formatContinent(target.continent, lang)} · ${target.currency} (${target.currencyCode}) · ${formatPopulation(target.populationM, lang)}`,
         emojiPreviewRows: summaryRows,
         shareText: buildEmojiShareCard({
           gameName: lang === 'nl' ? 'Hoofdstad & Feiten' : 'Capital & Stats',
           dateLabel: modeLabel,
           score: finalScore,
           maxScore: 1000,
-          rows: summaryRows,
+          rows: [
+            ...summaryRows,
+            `${solved ? guesses.length : 'X'}/${MAX_GUESSES} ${lang === 'nl' ? 'pogingen' : 'guesses'}`,
+          ],
+          url: getGameShareUrl('capitaldeduction'),
         }),
       }
     : null;
@@ -144,7 +171,7 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
     >
       <div className="space-y-5">
         <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E]">
-          <div className="mb-3 flex items-center justify-between text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             <span>
               {lang === 'nl'
                 ? 'Zoek op land of hoofdstad'
@@ -152,11 +179,19 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
               {' · '}
               {guesses.length} / {MAX_GUESSES}
             </span>
-            {done && (
+            {done ? (
               <span className="font-semibold text-[#003082] dark:text-[#93C5FD]">
                 {targetName} ({targetCap})
               </span>
-            )}
+            ) : guesses.length >= 2 ? (
+              <button
+                type="button"
+                onClick={handleGiveUp}
+                className="text-xs font-semibold text-[#64748B] underline underline-offset-2 hover:text-[#DC2626] dark:text-[#94A3B8] dark:hover:text-[#FCA5A5]"
+              >
+                {lang === 'nl' ? 'Geef op & onthul' : 'Give up & reveal'}
+              </button>
+            ) : null}
           </div>
           <FuzzySearchInput
             options={options}
@@ -214,9 +249,16 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
                 guesses.map((g) => (
                   <tr key={g.guess.iso2}>
                     <td className="px-4 py-3 font-semibold text-[#0F1B2D] dark:text-white">
-                      <div>{lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}</div>
-                      <div className="text-[11px] font-normal text-[#64748B] dark:text-[#94A3B8]">
-                        {lang === 'nl' ? g.guess.capitalNl : g.guess.capitalEn}
+                      <div className="flex items-center gap-2.5">
+                        <span className="h-4 w-6 shrink-0 overflow-hidden rounded-[2px] border border-[#CBD5E1] dark:border-[#334155]">
+                          <SvgFlag iso2={g.guess.iso2} title={g.guess.nameEn} />
+                        </span>
+                        <div>
+                          <div>{lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}</div>
+                          <div className="text-[11px] font-normal text-[#64748B] dark:text-[#94A3B8]">
+                            {lang === 'nl' ? g.guess.capitalNl : g.guess.capitalEn}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="px-2 py-2.5">
@@ -226,7 +268,7 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
                         }`}
                       >
                         {g.continentMatch ? '✓ ' : ''}
-                        {g.guess.continent}
+                        {formatContinent(g.guess.continent, lang)}
                       </div>
                     </td>
                     <td className="px-2 py-2.5">
@@ -291,6 +333,11 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
               )}
             </tbody>
           </table>
+          <div className="border-t border-[#E2E7EE] bg-[#F8FAFC] px-4 py-2.5 text-[11px] text-[#64748B] dark:border-[#243247] dark:bg-[#0E1729] dark:text-[#94A3B8]">
+            {lang === 'nl'
+              ? 'Legenda: ✓ = Exacte match · ~ = Gedeelde taal · ↑/↓ = Doelland heeft meer/minder inwoners'
+              : 'Legend: ✓ = Exact match · ~ = Shared language · ↑/↓ = Target country has more/fewer residents'}
+          </div>
         </div>
       </div>
     </GameShell>

@@ -24,6 +24,7 @@ import { GameResultSummary, GameShell } from '../GameShell';
 import { NlLeafletPinMap } from '../NlLeafletPinMap';
 import { playBullseye, playMiss, playSuccess, playTick } from '../../utils/sound';
 import { useGameHotkeys } from '../../hooks/useGameHotkeys';
+import { getGameShareUrl, getRoundScoreEmoji } from '../../utils/shareUtils';
 
 interface NlProvincesGameProps {
   seed: string;
@@ -51,7 +52,10 @@ interface NlProvincesGameProps {
 interface NlProvinceRoundResult {
   cityName: string;
   provinceName: string;
+  selectedProvinceId: DutchProvinceId;
   provinceCorrect: boolean;
+  pinLon: number;
+  pinLat: number;
   distanceKm: number;
   provinceScore: number;
   pinScore: number;
@@ -89,18 +93,21 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
   const [revealed, setRevealed] = useState(false);
   const [results, setResults] = useState<NlProvinceRoundResult[]>([]);
   const [finished, setFinished] = useState(false);
+  const [reviewIdx, setReviewIdx] = useState<number | null>(null);
 
-  const currentCity = cities[roundIdx];
+  const displayIdx = finished && reviewIdx !== null ? reviewIdx : roundIdx;
+  const currentCity = cities[displayIdx];
   const correctProvince = currentCity ? NL_PROVINCE_BY_ID.get(currentCity.provinceId) : undefined;
   const hardModeLocked = roundIdx > 0 || revealed || results.length > 0;
 
-  const canSubmit = Boolean(selectedProvince && pinCoords && !revealed && currentCity);
+  const canSubmit = Boolean(selectedProvince && pinCoords && !revealed && cities[roundIdx]);
 
   const handleConfirm = () => {
-    if (!selectedProvince || !pinCoords || revealed || !currentCity) return;
+    const activeCity = cities[roundIdx];
+    if (!selectedProvince || !pinCoords || revealed || !activeCity) return;
     const [pinLon, pinLat] = pinCoords;
-    const distanceKm = haversineKm(pinLat, pinLon, currentCity.lat, currentCity.lon);
-    const provinceCorrect = selectedProvince === currentCity.provinceId;
+    const distanceKm = haversineKm(pinLat, pinLon, activeCity.lat, activeCity.lon);
+    const provinceCorrect = selectedProvince === activeCity.provinceId;
     const breakdown = scoreNlProvinceRound(provinceCorrect, distanceKm, hardMode ? false : hintUsed);
 
     if (provinceCorrect && distanceKm <= 10) playBullseye(soundEnabled);
@@ -108,19 +115,23 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
     else playMiss(soundEnabled);
 
     setRevealed(true);
-    const cityLabel = lang === 'nl' ? currentCity.nameNl : currentCity.nameEn;
-    const provLabel = correctProvince
+    const cityLabel = lang === 'nl' ? activeCity.nameNl : activeCity.nameEn;
+    const activeProv = NL_PROVINCE_BY_ID.get(activeCity.provinceId);
+    const provLabel = activeProv
       ? lang === 'nl'
-        ? correctProvince.nameNl
-        : correctProvince.nameEn
-      : currentCity.provinceId;
+        ? activeProv.nameNl
+        : activeProv.nameEn
+      : activeCity.provinceId;
 
     const nextResults: NlProvinceRoundResult[] = [
       ...results,
       {
         cityName: cityLabel,
         provinceName: provLabel,
+        selectedProvinceId: selectedProvince,
         provinceCorrect,
+        pinLon,
+        pinLat,
         distanceKm,
         provinceScore: breakdown.provinceScore,
         pinScore: breakdown.pinScore,
@@ -139,12 +150,13 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
 
     if (roundIdx === cities.length - 1) {
       setFinished(true);
+      setReviewIdx(roundIdx);
       const total = nextResults.reduce((s, r) => s + r.score, 0);
       const max = cities.length * 1000;
       const rows = nextResults.map((r, i) => {
-        const icon = r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
+        const icon = getRoundScoreEmoji(r.score, colorblind);
         const provMark = r.provinceCorrect ? '✓' : '✗';
-        return `R${i + 1} ${icon} ${r.cityName} (${provMark} ${r.provinceName}, ${r.distanceKm} km)`;
+        return `R${i + 1} ${icon} ${provMark} · ${r.distanceKm} km (${r.score})`;
       });
       onComplete?.(total, max, rows);
     }
@@ -169,12 +181,29 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
     },
   });
 
-  const lastResult = revealed ? results[results.length - 1] : null;
+  const displayPin: [number, number] | null =
+    finished && results[displayIdx]
+      ? [results[displayIdx].pinLon, results[displayIdx].pinLat]
+      : pinCoords;
+  const displaySelectedProvince: DutchProvinceId | null =
+    finished && results[displayIdx] ? results[displayIdx].selectedProvinceId : selectedProvince;
+  const lastResult = finished ? (results[displayIdx] ?? null) : revealed ? results[results.length - 1] : null;
   const totalScore = results.reduce((s, r) => s + r.score, 0);
   const maxScore = cities.length * 1000;
+  const provHits = results.filter((r) => r.provinceCorrect).length;
+  const avgDistance =
+    results.length > 0
+      ? Math.round(results.reduce((s, r) => s + r.distanceKm, 0) / results.length)
+      : 0;
 
   const targetPinColor = colorblind ? '#0072B2' : '#0D9488';
   const userPinColor = colorblind ? '#D55E00' : '#DC2626';
+
+  const spoilerFreeRows = results.map((r, i) => {
+    const icon = getRoundScoreEmoji(r.score, colorblind);
+    const provMark = r.provinceCorrect ? '✓' : '✗';
+    return `R${i + 1} ${icon} ${provMark} · ${r.distanceKm} km (${r.score})`;
+  });
 
   const summary: GameResultSummary | null =
     finished && !singleRoundMode
@@ -191,25 +220,26 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
                 : '5 Dutch Cities Pinpointed',
           subline:
             lang === 'nl'
-              ? `Totale score: ${totalScore.toLocaleString('nl-NL')} van ${maxScore.toLocaleString('nl-NL')} punten.`
-              : `Total score: ${totalScore.toLocaleString()} out of ${maxScore.toLocaleString()} points.`,
-          emojiPreviewRows: results.map((r, i) => {
-            const icon =
-              r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-            const provMark = r.provinceCorrect ? '✓' : '✗';
-            return `R${i + 1} ${icon} ${r.cityName} (${provMark} ${r.provinceName} · ${r.distanceKm} km)`;
-          }),
+              ? `${provHits}/${cities.length} provincies juist · gem. ${avgDistance} km afwijking.`
+              : `${provHits}/${cities.length} provinces right · avg miss ${avgDistance} km.`,
+          details: [
+            {
+              label: lang === 'nl' ? 'Provincies' : 'Provinces',
+              value: `${provHits} / ${cities.length}`,
+            },
+            {
+              label: lang === 'nl' ? 'Gem. afstand' : 'Avg distance',
+              value: `${avgDistance} km`,
+            },
+          ],
+          emojiPreviewRows: spoilerFreeRows,
           shareText: buildEmojiShareCard({
             gameName: `${lang === 'nl' ? 'NL Provincies & Steden' : 'Dutch Provinces & Cities'}${hardMode ? ' 🔥 Hard' : ''}`,
             dateLabel: modeLabel,
             score: totalScore,
             maxScore,
-            rows: results.map((r, i) => {
-              const icon =
-                r.score >= 850 ? '🎯' : r.score >= 600 ? '🟩' : r.score >= 300 ? '🟨' : '🟥';
-              const provMark = r.provinceCorrect ? '✓' : '✗';
-              return `R${i + 1} ${icon} ${r.cityName} (${provMark} ${r.provinceName}, ${r.distanceKm} km)`;
-            }),
+            rows: spoilerFreeRows,
+            url: getGameShareUrl('nlprovinces'),
           }),
           didYouKnow: lang === 'nl' ? currentCity?.factNl : currentCity?.factEn,
         }
@@ -241,15 +271,15 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
           lang={lang}
           defaultStyle="voyager"
           allowStyleToggle
-          pinCoords={pinCoords}
+          pinCoords={displayPin}
           targetCoords={[currentCity.lon, currentCity.lat]}
           targetLabel={`${cityName} (${correctProvinceName})`}
-          revealed={revealed}
-          resetKey={`${seed}-${roundIdx}`}
+          revealed={revealed || finished}
+          resetKey={`${seed}-${displayIdx}`}
           userPinColor={userPinColor}
           targetPinColor={targetPinColor}
           onPickCoords={(coords) => {
-            if (!revealed) setPinCoords(coords);
+            if (!revealed && !finished) setPinCoords(coords);
           }}
           ariaLabel={
             lang === 'nl'
@@ -267,7 +297,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
           <div className="flex items-center justify-between text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
             <span className="inline-flex items-center gap-1.5">
               <Building2 className="h-3.5 w-3.5 text-[#003082] dark:text-[#93C5FD]" aria-hidden="true" />
-              {t.roundOf} {roundIdx + 1} / {cities.length}
+              {t.roundOf} {displayIdx + 1} / {cities.length}
             </span>
             <span className="font-mono font-bold text-[#003082] tabular-nums dark:text-[#93C5FD]">
               {totalScore.toLocaleString('nl-NL')} / {maxScore.toLocaleString('nl-NL')}
@@ -340,7 +370,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
             >
               {NL_PROVINCES.map((prov) => {
                 const label = lang === 'nl' ? prov.nameNl : prov.nameEn;
-                const isSelected = selectedProvince === prov.id;
+                const isSelected = displaySelectedProvince === prov.id;
                 const isCorrectProv = currentCity.provinceId === prov.id;
 
                 let btnStyle =
@@ -432,6 +462,38 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
                 <p className="mt-1 text-xs leading-relaxed text-[#334155] dark:text-[#CBD5E1]">
                   {factText}
                 </p>
+              </div>
+            </div>
+          )}
+
+          {/* Round-by-round inspector once finished */}
+          {finished && !singleRoundMode && results.length > 0 && (
+            <div className="mt-4 space-y-1.5">
+              <div className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                {lang === 'nl'
+                  ? 'Klik op een stad om je pin terug te kijken'
+                  : 'Click a city to inspect your pin on the map'}
+              </div>
+              <div className="grid grid-cols-1 gap-1.5">
+                {results.map((r, i) => (
+                  <button
+                    key={`${r.cityName}-${i}`}
+                    type="button"
+                    onClick={() => setReviewIdx(i)}
+                    className={`flex items-center justify-between rounded-lg border px-3 py-1.5 text-left text-xs transition-colors ${
+                      displayIdx === i
+                        ? 'border-[#003082] bg-[#EEF3FA] dark:border-[#60A5FA] dark:bg-[#172742]'
+                        : 'border-[#E2E7EE] bg-[#F7F8FA] hover:border-[#003082]/50 dark:border-[#243247] dark:bg-[#0B1220]'
+                    }`}
+                  >
+                    <span className="truncate font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
+                      {i + 1}. {r.cityName} ({r.provinceCorrect ? '✓' : '✗'})
+                    </span>
+                    <span className="ml-2 shrink-0 font-mono text-[#526075] tabular-nums dark:text-[#94A3B8]">
+                      {r.distanceKm} km · <strong className="text-[#003082] dark:text-[#93C5FD]">{r.score}</strong>
+                    </span>
+                  </button>
+                ))}
               </div>
             </div>
           )}
