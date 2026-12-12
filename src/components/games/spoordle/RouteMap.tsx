@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { EyeOff, RotateCcw } from 'lucide-react';
+import { EyeOff, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { Lang } from '../../../data/i18n';
 import {
   NL_IJSSELMEER_COORDS,
@@ -26,6 +26,9 @@ interface RouteMapProps {
   className?: string;
 }
 
+const MIN_ZOOM = 6;
+const MAX_ZOOM = 15;
+
 export const RouteMap: React.FC<RouteMapProps> = ({
   route,
   allRoutes = SPOORDLE_ROUTES,
@@ -41,6 +44,10 @@ export const RouteMap: React.FC<RouteMapProps> = ({
   const featureGroupRef = useRef<L.FeatureGroup | null>(null);
   const fallbackLandRef = useRef<L.Polygon[]>([]);
   const fallbackWaterRef = useRef<L.Polygon | null>(null);
+  const isProgrammaticMoveRef = useRef(false);
+  const userInteractedRef = useRef(false);
+
+  const [currentZoom, setCurrentZoom] = useState<number>(7);
   const [isDark, setIsDark] = useState<boolean>(
     () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
   );
@@ -55,6 +62,25 @@ export const RouteMap: React.FC<RouteMapProps> = ({
     return () => observer.disconnect();
   }, []);
 
+  const fitRouteBounds = useCallback(() => {
+    const map = mapRef.current;
+    const group = featureGroupRef.current;
+    if (!map || !group) return;
+    const bounds = group.getBounds();
+    if (!bounds.isValid()) return;
+    isProgrammaticMoveRef.current = true;
+    map.invalidateSize({ animate: false, pan: false });
+    map.fitBounds(bounds, {
+      padding: compact ? [28, 28] : [46, 46],
+      maxZoom: compact ? 9 : 12,
+      animate: false,
+    });
+    setCurrentZoom(map.getZoom());
+    window.setTimeout(() => {
+      isProgrammaticMoveRef.current = false;
+    }, 60);
+  }, [compact]);
+
   // Initialize Leaflet map once with keyless Dutch Kadaster PDOK BRT-Achtergrondkaart Grijs
   // plus an offline vector Netherlands polygon underneath so offline/train play never shows a blank canvas.
   useEffect(() => {
@@ -64,9 +90,16 @@ export const RouteMap: React.FC<RouteMapProps> = ({
       zoomControl: false,
       attributionControl: !compact,
       scrollWheelZoom: !compact,
+      doubleClickZoom: !compact,
       dragging: !compact,
+      zoomSnap: 0.5,
+      zoomDelta: 1,
+      wheelPxPerZoomLevel: 85,
+      minZoom: MIN_ZOOM,
+      maxZoom: MAX_ZOOM,
       zoomAnimation: false,
       markerZoomAnimation: false,
+      fadeAnimation: false,
     }).setView([52.15, 5.29], 7);
 
     // Offline vector fallback pane sits strictly below tiles (zIndex 190 < tilePane 200)
@@ -126,25 +159,32 @@ export const RouteMap: React.FC<RouteMapProps> = ({
       {
         attribution:
           'Kaartgegevens &copy; <a href="https://www.kadaster.nl" target="_blank" rel="noreferrer">Kadaster</a> (PDOK)',
-        maxZoom: 15,
-        minZoom: 6,
+        maxZoom: MAX_ZOOM,
+        maxNativeZoom: MAX_ZOOM,
+        minZoom: MIN_ZOOM,
+        keepBuffer: 4,
         updateWhenZooming: true,
+        updateWhenIdle: false,
       }
     );
-    // Hide broken tile placeholders cleanly if offline so the vector Netherlands outline underneath shines through
     pdokTiles.on('tileerror', (e) => {
       const tile = (e as { tile?: HTMLImageElement }).tile;
       if (tile) tile.style.opacity = '0';
     });
     pdokTiles.addTo(map);
 
-    if (!compact) {
-      L.control.zoom({ position: 'bottomright' }).addTo(map);
-    }
-
     const group = L.featureGroup().addTo(map);
     mapRef.current = map;
     featureGroupRef.current = group;
+
+    const handleUserMove = () => {
+      if (!isProgrammaticMoveRef.current) {
+        userInteractedRef.current = true;
+      }
+      setCurrentZoom(map.getZoom());
+    };
+    map.on('zoomend', handleUserMove);
+    map.on('dragend', handleUserMove);
 
     const resizeObs =
       typeof ResizeObserver !== 'undefined'
@@ -156,7 +196,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
 
     const timer = window.setTimeout(() => {
       map.invalidateSize({ animate: false, pan: false });
-    }, 150);
+    }, 120);
 
     return () => {
       window.clearTimeout(timer);
@@ -275,27 +315,43 @@ export const RouteMap: React.FC<RouteMapProps> = ({
       });
     }
 
-    const bounds = group.getBounds();
-    if (bounds.isValid()) {
-      map.fitBounds(bounds, {
-        padding: compact ? [28, 28] : [46, 46],
-        maxZoom: compact ? 9 : 11,
-        animate: false,
-      });
-    }
-    const timer = window.setTimeout(() => map.invalidateSize(), 150);
-    return () => window.clearTimeout(timer);
-  }, [route, allRoutes, revealed, colorblind, lang, compact]);
+    userInteractedRef.current = false;
+    fitRouteBounds();
+
+    const settleTimer = window.setTimeout(() => {
+      if (!userInteractedRef.current) {
+        fitRouteBounds();
+      }
+    }, 150);
+
+    return () => window.clearTimeout(settleTimer);
+  }, [route, allRoutes, revealed, colorblind, lang, compact, fitRouteBounds]);
 
   const handleRecenter = () => {
+    userInteractedRef.current = false;
+    fitRouteBounds();
+  };
+
+  const handleZoomIn = () => {
     const map = mapRef.current;
-    const group = featureGroupRef.current;
-    if (!map || !group) return;
-    const bounds = group.getBounds();
-    if (bounds.isValid()) {
-      map.invalidateSize({ animate: false, pan: false });
-      map.fitBounds(bounds, { padding: [46, 46], maxZoom: 11, animate: false });
-    }
+    if (!map) return;
+    userInteractedRef.current = true;
+    map.invalidateSize({ animate: false, pan: false });
+    map.setZoom(Math.min(MAX_ZOOM, map.getZoom() + 1), { animate: false });
+    setCurrentZoom(map.getZoom());
+  };
+
+  const handleZoomOut = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    userInteractedRef.current = true;
+    map.invalidateSize({ animate: false, pan: false });
+    map.setZoom(Math.max(MIN_ZOOM, map.getZoom() - 1), { animate: false });
+    setCurrentZoom(map.getZoom());
+  };
+
+  const stopBubble = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
   };
 
   const isObscured = blindMode && !revealed;
@@ -307,19 +363,51 @@ export const RouteMap: React.FC<RouteMapProps> = ({
       <div ref={containerRef} className="h-full w-full" />
 
       {!isObscured && !compact && (
-        <button
-          type="button"
-          onClick={handleRecenter}
-          title={lang === 'nl' ? 'Kaart centreren' : 'Recenter map'}
-          aria-label={lang === 'nl' ? 'Kaart centreren op traject' : 'Recenter map on route'}
-          className="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-lg border border-[#DDE4EE] bg-white/95 text-[#003082] shadow-sm transition-colors hover:bg-[#F4F6F9] dark:border-[#334155] dark:bg-[#111B2E]/95 dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
-        >
-          <RotateCcw className="h-4 w-4" />
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={handleRecenter}
+            onMouseDown={stopBubble}
+            onDoubleClick={stopBubble}
+            title={lang === 'nl' ? 'Kaart centreren op traject' : 'Recenter map on route'}
+            aria-label={lang === 'nl' ? 'Kaart centreren op traject' : 'Recenter map on route'}
+            className="absolute top-3 right-3 z-[400] flex h-9 w-9 items-center justify-center rounded-lg border border-[#DDE4EE] bg-white/95 text-[#003082] shadow-sm transition-colors hover:bg-[#F4F6F9] dark:border-[#334155] dark:bg-[#111B2E]/95 dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <div
+            className="absolute right-3 bottom-7 z-[400] flex flex-col overflow-hidden rounded-lg border border-[#CBD5E1] bg-white/95 shadow-sm dark:border-[#334155] dark:bg-[#111B2E]/95"
+            onMouseDown={stopBubble}
+            onClick={stopBubble}
+            onDoubleClick={stopBubble}
+          >
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              disabled={currentZoom >= MAX_ZOOM}
+              aria-label={lang === 'nl' ? 'Inzoomen' : 'Zoom in'}
+              title={lang === 'nl' ? 'Inzoomen' : 'Zoom in'}
+              className="flex h-9 w-9 items-center justify-center border-b border-[#E2E8F0] text-[#0F1B2D] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#243247] dark:text-[#E2E8F0] dark:hover:bg-[#1E293B]"
+            >
+              <ZoomIn className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              disabled={currentZoom <= MIN_ZOOM}
+              aria-label={lang === 'nl' ? 'Uitzoomen' : 'Zoom out'}
+              title={lang === 'nl' ? 'Uitzoomen' : 'Zoom out'}
+              className="flex h-9 w-9 items-center justify-center text-[#0F1B2D] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#E2E8F0] dark:hover:bg-[#1E293B]"
+            >
+              <ZoomOut className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </>
       )}
 
       {isObscured && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0D1526]/92 px-6 text-center backdrop-blur-md">
+        <div className="absolute inset-0 z-[500] flex flex-col items-center justify-center bg-[#0D1526]/92 px-6 text-center backdrop-blur-md">
           <EyeOff className="mb-3 h-8 w-8 text-[#FFC917]" />
           <p className="font-display text-lg font-bold text-white">
             {lang === 'nl'

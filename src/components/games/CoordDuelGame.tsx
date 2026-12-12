@@ -9,6 +9,7 @@ import {
   generateCoordDuelRounds,
 } from '../../engine/realGeoLogic';
 import { getWorldFeatures } from '../../utils/worldGeo';
+import { SvgBounds, boundsFromPoints } from '../../utils/mapViewport';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
@@ -119,6 +120,11 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
 
   const ptA = current ? projection([current.placeA.lon, current.placeA.lat]) : null;
   const ptB = current ? projection([current.placeB.lon, current.placeB.lat]) : null;
+
+  const revealBounds = useMemo<SvgBounds | null>(
+    () => (picked ? boundsFromPoints([ptA, ptB], 36) : null),
+    [picked, ptA, ptB]
+  );
 
   const score = outcomes.filter(Boolean).length * 125;
   const maxScore = rounds.length * 125;
@@ -379,13 +385,52 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
           svgClassName="h-[260px] w-full sm:h-[340px]"
           ariaLabel="Coordinate showdown map showing parallels and meridians"
           lang={lang}
-          maxScale={10}
+          maxScale={12}
           enableDoubleClickZoom
           resetKey={`${seed}-${region}-${roundIdx}`}
+          focusBounds={picked ? revealBounds : null}
+          focusKey={picked ? `${seed}-${region}-${roundIdx}-${picked}` : null}
+          focusPadding={60}
+          focusMaxScale={6.5}
+          focusLabel={lang === 'nl' ? 'Zoom in op plaatsen' : 'Zoom to places'}
           testId="coordduel-map"
         >
           {({ scale }) => {
             const markerFactor = 1 / Math.pow(scale, 0.75);
+            const nameA = lang === 'nl' ? current.placeA.nameNl : current.placeA.nameEn;
+            const nameB = lang === 'nl' ? current.placeB.nameNl : current.placeB.nameEn;
+            const renderTag = (text: string, bg: string) => {
+              const w = Math.max(42, text.length * 5.8 + 12) * markerFactor;
+              const h = 16 * markerFactor;
+              return (
+                <g
+                  transform={`translate(0, ${-17 * markerFactor})`}
+                  className="pointer-events-none"
+                >
+                  <rect
+                    x={-w / 2}
+                    y={-h / 2}
+                    width={w}
+                    height={h}
+                    rx={4 * markerFactor}
+                    fill={bg}
+                    fillOpacity="0.93"
+                    stroke="#FFFFFF"
+                    vectorEffect="non-scaling-stroke"
+                    strokeWidth={0.9}
+                  />
+                  <text
+                    y={2.8 * markerFactor}
+                    textAnchor="middle"
+                    fontSize={8.8 * markerFactor}
+                    fontWeight="700"
+                    fill="#FFFFFF"
+                  >
+                    {text}
+                  </text>
+                </g>
+              );
+            };
             return (
               <>
                 {/* Base World Polygons */}
@@ -472,6 +517,7 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
                     >
                       A
                     </text>
+                    {renderTag(nameA, current.winner === 'A' ? goodColor : '#475569')}
                   </g>
                 )}
                 {picked && ptB && (
@@ -497,6 +543,7 @@ export const CoordDuelGame: React.FC<CoordDuelGameProps> = ({
                     >
                       B
                     </text>
+                    {renderTag(nameB, current.winner === 'B' ? goodColor : '#475569')}
                   </g>
                 )}
               </>

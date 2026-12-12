@@ -16,7 +16,13 @@ import {
   getConnectedComponentFromEndpoints,
   isBorderRouteComplete,
 } from '../../engine/gameLogic';
-import { getWorldFeatures, hasCountryPolygon } from '../../utils/worldGeo';
+import type { Feature, FeatureCollection, Geometry } from 'geojson';
+import {
+  getMainlandSilhouetteFeature,
+  getWorldFeatures,
+  hasCountryPolygon,
+} from '../../utils/worldGeo';
+import { SvgBounds, boundsFromPoints } from '../../utils/mapViewport';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
@@ -78,20 +84,67 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
 
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
 
-  // Auto-frame projection centered on the midpoint between Start and End countries
-  const { mapPaths, microstateMarkers } = useMemo(() => {
-    const midLon = (startCountry.lon + endCountry.lon) / 2;
-    const midLat = (startCountry.lat + endCountry.lat) / 2;
-    const span = Math.max(
-      Math.abs(startCountry.lon - endCountry.lon),
-      Math.abs(startCountry.lat - endCountry.lat)
+  // Auto-frame projection using fitExtent over the mainland shapes of the start, end, and route corridor
+  const { mapPaths, microstateMarkers, routeBounds } = useMemo(() => {
+    const featureByNumeric = new Map(worldFeatures.map((f) => [f.isoNumeric, f]));
+    const routeIsos = Array.from(
+      new Set([puzzle.startIso2, puzzle.endIso2, ...puzzle.optimalPath])
     );
-    const scale = Math.min(820, Math.max(185, 6200 / (span + 16)));
-    const proj = geoNaturalEarth1()
-      .rotate([-midLon, 0])
-      .center([0, midLat])
-      .scale(scale)
-      .translate([340, 175]);
+
+    // Circular mean longitude handles trans-meridian routes cleanly
+    let sumSin = 0;
+    let sumCos = 0;
+    const framingFeatures: Feature<Geometry>[] = [];
+
+    for (const iso of routeIsos) {
+      const c = COUNTRY_BY_ISO2.get(iso);
+      if (!c) continue;
+      const rad = (c.lon * Math.PI) / 180;
+      sumSin += Math.sin(rad);
+      sumCos += Math.cos(rad);
+      const feat = featureByNumeric.get(c.isoNumeric);
+      if (feat) {
+        framingFeatures.push(getMainlandSilhouetteFeature(feat, c.iso2));
+      } else {
+        framingFeatures.push({
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'Point', coordinates: [c.lon, c.lat] },
+        });
+      }
+    }
+
+    const midLon = (Math.atan2(sumSin, sumCos) * 180) / Math.PI;
+    const framingCollection: FeatureCollection<Geometry> = {
+      type: 'FeatureCollection',
+      features: framingFeatures,
+    };
+
+    const proj = geoNaturalEarth1().rotate([-midLon, 0]);
+    if (framingFeatures.length > 0) {
+      proj.fitExtent(
+        [
+          [78, 52],
+          [602, 298],
+        ],
+        framingCollection
+      );
+      const rawScale = proj.scale();
+      const clampedScale = Math.min(760, Math.max(160, rawScale));
+      if (Math.abs(clampedScale - rawScale) > 0.5) {
+        const [tx, ty] = proj.translate();
+        const ratio = clampedScale / rawScale;
+        proj
+          .scale(clampedScale)
+          .translate([340 + (tx - 340) * ratio, 175 + (ty - 175) * ratio]);
+      }
+    } else {
+      proj
+        .center([0, (startCountry.lat + endCountry.lat) / 2])
+        .scale(340)
+        .translate([340, 175]);
+    }
+
     const pathGen = geoPath(proj);
     const markers = COUNTRIES.filter(
       (c) =>
@@ -104,6 +157,34 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
         return { country, x: pt[0], y: pt[1] };
       })
       .filter((m): m is { country: CountryData; x: number; y: number } => m !== null);
+
+    let computedRouteBounds: SvgBounds | null = null;
+    if (framingFeatures.length > 0) {
+      const [[x0, y0], [x1, y1]] = pathGen.bounds(framingCollection);
+      if (
+        Number.isFinite(x0) &&
+        Number.isFinite(y0) &&
+        Number.isFinite(x1) &&
+        Number.isFinite(y1)
+      ) {
+        computedRouteBounds = {
+          minX: Math.max(0, Math.min(680, x0)),
+          minY: Math.max(0, Math.min(350, y0)),
+          maxX: Math.max(0, Math.min(680, x1)),
+          maxY: Math.max(0, Math.min(350, y1)),
+        };
+      }
+    }
+    if (!computedRouteBounds) {
+      computedRouteBounds = boundsFromPoints(
+        [
+          proj([startCountry.lon, startCountry.lat]),
+          proj([endCountry.lon, endCountry.lat]),
+        ],
+        24
+      );
+    }
+
     return {
       mapPaths: worldFeatures.map((f) => ({
         feature: f,
@@ -111,8 +192,9 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
         country: COUNTRY_BY_NUMERIC.get(f.isoNumeric),
       })),
       microstateMarkers: markers,
+      routeBounds: computedRouteBounds,
     };
-  }, [worldFeatures, startCountry, endCountry]);
+  }, [worldFeatures, startCountry, endCountry, puzzle.startIso2, puzzle.endIso2, puzzle.optimalPath]);
 
   const options = useMemo<FuzzyOption<CountryData>[]>(
     () =>
@@ -273,9 +355,14 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
             svgClassName="h-[290px] w-full sm:h-[360px]"
             ariaLabel="Border route map"
             lang={lang}
-            maxScale={10}
+            maxScale={14}
             resetKey={`${seed}-${region}`}
-            enableDoubleClickZoom
+            focusBounds={done ? routeBounds : null}
+            focusKey={done ? `${seed}-${region}-done` : null}
+            focusPadding={44}
+            focusMaxScale={4.5}
+            focusLabel={lang === 'nl' ? 'Zoom in op route' : 'Zoom to route'}
+            enableDoubleClickZoom={done}
             testId="borderroute-map"
           >
             {({ scale, shouldSuppressClick }) => (

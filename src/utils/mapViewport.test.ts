@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   INITIAL_MAP_TRANSFORM,
+  boundsFromPoints,
   clampTransform,
   clientDeltaToSvgDelta,
   clientToSvgPoint,
+  computeFitBoundsTransform,
   isClickWithinDragThreshold,
+  normalizeWheelDeltaY,
   panByDelta,
   screenToMapPoint,
   zoomAtPoint,
@@ -48,6 +51,48 @@ test('panByDelta shifts translation and clamps cleanly', () => {
   const overPanned = panByDelta(zoomed, 5000, 5000, SIZE);
   assert.equal(overPanned.tx, 0);
   assert.equal(overPanned.ty, 0);
+});
+
+test('normalizeWheelDeltaY normalizes line and page scroll modes consistently', () => {
+  assert.equal(normalizeWheelDeltaY(-100, 0), -100);
+  assert.equal(normalizeWheelDeltaY(-3, 1), -96);
+  assert.equal(normalizeWheelDeltaY(1, 2), 240);
+  assert.equal(normalizeWheelDeltaY(9999, 0), 240);
+  assert.equal(normalizeWheelDeltaY(Number.NaN, 0), 0);
+});
+
+test('computeFitBoundsTransform centers and zooms cleanly onto a target bounding box', () => {
+  const bounds = { minX: 400, minY: 180, maxX: 460, maxY: 220 };
+  const fitted = computeFitBoundsTransform(bounds, SIZE, { padding: 40, maxScale: 6 });
+
+  assert.ok(fitted.scale > 4 && fitted.scale <= 6);
+  const centerX = 430 * fitted.scale + fitted.tx;
+  const centerY = 200 * fitted.scale + fitted.ty;
+  assert.ok(Math.abs(centerX - SIZE.width / 2) < 1);
+  assert.ok(Math.abs(centerY - SIZE.height / 2) < 1);
+});
+
+test('computeFitBoundsTransform respects maxScale for point-sized microstates', () => {
+  const tiny = { minX: 510, minY: 240, maxX: 510, maxY: 240 };
+  const fitted = computeFitBoundsTransform(tiny, SIZE, {
+    padding: 50,
+    maxScale: 5.5,
+    minBoxSize: 20,
+  });
+  assert.equal(fitted.scale, 5.5);
+});
+
+test('boundsFromPoints computes inclusive bounding box with optional margin', () => {
+  assert.equal(boundsFromPoints([null, undefined]), null);
+  const b = boundsFromPoints(
+    [
+      [100, 200],
+      [300, 120],
+      null,
+    ],
+    10
+  );
+  assert.deepEqual(b, { minX: 90, minY: 110, maxX: 310, maxY: 210 });
 });
 
 test('screenToMapPoint accounts for letterboxing and zoom/pan transform', () => {

@@ -28,7 +28,12 @@ import {
   TOTAL_SOVEREIGN_COUNTRIES,
   loadAtlasPassport,
 } from '../utils/passportStorage';
-import { getWorldFeatures, hasCountryPolygon } from '../utils/worldGeo';
+import {
+  getMainlandSilhouetteFeature,
+  getWorldFeatures,
+  hasCountryPolygon,
+} from '../utils/worldGeo';
+import { SvgBounds, boundsFromPoints } from '../utils/mapViewport';
 import { downloadOrShareScoreCardPng } from '../utils/scoreCardPng';
 import { ZoomableSvgMap } from './ZoomableSvgMap';
 import { SvgFlag } from './SvgFlag';
@@ -112,6 +117,7 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<PassportFilter>('all');
   const [search, setSearch] = useState('');
   const [selectedIso2, setSelectedIso2] = useState<string>('NL');
+  const [focusKey, setFocusKey] = useState<string | null>(null);
 
   useEffect(() => {
     const refresh = () => setPassport(loadAtlasPassport());
@@ -134,24 +140,55 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
   }, []);
 
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
-  const { projection, pathGen } = useMemo(() => {
+  const { projection, pathGen, renderedPaths, renderedMicrostates } = useMemo(() => {
     const cfg = SCOPE_PROJECTION[scope];
     const proj = geoNaturalEarth1()
       .center(cfg.center)
       .scale(cfg.scale)
       .translate(cfg.translate);
-    return { projection: proj, pathGen: geoPath(proj) };
-  }, [scope]);
+    const pg = geoPath(proj);
 
-  const microstatesInScope = useMemo(
-    () =>
-      COUNTRIES.filter(
-        (c) =>
-          (scope === 'World' || c.continent === scope) &&
-          (!hasCountryPolygon(c.isoNumeric) || getCountryAreaKm2(c.iso2) < 2500)
-      ),
-    [scope]
-  );
+    const paths = worldFeatures
+      .map((feat) => {
+        const d = pg(feat);
+        if (!d) return null;
+        return {
+          featureKey: feat.featureKey,
+          isoNumeric: feat.isoNumeric,
+          d,
+          country: countryByNumeric.get(feat.isoNumeric),
+        };
+      })
+      .filter(
+        (
+          item
+        ): item is {
+          featureKey: string;
+          isoNumeric: string;
+          d: string;
+          country: CountryData | undefined;
+        } => item !== null
+      );
+
+    const microstates = COUNTRIES.filter(
+      (c) =>
+        (scope === 'World' || c.continent === scope) &&
+        (!hasCountryPolygon(c.isoNumeric) || getCountryAreaKm2(c.iso2) < 2500)
+    )
+      .map((c) => {
+        const pt = proj([c.lon, c.lat]);
+        if (!pt) return null;
+        return { country: c, x: pt[0], y: pt[1] };
+      })
+      .filter((m): m is { country: CountryData; x: number; y: number } => m !== null);
+
+    return {
+      projection: proj,
+      pathGen: pg,
+      renderedPaths: paths,
+      renderedMicrostates: microstates,
+    };
+  }, [worldFeatures, scope, countryByNumeric]);
 
   const stats = useMemo(() => {
     let discovered = 0;
@@ -202,6 +239,30 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
   const selectedCountry = countryByIso2.get(selectedIso2) ?? COUNTRIES[0];
   const selectedEntry = passport[selectedCountry.iso2];
   const selectedTier = getTier(passport, selectedCountry.iso2);
+
+  const selectedBounds = useMemo<SvgBounds | null>(() => {
+    const feat = worldFeatures.find(
+      (f) => f.isoNumeric === selectedCountry.isoNumeric.padStart(3, '0')
+    );
+    if (feat) {
+      const mainland = getMainlandSilhouetteFeature(feat, selectedCountry.iso2);
+      const [[x0, y0], [x1, y1]] = pathGen.bounds(mainland);
+      if (
+        Number.isFinite(x0) &&
+        Number.isFinite(y0) &&
+        Number.isFinite(x1) &&
+        Number.isFinite(y1)
+      ) {
+        return {
+          minX: Math.max(0, Math.min(MAP_WIDTH, x0)),
+          minY: Math.max(0, Math.min(MAP_HEIGHT, y0)),
+          maxX: Math.max(0, Math.min(MAP_WIDTH, x1)),
+          maxY: Math.max(0, Math.min(MAP_HEIGHT, y1)),
+        };
+      }
+    }
+    return boundsFromPoints([projection([selectedCountry.lon, selectedCountry.lat])], 16);
+  }, [worldFeatures, selectedCountry, pathGen, projection]);
 
   const discoveredFill = colorblind ? '#56B4E9' : '#0D9488';
   const masteredFill = colorblind ? '#0072B2' : '#F59E0B';
@@ -393,15 +454,23 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
                 : 'Interactive World Passport world mastery map covering all 197 nations'
             }
             lang={lang}
+            maxScale={14}
+            enableDoubleClickZoom
             resetKey={scope}
+            focusBounds={selectedBounds}
+            focusKey={focusKey}
+            focusPadding={64}
+            focusMaxScale={7}
+            focusLabel={
+              lang === 'nl'
+                ? `Zoom in op ${selectedCountry.nameNl}`
+                : `Zoom to ${selectedCountry.nameEn}`
+            }
             testId="passport-world-map"
           >
             {({ scale, shouldSuppressClick }) => (
               <g>
-                {worldFeatures.map((feat) => {
-                  const d = pathGen(feat);
-                  if (!d) return null;
-                  const c = countryByNumeric.get(feat.isoNumeric);
+                {renderedPaths.map(({ featureKey, d, country: c }) => {
                   const inScope = Boolean(c && (scope === 'World' || c.continent === scope));
                   const tier = c ? getTier(passport, c.iso2) : 0;
                   const isSelected = Boolean(c && c.iso2 === selectedCountry.iso2);
@@ -425,7 +494,7 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
 
                   return (
                     <path
-                      key={feat.featureKey}
+                      key={featureKey}
                       d={d}
                       fill={customFill}
                       fillOpacity={inScope ? 1 : 0.55}
@@ -459,9 +528,7 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
                 })}
 
                 {/* Zoom-compensated clickable dots for microstates so tiny nations stay effortless to pick on 50m map */}
-                {microstatesInScope.map((c) => {
-                  const pt = projection([c.lon, c.lat]);
-                  if (!pt) return null;
+                {renderedMicrostates.map(({ country: c, x, y }) => {
                   const tier = getTier(passport, c.iso2);
                   const isSelected = c.iso2 === selectedCountry.iso2;
                   const customFill =
@@ -469,8 +536,8 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
                   return (
                     <circle
                       key={`ms-${c.iso2}`}
-                      cx={pt[0]}
-                      cy={pt[1]}
+                      cx={x}
+                      cy={y}
                       r={(isSelected ? 5.2 : 3.2) / Math.pow(scale, 0.72)}
                       fill={customFill}
                       vectorEffect="non-scaling-stroke"
@@ -710,7 +777,10 @@ export const AtlasPassportView: React.FC<AtlasPassportViewProps> = ({
               <button
                 key={c.iso2}
                 type="button"
-                onClick={() => setSelectedIso2(c.iso2)}
+                onClick={() => {
+                  setSelectedIso2(c.iso2);
+                  setFocusKey(`${scope}-${c.iso2}-${Date.now()}`);
+                }}
                 className={`flex items-center justify-between gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
                   isSelected
                     ? 'border-[#003082] bg-[#EEF3FA] dark:border-[#FFC917] dark:bg-[#1E3A5F]/50'

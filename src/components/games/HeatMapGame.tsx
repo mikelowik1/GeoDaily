@@ -11,7 +11,12 @@ import {
   getHeatMapColor,
   pickCountryForGame,
 } from '../../engine/gameLogic';
-import { getWorldFeatures, hasCountryPolygon } from '../../utils/worldGeo';
+import {
+  getMainlandSilhouetteFeature,
+  getWorldFeatures,
+  hasCountryPolygon,
+} from '../../utils/worldGeo';
+import { SvgBounds, boundsFromPoints } from '../../utils/mapViewport';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
@@ -64,7 +69,7 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
   const done = solved || gaveUp;
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
 
-  const { paths, microstateMarkers } = useMemo(() => {
+  const { paths, microstateMarkers, targetBounds, targetPt } = useMemo(() => {
     const proj =
       region === 'Europe'
         ? geoNaturalEarth1().center([14, 53]).scale(680).translate([430, 220])
@@ -79,6 +84,31 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
         return { country, x: pt[0], y: pt[1] };
       })
       .filter((m): m is { country: CountryData; x: number; y: number } => m !== null);
+
+    const projectedTargetPt = proj([target.lon, target.lat]);
+    const targetFeat = worldFeatures.find((f) => f.isoNumeric === target.isoNumeric);
+    let computedBounds: SvgBounds | null = null;
+    if (targetFeat) {
+      const mainland = getMainlandSilhouetteFeature(targetFeat, target.iso2);
+      const [[x0, y0], [x1, y1]] = pathGen.bounds(mainland);
+      if (
+        Number.isFinite(x0) &&
+        Number.isFinite(y0) &&
+        Number.isFinite(x1) &&
+        Number.isFinite(y1)
+      ) {
+        computedBounds = {
+          minX: Math.max(0, Math.min(860, x0)),
+          minY: Math.max(0, Math.min(440, y0)),
+          maxX: Math.max(0, Math.min(860, x1)),
+          maxY: Math.max(0, Math.min(440, y1)),
+        };
+      }
+    }
+    if (!computedBounds && projectedTargetPt) {
+      computedBounds = boundsFromPoints([projectedTargetPt], 14);
+    }
+
     return {
       paths: worldFeatures.map((f) => ({
         feature: f,
@@ -86,8 +116,10 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
         country: COUNTRY_BY_NUMERIC.get(f.isoNumeric),
       })),
       microstateMarkers: markers,
+      targetBounds: computedBounds,
+      targetPt: projectedTargetPt,
     };
-  }, [worldFeatures, region]);
+  }, [worldFeatures, region, target]);
 
   const guessMap = useMemo(
     () => new Map(guesses.map((g) => [g.guess.iso2, g])),
@@ -217,83 +249,144 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
             svgClassName="h-[300px] w-full sm:h-[410px]"
             ariaLabel="Interactive world heat map"
             lang={lang}
-            maxScale={12}
+            maxScale={16}
             resetKey={`${seed}-${region}`}
+            focusBounds={done ? targetBounds : null}
+            focusKey={done ? `${seed}-${region}-${target.iso2}` : null}
+            focusPadding={64}
+            focusMaxScale={7}
+            focusLabel={
+              lang === 'nl' ? `Zoom in op ${targetName}` : `Zoom to ${targetName}`
+            }
+            enableDoubleClickZoom={done}
             testId="heatmap-map"
           >
-            {({ scale, shouldSuppressClick }) => (
-              <>
-                {paths.map(({ feature, d, country }) => {
-                  const fb = country ? guessMap.get(country.iso2) : undefined;
-                  const isRevealedTarget = gaveUp && country?.iso2 === target.iso2;
-                  const fill = isRevealedTarget
-                    ? colorblind
-                      ? '#0072B2'
-                      : '#0D9488'
-                    : fb
-                      ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind, fb.isNeighbor).fill
-                      : undefined;
-                  return (
-                    <path
-                      key={feature.featureKey}
-                      d={d}
-                      fill={fill}
-                      vectorEffect="non-scaling-stroke"
-                      strokeLinejoin="round"
-                      strokeWidth={fb || isRevealedTarget ? 1.15 : 0.75}
-                      className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${
-                        !fb && !isRevealedTarget ? 'fill-white dark:fill-[#1A2940]' : ''
-                      } ${country && !done ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}`}
-                      onMouseEnter={() => {
-                        if (country) {
-                          setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+            {({ scale, shouldSuppressClick }) => {
+              const markerFactor = 1 / Math.pow(scale, 0.72);
+              const isSmallTarget = getCountryAreaKm2(target.iso2) < 45000;
+              const targetColor = colorblind ? '#0072B2' : '#0D9488';
+              const labelText = targetName;
+              const labelW = Math.max(44, labelText.length * 6.4 + 16) * markerFactor;
+              const labelH = 19 * markerFactor;
+              return (
+                <>
+                  {paths.map(({ feature, d, country }) => {
+                    const fb = country ? guessMap.get(country.iso2) : undefined;
+                    const isRevealedTarget = gaveUp && country?.iso2 === target.iso2;
+                    const fill = isRevealedTarget
+                      ? targetColor
+                      : fb
+                        ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind, fb.isNeighbor)
+                            .fill
+                        : undefined;
+                    return (
+                      <path
+                        key={feature.featureKey}
+                        d={d}
+                        fill={fill}
+                        vectorEffect="non-scaling-stroke"
+                        strokeLinejoin="round"
+                        strokeWidth={fb || isRevealedTarget ? 1.15 : 0.75}
+                        className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${
+                          !fb && !isRevealedTarget ? 'fill-white dark:fill-[#1A2940]' : ''
+                        } ${country && !done ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}`}
+                        onMouseEnter={() => {
+                          if (country) {
+                            setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+                          }
+                        }}
+                        onMouseLeave={() => setHoveredName(null)}
+                        onClick={() => {
+                          if (shouldSuppressClick()) return;
+                          if (country && !done) submitCountry(country);
+                        }}
+                      />
+                    );
+                  })}
+                  {/* Clickable microstate markers so tiny nations remain easy to spot & click on 50m world map */}
+                  {microstateMarkers.map(({ country, x, y }) => {
+                    const fb = guessMap.get(country.iso2);
+                    const isRevealedTarget = gaveUp && country.iso2 === target.iso2;
+                    const fill = isRevealedTarget
+                      ? targetColor
+                      : fb
+                        ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind, fb.isNeighbor)
+                            .fill
+                        : undefined;
+                    const r = (fb || isRevealedTarget ? 4.2 : 3.0) * markerFactor;
+                    return (
+                      <circle
+                        key={`ms-${country.iso2}`}
+                        cx={x}
+                        cy={y}
+                        r={r}
+                        fill={fill}
+                        vectorEffect="non-scaling-stroke"
+                        strokeWidth={1.1}
+                        className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${
+                          !fb && !isRevealedTarget ? 'fill-white dark:fill-[#2B3E5A]' : ''
+                        } ${!done ? 'cursor-pointer transition-opacity hover:opacity-85' : ''}`}
+                        onMouseEnter={() =>
+                          setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn)
                         }
-                      }}
-                      onMouseLeave={() => setHoveredName(null)}
-                      onClick={() => {
-                        if (shouldSuppressClick()) return;
-                        if (country && !done) submitCountry(country);
-                      }}
-                    />
-                  );
-                })}
-                {/* Clickable microstate markers so tiny nations remain easy to spot & click on 50m world map */}
-                {microstateMarkers.map(({ country, x, y }) => {
-                  const fb = guessMap.get(country.iso2);
-                  const isRevealedTarget = gaveUp && country.iso2 === target.iso2;
-                  const fill = isRevealedTarget
-                    ? colorblind
-                      ? '#0072B2'
-                      : '#0D9488'
-                    : fb
-                      ? getHeatMapColor(fb.distanceKm, fb.isCorrect, colorblind, fb.isNeighbor).fill
-                      : undefined;
-                  const r = (fb || isRevealedTarget ? 4.2 : 3.0) / Math.pow(scale, 0.72);
-                  return (
-                    <circle
-                      key={`ms-${country.iso2}`}
-                      cx={x}
-                      cy={y}
-                      r={r}
-                      fill={fill}
-                      vectorEffect="non-scaling-stroke"
-                      strokeWidth={1.1}
-                      className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${
-                        !fb && !isRevealedTarget ? 'fill-white dark:fill-[#2B3E5A]' : ''
-                      } ${!done ? 'cursor-pointer transition-opacity hover:opacity-85' : ''}`}
-                      onMouseEnter={() =>
-                        setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn)
-                      }
-                      onMouseLeave={() => setHoveredName(null)}
-                      onClick={() => {
-                        if (shouldSuppressClick()) return;
-                        if (!done) submitCountry(country);
-                      }}
-                    />
-                  );
-                })}
-              </>
-            )}
+                        onMouseLeave={() => setHoveredName(null)}
+                        onClick={() => {
+                          if (shouldSuppressClick()) return;
+                          if (!done) submitCountry(country);
+                        }}
+                      />
+                    );
+                  })}
+                  {/* Highlight ring & crisp name tag when the target is revealed */}
+                  {done && targetPt && (
+                    <g
+                      transform={`translate(${targetPt[0]}, ${targetPt[1]})`}
+                      className="pointer-events-none"
+                    >
+                      {isSmallTarget && (
+                        <>
+                          <circle
+                            r={12 * markerFactor}
+                            fill={targetColor}
+                            opacity="0.24"
+                          />
+                          <circle
+                            r={6.5 * markerFactor}
+                            fill="none"
+                            stroke={targetColor}
+                            vectorEffect="non-scaling-stroke"
+                            strokeWidth={2}
+                          />
+                        </>
+                      )}
+                      <g transform={`translate(0, ${-(isSmallTarget ? 18 : 12) * markerFactor})`}>
+                        <rect
+                          x={-labelW / 2}
+                          y={-labelH / 2}
+                          width={labelW}
+                          height={labelH}
+                          rx={5 * markerFactor}
+                          fill="#0F1B2D"
+                          fillOpacity="0.92"
+                          stroke="#FFFFFF"
+                          vectorEffect="non-scaling-stroke"
+                          strokeWidth={1}
+                        />
+                        <text
+                          y={3.2 * markerFactor}
+                          textAnchor="middle"
+                          fontSize={10 * markerFactor}
+                          fontWeight="700"
+                          fill="#FFFFFF"
+                        >
+                          {labelText}
+                        </text>
+                      </g>
+                    </g>
+                  )}
+                </>
+              );
+            }}
           </ZoomableSvgMap>
 
           {/* Subtle legend + hover readout */}

@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { geoInterpolate } from 'd3-geo';
-import { Layers, RotateCcw } from 'lucide-react';
+import { Crosshair, Layers, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { Lang } from '../data/i18n';
 import { RegionFilter } from '../engine/hubHelpers';
 import { getWorldFeatures } from '../utils/worldGeo';
@@ -33,16 +33,12 @@ interface WorldLeafletPinMapProps {
   className?: string;
 }
 
-interface WorldLeafletCanvasProps extends Omit<WorldLeafletPinMapProps, 'defaultStyle'> {
-  basemapStyle: WorldBasemapStyle;
-  isDark: boolean;
-  onToggleStyle: () => void;
-}
-
 const WORLD_CENTER: [number, number] = [20, 10];
 const WORLD_ZOOM = 2;
 const EUROPE_CENTER: [number, number] = [52.5, 13.5];
 const EUROPE_ZOOM = 4;
+const MIN_ZOOM = 2;
+const MAX_ZOOM = 16;
 
 const WORLD_MAX_BOUNDS: L.LatLngBoundsExpression = [
   [-82, -210],
@@ -104,11 +100,14 @@ function ringCrossesAntimeridian(ring: readonly number[][]): boolean {
   return Math.abs(ring[0][0] - ring[ring.length - 1][0]) > 180;
 }
 
+let cachedOfflineWorldFeatures: GeoJSON.FeatureCollection | null = null;
+
 /**
- * Filters antimeridian-wrapping rings out of Natural Earth 110m polygons so the
+ * Filters antimeridian-wrapping rings out of Natural Earth 50m polygons so the
  * offline-only fallback vector layer never renders horizontal streaks across Web Mercator.
  */
-function buildSafeOfflineFeatures(): GeoJSON.FeatureCollection {
+function getSafeOfflineFeatures(): GeoJSON.FeatureCollection {
+  if (cachedOfflineWorldFeatures) return cachedOfflineWorldFeatures;
   const rawFeatures = getWorldFeatures();
   const safeFeatures: GeoJSON.Feature[] = [];
 
@@ -132,21 +131,38 @@ function buildSafeOfflineFeatures(): GeoJSON.FeatureCollection {
     }
   }
 
-  return { type: 'FeatureCollection', features: safeFeatures };
+  cachedOfflineWorldFeatures = { type: 'FeatureCollection', features: safeFeatures };
+  return cachedOfflineWorldFeatures;
 }
 
 /**
- * Inner Leaflet canvas keyed by `${resetKey}-${region}` so every new round mounts
- * a guaranteed fresh CARTO tile layer and camera (identical to Round 1) with zero
- * stale zoom/prune state between rounds.
+ * Computes shortest-span Leaflet bounds between pin and target, wrapping cleanly
+ * across the antimeridian (±180°) when Pacific/Antipode pins straddle the dateline.
  */
-const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
+function computeResultBounds(
+  pinLon: number,
+  pinLat: number,
+  targetLon: number,
+  targetLat: number
+): L.LatLngBounds {
+  let adjustedPinLon = pinLon;
+  const lonDiff = targetLon - pinLon;
+  if (lonDiff > 180) {
+    adjustedPinLon += 360;
+  } else if (lonDiff < -180) {
+    adjustedPinLon -= 360;
+  }
+  return L.latLngBounds([
+    [pinLat, adjustedPinLon],
+    [targetLat, targetLon],
+  ]);
+}
+
+export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = ({
   lang,
   region = 'World',
-  basemapStyle,
-  isDark,
+  defaultStyle = 'voyager',
   allowStyleToggle = true,
-  onToggleStyle,
   showEquator = false,
   showTropics = false,
   showPrimeMeridian = false,
@@ -165,63 +181,120 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
   testId,
   className = 'h-[370px] sm:h-[460px]',
 }) => {
+  const [basemapStyle, setBasemapStyle] = useState<WorldBasemapStyle>(defaultStyle);
+  const [isDark, setIsDark] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
+  const [currentZoom, setCurrentZoom] = useState<number>(
+    region === 'Europe' ? EUROPE_ZOOM : WORLD_ZOOM
+  );
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const fallbackPaneRef = useRef<HTMLElement | null>(null);
   const fallbackLayerRef = useRef<L.GeoJSON | null>(null);
   const graticuleGroupRef = useRef<L.LayerGroup | null>(null);
   const pinGroupRef = useRef<L.FeatureGroup | null>(null);
+
   const onPickRef = useRef(onPickCoords);
   const revealedRef = useRef(revealed);
-  const lastFittedRevealKeyRef = useRef<string | null>(null);
+  const isProgrammaticMoveRef = useRef(false);
+  const userInteractedSinceFitRef = useRef(false);
+  const lastResetKeyRef = useRef<string | null>(null);
 
   onPickRef.current = onPickCoords;
   revealedRef.current = revealed;
 
-  const getDefaultView = (): { center: [number, number]; zoom: number } =>
-    region === 'Europe'
-      ? { center: EUROPE_CENTER, zoom: EUROPE_ZOOM }
-      : { center: WORLD_CENTER, zoom: WORLD_ZOOM };
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains('dark'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
 
-  // Initialize fresh Leaflet map once per round instance
+  const getDefaultView = useCallback(
+    (): { center: [number, number]; zoom: number } =>
+      region === 'Europe'
+        ? { center: EUROPE_CENTER, zoom: EUROPE_ZOOM }
+        : { center: WORLD_CENTER, zoom: WORLD_ZOOM },
+    [region]
+  );
+
+  const originLon = originCoords ? originCoords[0] : null;
+  const originLat = originCoords ? originCoords[1] : null;
+  const pinLon = pinCoords ? pinCoords[0] : null;
+  const pinLat = pinCoords ? pinCoords[1] : null;
+  const targetLon = targetCoords ? targetCoords[0] : null;
+  const targetLat = targetCoords ? targetCoords[1] : null;
+
+  const fitResultCamera = useCallback(
+    (animate = false) => {
+      const map = mapRef.current;
+      if (!map || targetLon === null || targetLat === null) return;
+
+      isProgrammaticMoveRef.current = true;
+      map.invalidateSize({ animate: false, pan: false });
+
+      if (pinLon !== null && pinLat !== null) {
+        const bounds = computeResultBounds(pinLon, pinLat, targetLon, targetLat);
+        const maxRevealZoom = region === 'Europe' ? 9 : 8;
+        map.fitBounds(bounds, {
+          padding: [58, 58],
+          maxZoom: maxRevealZoom,
+          animate,
+        });
+      } else {
+        map.setView([targetLat, targetLon], region === 'Europe' ? 6 : 5, { animate });
+      }
+      setCurrentZoom(map.getZoom());
+      window.setTimeout(() => {
+        isProgrammaticMoveRef.current = false;
+      }, 60);
+    },
+    [pinLon, pinLat, targetLon, targetLat, region]
+  );
+
+  // Initialize Leaflet map once and reuse smoothly across rounds/review clicks (instant tile cache)
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const initial =
-      region === 'Europe'
-        ? { center: EUROPE_CENTER, zoom: EUROPE_ZOOM }
-        : { center: WORLD_CENTER, zoom: WORLD_ZOOM };
+    const initial = getDefaultView();
 
     const map = L.map(containerRef.current, {
       zoomControl: false,
       attributionControl: true,
       scrollWheelZoom: true,
+      doubleClickZoom: false,
+      zoomSnap: 0.5,
+      zoomDelta: 1,
+      wheelPxPerZoomLevel: 85,
       zoomAnimation: false,
       markerZoomAnimation: false,
       fadeAnimation: false,
       worldCopyJump: true,
       maxBounds: WORLD_MAX_BOUNDS,
-      maxBoundsViscosity: 0.7,
-      minZoom: 2,
-      maxZoom: 12,
+      maxBoundsViscosity: 0.65,
+      minZoom: MIN_ZOOM,
+      maxZoom: MAX_ZOOM,
     }).setView(initial.center, initial.zoom);
 
-    // Vector landmass fallback stays strictly below opaque CARTO tiles (zIndex 190 < tilePane 200)
-    // so zoom transitions, reveal fitBounds, and offline play never flash a blank ocean box.
     const fallbackPane = map.createPane('worldFallbackPane');
     fallbackPane.style.zIndex = '190';
     fallbackPane.style.pointerEvents = 'none';
-    fallbackPaneRef.current = fallbackPane;
 
     try {
-      const fallbackLayer = L.geoJSON(buildSafeOfflineFeatures(), {
+      const darkNow =
+        typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+      const fallbackLayer = L.geoJSON(getSafeOfflineFeatures(), {
         pane: 'worldFallbackPane',
         interactive: false,
         style: {
-          color: isDark ? '#3B506B' : '#9EB3C8',
+          color: darkNow ? '#3B506B' : '#9EB3C8',
           weight: 0.8,
-          fillColor: isDark ? '#1A2940' : '#F4F6F9',
+          fillColor: darkNow ? '#1A2940' : '#F4F6F9',
           fillOpacity: 1,
         },
       }).addTo(map);
@@ -229,8 +302,6 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
     } catch {
       // Ignore fallback mesh failure if geometry is unavailable
     }
-
-    L.control.zoom({ position: 'bottomright' }).addTo(map);
 
     const graticuleGroup = L.layerGroup().addTo(map);
     const pinGroup = L.featureGroup().addTo(map);
@@ -242,9 +313,20 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
       onPickRef.current([lon, lat]);
     });
 
+    const markUserInteraction = () => {
+      if (!isProgrammaticMoveRef.current) {
+        userInteractedSinceFitRef.current = true;
+      }
+      setCurrentZoom(map.getZoom());
+    };
+
+    map.on('zoomend', markUserInteraction);
+    map.on('dragend', markUserInteraction);
+
     mapRef.current = map;
     graticuleGroupRef.current = graticuleGroup;
     pinGroupRef.current = pinGroup;
+    setCurrentZoom(map.getZoom());
 
     const resizeObs =
       typeof ResizeObserver !== 'undefined'
@@ -263,14 +345,23 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
-      fallbackPaneRef.current = null;
       fallbackLayerRef.current = null;
       graticuleGroupRef.current = null;
       pinGroupRef.current = null;
-      lastFittedRevealKeyRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Enable double-click zoom automatically once the result is revealed (disable during pin drop so double-clicks don't misfire)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (revealed) {
+      map.doubleClickZoom.enable();
+    } else {
+      map.doubleClickZoom.disable();
+    }
+  }, [revealed]);
 
   // Keep offline vector fallback colors in sync with light/dark theme
   useEffect(() => {
@@ -302,8 +393,9 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>',
       subdomains: 'abcd',
-      maxZoom: 12,
-      minZoom: 2,
+      maxZoom: MAX_ZOOM,
+      maxNativeZoom: MAX_ZOOM,
+      minZoom: MIN_ZOOM,
       keepBuffer: 4,
       updateWhenZooming: true,
       updateWhenIdle: false,
@@ -415,13 +507,26 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
     }
   }, [showEquator, showTropics, showPrimeMeridian, isDark]);
 
-  // Primitive coordinate scalars so freshly created [lon, lat] arrays never re-trigger zoom effects
-  const originLon = originCoords ? originCoords[0] : null;
-  const originLat = originCoords ? originCoords[1] : null;
-  const pinLon = pinCoords ? pinCoords[0] : null;
-  const pinLat = pinCoords ? pinCoords[1] : null;
-  const targetLon = targetCoords ? targetCoords[0] : null;
-  const targetLat = targetCoords ? targetCoords[1] : null;
+  // Reset camera cleanly when starting a new unrevealed round or changing region
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const roundKey = `${resetKey}|${region}`;
+    if (lastResetKeyRef.current === roundKey) return;
+    lastResetKeyRef.current = roundKey;
+    userInteractedSinceFitRef.current = false;
+
+    if (!revealed) {
+      const view = getDefaultView();
+      isProgrammaticMoveRef.current = true;
+      map.invalidateSize({ animate: false, pan: false });
+      map.setView(view.center, view.zoom, { animate: false });
+      setCurrentZoom(view.zoom);
+      window.setTimeout(() => {
+        isProgrammaticMoveRef.current = false;
+      }, 60);
+    }
+  }, [resetKey, region, revealed, getDefaultView]);
 
   // Draw origin marker (if any), player pin, geodesic error arc, and revealed target marker
   useEffect(() => {
@@ -511,32 +616,6 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
           className: 'spoor-station-tooltip',
         });
       }
-
-      if (pinLon !== null && pinLat !== null) {
-        const revealFitKey = `${resetKey}|${pinLon.toFixed(4)},${pinLat.toFixed(4)}|${targetLon.toFixed(4)},${targetLat.toFixed(4)}`;
-        if (lastFittedRevealKeyRef.current !== revealFitKey) {
-          const lonDelta = Math.abs(pinLon - targetLon);
-          const rafId = window.requestAnimationFrame(() => {
-            if (mapRef.current !== map) return;
-            lastFittedRevealKeyRef.current = revealFitKey;
-            map.invalidateSize({ animate: false, pan: false });
-            if (lonDelta <= 170) {
-              const bounds = L.latLngBounds([
-                [pinLat, pinLon],
-                [targetLat, targetLon],
-              ]);
-              map.fitBounds(bounds, {
-                padding: [56, 56],
-                maxZoom: region === 'Europe' ? 6 : 5,
-                animate: false,
-              });
-            } else {
-              map.setView([targetLat, targetLon], 2, { animate: false });
-            }
-          });
-          return () => window.cancelAnimationFrame(rafId);
-        }
-      }
     }
   }, [
     originLon,
@@ -549,19 +628,66 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
     targetLat,
     targetLabel,
     revealed,
-    resetKey,
     userPinColor,
     targetPinColor,
     isDark,
-    region,
   ]);
+
+  // Dedicated auto-zoom on result reveal (and post-game round review) without race cancellations
+  useEffect(() => {
+    if (!revealed || targetLon === null || targetLat === null) return;
+    userInteractedSinceFitRef.current = false;
+    fitResultCamera(false);
+
+    // Re-verify once after surrounding result UI settles, unless the user already zoomed/panned
+    const settleTimer = window.setTimeout(() => {
+      if (!userInteractedSinceFitRef.current) {
+        fitResultCamera(false);
+      }
+    }, 150);
+
+    return () => window.clearTimeout(settleTimer);
+  }, [revealed, resetKey, region, pinLon, pinLat, targetLon, targetLat, fitResultCamera]);
+
+  const handleZoomIn = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    userInteractedSinceFitRef.current = true;
+    map.invalidateSize({ animate: false, pan: false });
+    map.setZoom(Math.min(MAX_ZOOM, map.getZoom() + 1), { animate: false });
+    setCurrentZoom(map.getZoom());
+  };
+
+  const handleZoomOut = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    userInteractedSinceFitRef.current = true;
+    map.invalidateSize({ animate: false, pan: false });
+    map.setZoom(Math.max(MIN_ZOOM, map.getZoom() - 1), { animate: false });
+    setCurrentZoom(map.getZoom());
+  };
 
   const handleRecenter = () => {
     const map = mapRef.current;
     if (!map) return;
+    userInteractedSinceFitRef.current = true;
     const view = getDefaultView();
+    isProgrammaticMoveRef.current = true;
     map.invalidateSize({ animate: false, pan: false });
     map.setView(view.center, view.zoom, { animate: false });
+    setCurrentZoom(view.zoom);
+    window.setTimeout(() => {
+      isProgrammaticMoveRef.current = false;
+    }, 60);
+  };
+
+  const handleFocusResult = () => {
+    userInteractedSinceFitRef.current = false;
+    fitResultCamera(false);
+  };
+
+  const stopBubble = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
   };
 
   return (
@@ -575,14 +701,19 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
       {/* Keep containerRef className static so React never wipes Leaflet's .leaflet-container classes on re-render */}
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Top-right Map Controls (44px touch targets) */}
-      <div className="pointer-events-auto absolute top-3 right-3 z-[400] flex items-center gap-1.5">
+      {/* Top-right Map Controls (Style Toggle + Focus Result + Recenter) */}
+      <div
+        className="pointer-events-auto absolute top-3 right-3 z-[400] flex items-center gap-1.5"
+        onMouseDown={stopBubble}
+        onClick={stopBubble}
+        onDoubleClick={stopBubble}
+      >
         {allowStyleToggle && !isDark && (
           <button
             type="button"
-            onClick={onToggleStyle}
+            onClick={() => setBasemapStyle((s) => (s === 'voyager' ? 'positron' : 'voyager'))}
             title={lang === 'nl' ? 'Wissel kaartstijl' : 'Switch basemap style'}
-            className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white/95 px-3 text-xs font-semibold text-[#0F1B2D] shadow-sm transition-colors hover:bg-[#F1F4F8]"
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white/95 px-3 text-xs font-semibold text-[#0F1B2D] shadow-sm transition-colors hover:bg-[#F1F4F8]"
           >
             <Layers className="h-4 w-4 text-[#003082]" aria-hidden="true" />
             <span>
@@ -594,6 +725,17 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
                   ? 'Licht'
                   : 'Light'}
             </span>
+          </button>
+        )}
+        {revealed && targetCoords && (
+          <button
+            type="button"
+            onClick={handleFocusResult}
+            title={lang === 'nl' ? 'Zoom in op resultaat' : 'Zoom to result'}
+            aria-label={lang === 'nl' ? 'Zoom in op resultaat' : 'Zoom to result'}
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#D4DCE6] bg-white/95 text-[#003082] shadow-sm transition-colors hover:bg-[#EEF3FA] dark:border-[#334155] dark:bg-[#111B2E]/95 dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
+          >
+            <Crosshair className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
         <button
@@ -609,49 +751,49 @@ const WorldLeafletCanvas: React.FC<WorldLeafletCanvasProps> = ({
                 : 'Recenter world map'
           }
           aria-label={lang === 'nl' ? 'Kaart centreren' : 'Recenter map'}
-          className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#D4DCE6] bg-white/95 text-[#003082] shadow-sm transition-colors hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#111B2E]/95 dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
+          className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#D4DCE6] bg-white/95 text-[#003082] shadow-sm transition-colors hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#111B2E]/95 dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
         >
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
+      {/* Bottom-right Custom Accessible Zoom Buttons (replaces Leaflet <a href="#"> controls) */}
+      <div
+        className="pointer-events-auto absolute right-3 bottom-7 z-[400] flex flex-col overflow-hidden rounded-lg border border-[#CBD5E1] bg-white/95 shadow-sm dark:border-[#334155] dark:bg-[#111B2E]/95"
+        onMouseDown={stopBubble}
+        onClick={stopBubble}
+        onDoubleClick={stopBubble}
+      >
+        <button
+          type="button"
+          onClick={handleZoomIn}
+          disabled={currentZoom >= MAX_ZOOM}
+          aria-label={lang === 'nl' ? 'Inzoomen' : 'Zoom in'}
+          title={lang === 'nl' ? 'Inzoomen' : 'Zoom in'}
+          className="flex h-9 w-9 items-center justify-center border-b border-[#E2E8F0] text-[#0F1B2D] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#243247] dark:text-[#E2E8F0] dark:hover:bg-[#1E293B]"
+        >
+          <ZoomIn className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={handleZoomOut}
+          disabled={currentZoom <= MIN_ZOOM}
+          aria-label={lang === 'nl' ? 'Uitzoomen' : 'Zoom out'}
+          title={lang === 'nl' ? 'Uitzoomen' : 'Zoom out'}
+          className="flex h-9 w-9 items-center justify-center text-[#0F1B2D] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#E2E8F0] dark:hover:bg-[#1E293B]"
+        >
+          <ZoomOut className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
       {/* Subtle Label-Free Hint Bottom-Left */}
       {!revealed && !pinCoords && (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-[400] max-w-[78%] rounded-lg border border-[#D4DCE6] bg-white/92 px-3 py-1.5 text-xs font-medium text-[#334155] shadow-sm dark:border-[#334155] dark:bg-[#111B2E]/92 dark:text-[#CBD5E1]">
+        <div className="pointer-events-none absolute bottom-3 left-3 z-[400] max-w-[74%] rounded-lg border border-[#D4DCE6] bg-white/92 px-3 py-1.5 text-xs font-medium text-[#334155] shadow-sm dark:border-[#334155] dark:bg-[#111B2E]/92 dark:text-[#CBD5E1]">
           {lang === 'nl'
             ? 'Klik op de kaart om je pin te plaatsen · scroll om in te zoomen'
             : 'Click the map to drop your pin · scroll to zoom'}
         </div>
       )}
     </div>
-  );
-};
-
-export const WorldLeafletPinMap: React.FC<WorldLeafletPinMapProps> = (props) => {
-  const { defaultStyle = 'voyager', resetKey, region = 'World' } = props;
-  const [basemapStyle, setBasemapStyle] = useState<WorldBasemapStyle>(defaultStyle);
-  const [isDark, setIsDark] = useState<boolean>(
-    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
-  );
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const root = document.documentElement;
-    const sync = () => setIsDark(root.classList.contains('dark'));
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <WorldLeafletCanvas
-      key={`${resetKey}-${region}`}
-      {...props}
-      region={region}
-      basemapStyle={basemapStyle}
-      isDark={isDark}
-      onToggleStyle={() => setBasemapStyle((s) => (s === 'voyager' ? 'positron' : 'voyager'))}
-    />
   );
 };

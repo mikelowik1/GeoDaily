@@ -8,6 +8,7 @@ import {
   generateDistanceDuelRounds,
 } from '../../engine/gameLogic';
 import { getWorldFeatures } from '../../utils/worldGeo';
+import { SvgBounds, boundsFromPoints } from '../../utils/mapViewport';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { ZoomableSvgMap } from '../ZoomableSvgMap';
 import { playMiss, playSuccess } from '../../utils/sound';
@@ -108,6 +109,24 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
         : '',
     [picked, current, projection]
   );
+
+  const revealBounds = useMemo<SvgBounds | null>(() => {
+    if (!picked || !current) return null;
+    const samplePts: Array<[number, number] | null> = [anchorPt, cityAPt, cityBPt];
+    const interpA = geoInterpolate(
+      [current.anchor.lon, current.anchor.lat],
+      [current.cityA.lon, current.cityA.lat]
+    );
+    const interpB = geoInterpolate(
+      [current.anchor.lon, current.anchor.lat],
+      [current.cityB.lon, current.cityB.lat]
+    );
+    for (let i = 1; i < 12; i++) {
+      samplePts.push(projection(interpA(i / 12)));
+      samplePts.push(projection(interpB(i / 12)));
+    }
+    return boundsFromPoints(samplePts, 28);
+  }, [picked, current, anchorPt, cityAPt, cityBPt, projection]);
 
   const score = outcomes.filter(Boolean).length * 125;
   const maxScore = rounds.length * 125;
@@ -354,13 +373,52 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
             svgClassName="h-[260px] w-full sm:h-[340px]"
             ariaLabel="Distance duel world map"
             lang={lang}
-            maxScale={10}
+            maxScale={12}
             enableDoubleClickZoom
             resetKey={`${seed}-${region}-${roundIdx}`}
+            focusBounds={picked ? revealBounds : null}
+            focusKey={picked ? `${seed}-${region}-${roundIdx}-${picked}` : null}
+            focusPadding={56}
+            focusMaxScale={6.5}
+            focusLabel={lang === 'nl' ? 'Zoom in op steden' : 'Zoom to cities'}
             testId="distanceduel-map"
           >
             {({ scale }) => {
               const markerFactor = 1 / Math.pow(scale, 0.75);
+              const cityAName = lang === 'nl' ? current.cityA.nameNl : current.cityA.nameEn;
+              const cityBName = lang === 'nl' ? current.cityB.nameNl : current.cityB.nameEn;
+              const renderTag = (text: string, bg: string) => {
+                const w = Math.max(40, text.length * 5.8 + 12) * markerFactor;
+                const h = 16 * markerFactor;
+                return (
+                  <g
+                    transform={`translate(0, ${-16 * markerFactor})`}
+                    className="pointer-events-none"
+                  >
+                    <rect
+                      x={-w / 2}
+                      y={-h / 2}
+                      width={w}
+                      height={h}
+                      rx={4 * markerFactor}
+                      fill={bg}
+                      fillOpacity="0.93"
+                      stroke="#FFFFFF"
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth={0.9}
+                    />
+                    <text
+                      y={2.8 * markerFactor}
+                      textAnchor="middle"
+                      fontSize={8.8 * markerFactor}
+                      fontWeight="700"
+                      fill="#FFFFFF"
+                    >
+                      {text}
+                    </text>
+                  </g>
+                );
+              };
               return (
                 <>
                   {mapPaths.map((p) => (
@@ -413,6 +471,7 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                         vectorEffect="non-scaling-stroke"
                         strokeWidth={2}
                       />
+                      {picked && renderTag(anchorName, '#003082')}
                     </g>
                   )}
 
@@ -435,6 +494,10 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                       >
                         A
                       </text>
+                      {renderTag(
+                        cityAName,
+                        current.closer === 'A' ? goodColor : '#475569'
+                      )}
                     </g>
                   )}
                   {picked && cityBPt && (
@@ -455,6 +518,10 @@ export const DistanceDuelGame: React.FC<DistanceDuelGameProps> = ({
                       >
                         B
                       </text>
+                      {renderTag(
+                        cityBName,
+                        current.closer === 'B' ? goodColor : '#475569'
+                      )}
                     </g>
                   )}
                 </>

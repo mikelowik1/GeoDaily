@@ -42,7 +42,8 @@ import {
   matchesSpecificCountry,
   saveTypingBestIfImproved,
 } from '../engine/typingQuizLogic';
-import { getWorldFeatures } from '../utils/worldGeo';
+import { getMainlandSilhouetteFeature, getWorldFeatures } from '../utils/worldGeo';
+import { SvgBounds, boundsFromPoints } from '../utils/mapViewport';
 import { ZoomableSvgMap } from './ZoomableSvgMap';
 import { SvgFlag } from './SvgFlag';
 import { playSuccess, playTick } from '../utils/sound';
@@ -262,16 +263,8 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
     setInputValue('');
   };
 
-  // Map projection & features
+  // Map projection & precomputed 50m SVG paths (prevents recomputing 240+ polygons per zoom/pan frame)
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
-  const { projection, pathGen } = useMemo(() => {
-    const cfg = SCOPE_PROJECTION_CONFIG[scope];
-    const proj = geoNaturalEarth1()
-      .center(cfg.center)
-      .scale(cfg.scale)
-      .translate(cfg.translate);
-    return { projection: proj, pathGen: geoPath(proj) };
-  }, [scope]);
 
   const poolByNumeric = useMemo(() => {
     const map = new Map<string, WorldQuizCountry>();
@@ -285,6 +278,67 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
     () => pool.filter((c) => c.microstate),
     [pool]
   );
+
+  const { projection, pathGen, renderedPaths, renderedMicrostates } = useMemo(() => {
+    const cfg = SCOPE_PROJECTION_CONFIG[scope];
+    const proj = geoNaturalEarth1()
+      .center(cfg.center)
+      .scale(cfg.scale)
+      .translate(cfg.translate);
+    const pg = geoPath(proj);
+
+    const paths = worldFeatures
+      .map((feat) => {
+        const d = pg(feat);
+        if (!d) return null;
+        return {
+          featureKey: feat.featureKey,
+          isoNumeric: feat.isoNumeric,
+          d,
+        };
+      })
+      .filter((item): item is { featureKey: string; isoNumeric: string; d: string } => item !== null);
+
+    const microstates = microstatesInPool
+      .map((c) => {
+        const pt = proj([c.lon, c.lat]);
+        if (!pt) return null;
+        return { country: c, x: pt[0], y: pt[1] };
+      })
+      .filter((m): m is { country: WorldQuizCountry; x: number; y: number } => m !== null);
+
+    return {
+      projection: proj,
+      pathGen: pg,
+      renderedPaths: paths,
+      renderedMicrostates: microstates,
+    };
+  }, [worldFeatures, scope, microstatesInPool]);
+
+  const activePromptBounds = useMemo<SvgBounds | null>(() => {
+    if (!activePromptCountry || finished) return null;
+    const feat = worldFeatures.find(
+      (f) => f.isoNumeric === activePromptCountry.isoNumeric.padStart(3, '0')
+    );
+    if (feat) {
+      const mainland = getMainlandSilhouetteFeature(feat, activePromptCountry.iso2);
+      const [[x0, y0], [x1, y1]] = pathGen.bounds(mainland);
+      if (
+        Number.isFinite(x0) &&
+        Number.isFinite(y0) &&
+        Number.isFinite(x1) &&
+        Number.isFinite(y1)
+      ) {
+        return {
+          minX: Math.max(0, Math.min(MAP_WIDTH, x0)),
+          minY: Math.max(0, Math.min(MAP_HEIGHT, y0)),
+          maxX: Math.max(0, Math.min(MAP_WIDTH, x1)),
+          maxY: Math.max(0, Math.min(MAP_HEIGHT, y1)),
+        };
+      }
+    }
+    return boundsFromPoints([projection([activePromptCountry.lon, activePromptCountry.lat])], 16);
+  }, [activePromptCountry, finished, worldFeatures, pathGen, projection]);
 
   // Grouped checklist by continent
   const groupedChecklist = useMemo(() => {
@@ -958,15 +1012,25 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
                 : `Interactive map for ${CONTINENT_LABELS[scope].en}`
             }
             lang={lang}
+            maxScale={14}
+            enableDoubleClickZoom
             resetKey={scope}
+            focusBounds={activePromptBounds}
+            focusPadding={64}
+            focusMaxScale={7}
+            focusLabel={
+              activePromptCountry
+                ? lang === 'nl'
+                  ? `Zoom in op ${activePromptCountry.nameNl}`
+                  : `Zoom to ${activePromptCountry.nameEn}`
+                : undefined
+            }
             testId="typing-quiz-map"
           >
             {({ scale }) => (
               <g>
-                {worldFeatures.map((feat) => {
-                  const d = pathGen(feat);
-                  if (!d) return null;
-                  const c = poolByNumeric.get(feat.isoNumeric);
+                {renderedPaths.map(({ featureKey, isoNumeric, d }) => {
+                  const c = poolByNumeric.get(isoNumeric);
                   const inScope = Boolean(c);
                   const isFound = c ? foundSet.has(c.iso2) : false;
                   const isActiveTarget =
@@ -989,7 +1053,7 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
 
                   return (
                     <path
-                      key={feat.featureKey}
+                      key={featureKey}
                       d={d}
                       fill={customFill}
                       fillOpacity={inScope ? 1 : 0.55}
@@ -1014,9 +1078,7 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
                 })}
 
                 {/* Microstate markers so small nations (Vatican, Monaco, Singapore, Maldives, islands) stay crisp and visible */}
-                {microstatesInPool.map((c) => {
-                  const pt = projection([c.lon, c.lat]);
-                  if (!pt) return null;
+                {renderedMicrostates.map(({ country: c, x, y }) => {
                   const isFound = foundSet.has(c.iso2);
                   const isActiveTarget = activePromptCountry?.iso2 === c.iso2 && !finished;
                   const isMissed = gaveUp && !isFound;
@@ -1032,8 +1094,8 @@ export const TypingQuizPractice: React.FC<TypingQuizPracticeProps> = ({
                   return (
                     <circle
                       key={`ms-${c.iso2}`}
-                      cx={pt[0]}
-                      cy={pt[1]}
+                      cx={x}
+                      cy={y}
                       r={r}
                       fill={customFill}
                       vectorEffect="non-scaling-stroke"

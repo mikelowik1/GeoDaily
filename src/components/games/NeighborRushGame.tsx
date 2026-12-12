@@ -15,7 +15,13 @@ import {
   generateNeighborRushPuzzle,
   scoreNeighborRush,
 } from '../../engine/gameLogic';
-import { getWorldFeatures, hasCountryPolygon } from '../../utils/worldGeo';
+import type { Feature, FeatureCollection, Geometry } from 'geojson';
+import {
+  getMainlandSilhouetteFeature,
+  getWorldFeatures,
+  hasCountryPolygon,
+} from '../../utils/worldGeo';
+import { SvgBounds, boundsFromPoints } from '../../utils/mapViewport';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
 import { SvgFlag } from '../SvgFlag';
@@ -72,14 +78,58 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
 
   const worldFeatures = useMemo(() => getWorldFeatures(), []);
 
-  // Auto-frame map centered cleanly on the target country and its surrounding region
-  const { mapPaths, microstateMarkers } = useMemo(() => {
-    const scale = puzzle.target.continent === 'Europe' ? 760 : 460;
-    const proj = geoNaturalEarth1()
-      .rotate([-puzzle.target.lon, 0])
-      .center([0, puzzle.target.lat])
-      .scale(scale)
-      .translate([340, 185]);
+  // Auto-frame map cleanly using fitExtent on the target country and all its bordering neighbors
+  const { mapPaths, microstateMarkers, resultBounds } = useMemo(() => {
+    const featureByNumeric = new Map(worldFeatures.map((f) => [f.isoNumeric, f]));
+    const neighborhoodIsos = Array.from(new Set([puzzle.target.iso2, ...puzzle.neighbors]));
+    const neighborhoodFeatures: Feature<Geometry>[] = [];
+
+    for (const iso of neighborhoodIsos) {
+      const c = COUNTRY_BY_ISO2.get(iso);
+      if (!c) continue;
+      const feat = featureByNumeric.get(c.isoNumeric);
+      if (feat) {
+        neighborhoodFeatures.push(getMainlandSilhouetteFeature(feat, c.iso2));
+      } else {
+        neighborhoodFeatures.push({
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'Point', coordinates: [c.lon, c.lat] },
+        });
+      }
+    }
+
+    const neighborhoodCollection: FeatureCollection<Geometry> = {
+      type: 'FeatureCollection',
+      features: neighborhoodFeatures,
+    };
+
+    const proj = geoNaturalEarth1().rotate([-puzzle.target.lon, 0]);
+    if (neighborhoodFeatures.length > 0) {
+      proj.fitExtent(
+        [
+          [56, 44],
+          [624, 326],
+        ],
+        neighborhoodCollection
+      );
+      const rawScale = proj.scale();
+      const clampedScale = Math.min(920, Math.max(165, rawScale));
+      if (Math.abs(clampedScale - rawScale) > 0.5) {
+        const [tx, ty] = proj.translate();
+        const ratio = clampedScale / rawScale;
+        proj
+          .scale(clampedScale)
+          .translate([340 + (tx - 340) * ratio, 185 + (ty - 185) * ratio]);
+      }
+    } else {
+      const fallbackScale = puzzle.target.continent === 'Europe' ? 760 : 460;
+      proj
+        .center([0, puzzle.target.lat])
+        .scale(fallbackScale)
+        .translate([340, 185]);
+    }
+
     const pathGen = geoPath(proj);
     const markers = COUNTRIES.filter(
       (c) =>
@@ -92,6 +142,28 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
         return { country, x: pt[0], y: pt[1] };
       })
       .filter((m): m is { country: CountryData; x: number; y: number } => m !== null);
+
+    let computedBounds: SvgBounds | null = null;
+    if (neighborhoodFeatures.length > 0) {
+      const [[x0, y0], [x1, y1]] = pathGen.bounds(neighborhoodCollection);
+      if (
+        Number.isFinite(x0) &&
+        Number.isFinite(y0) &&
+        Number.isFinite(x1) &&
+        Number.isFinite(y1)
+      ) {
+        computedBounds = {
+          minX: Math.max(0, Math.min(680, x0)),
+          minY: Math.max(0, Math.min(370, y0)),
+          maxX: Math.max(0, Math.min(680, x1)),
+          maxY: Math.max(0, Math.min(370, y1)),
+        };
+      }
+    }
+    if (!computedBounds) {
+      computedBounds = boundsFromPoints([proj([puzzle.target.lon, puzzle.target.lat])], 32);
+    }
+
     return {
       mapPaths: worldFeatures.map((f) => ({
         feature: f,
@@ -99,8 +171,9 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
         country: COUNTRY_BY_NUMERIC.get(f.isoNumeric),
       })),
       microstateMarkers: markers,
+      resultBounds: computedBounds,
     };
-  }, [worldFeatures, puzzle.target]);
+  }, [worldFeatures, puzzle.target, puzzle.neighbors]);
 
   const guessedSet = useMemo(
     () => new Set([puzzle.target.iso2, ...foundIso2s, ...wrongIso2s]),
@@ -258,8 +331,14 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
             svgClassName="h-[300px] w-full sm:h-[370px]"
             ariaLabel={`Neighbor rush map centered on ${targetName}`}
             lang={lang}
-            maxScale={10}
+            maxScale={14}
             resetKey={`${seed}-${region}`}
+            focusBounds={done ? resultBounds : null}
+            focusKey={done ? `${seed}-${region}-done` : null}
+            focusPadding={44}
+            focusMaxScale={4.5}
+            focusLabel={lang === 'nl' ? 'Zoom in op buurlanden' : 'Zoom to borders'}
+            enableDoubleClickZoom={done}
             testId="neighborrush-map"
           >
             {({ scale, shouldSuppressClick }) => (

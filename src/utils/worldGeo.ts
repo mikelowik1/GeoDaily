@@ -208,6 +208,13 @@ export interface ContextMapPath {
   d: string;
 }
 
+export interface ContextMapBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
 /**
  * Builds a zoomed-out regional context map centered on the country so players can
  * see its true surrounding neighbors, coastline, and geographic location after solving.
@@ -218,7 +225,11 @@ export function buildCountryContextMap(
   allFeatures: CountryGeoFeature[],
   width = 400,
   height = 320
-): { paths: ContextMapPath[]; centerPoint: [number, number] | null } {
+): {
+  paths: ContextMapPath[];
+  centerPoint: [number, number] | null;
+  targetBounds: ContextMapBounds | null;
+} {
   const [rawLon, rawLat] = geoCentroid(targetFeature);
   const centerLon = Number.isFinite(rawLon) ? rawLon : 0;
   const centerLat = Number.isFinite(rawLat) ? rawLat : 0;
@@ -233,17 +244,17 @@ export function buildCountryContextMap(
       targetFeature
     );
 
-  // Zoom out ~2.7x from the silhouette so surrounding countries & seas clearly frame it,
+  // Zoom out ~2.75x from the silhouette so surrounding countries & seas clearly frame it,
   // while clamping microstates so nearby land remains recognizable.
   const contextScale = Math.max(190, Math.min(2400, fitted.scale() / 2.75));
   const contextProj = geoAzimuthalEqualArea()
     .rotate([-centerLon, -centerLat])
-    .clipAngle(88)
+    .clipAngle(89)
     .scale(contextScale)
     .translate([width / 2, height / 2])
     .clipExtent([
-      [-24, -24],
-      [width + 24, height + 24],
+      [-width * 0.6, -height * 0.6],
+      [width * 1.6, height * 1.6],
     ]);
 
   const pathGen = geoPath(contextProj);
@@ -263,8 +274,33 @@ export function buildCountryContextMap(
   }
 
   const projectedCenter = contextProj([centerLon, centerLat]);
+  const rawBounds = pathGen.bounds(targetFeature);
+  let targetBounds: ContextMapBounds | null = null;
+  if (
+    Number.isFinite(rawBounds[0][0]) &&
+    Number.isFinite(rawBounds[0][1]) &&
+    Number.isFinite(rawBounds[1][0]) &&
+    Number.isFinite(rawBounds[1][1])
+  ) {
+    targetBounds = {
+      minX: Math.max(0, Math.min(width, rawBounds[0][0])),
+      minY: Math.max(0, Math.min(height, rawBounds[0][1])),
+      maxX: Math.max(0, Math.min(width, rawBounds[1][0])),
+      maxY: Math.max(0, Math.min(height, rawBounds[1][1])),
+    };
+  } else if (projectedCenter) {
+    targetBounds = {
+      minX: projectedCenter[0] - 12,
+      minY: projectedCenter[1] - 12,
+      maxX: projectedCenter[0] + 12,
+      maxY: projectedCenter[1] + 12,
+    };
+  }
+
   return {
     paths,
     centerPoint: projectedCenter ? [projectedCenter[0], projectedCenter[1]] : null,
+    targetBounds,
   };
 }
+
