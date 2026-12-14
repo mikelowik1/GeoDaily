@@ -1,4 +1,4 @@
-import { GAMES_CATALOG, GameId } from '../data/i18n';
+import { GAMES_CATALOG, GameId, Lang, getGameName } from '../data/i18n';
 import { createSeededRng, shuffleSeeded } from './geoMath';
 import { RegionFilter } from './hubHelpers';
 
@@ -7,6 +7,7 @@ export type MultiplayerMode = 'async' | 'live';
 // All 20 games are supported in Friends challenges, Party Mix & Custom Playlists
 export type MultiplayerGameId = GameId;
 
+// IMPORTANT: Preserve existing index order (0..19) for compact v3/v4 URL token compatibility
 export const MULTIPLAYER_GAME_IDS: readonly MultiplayerGameId[] = [
   'spoordle',
   'landmarks',
@@ -44,6 +45,17 @@ export const LIVE_SINGLE_ROUND_GAME_IDS: readonly MultiplayerGameId[] = [
   'climatedetective',
   'coordduel',
 ];
+
+const CHALLENGE_COLOR_PALETTE = [
+  '#003082',
+  '#0D9488',
+  '#D97706',
+  '#BE123C',
+  '#4F46E5',
+  '#047857',
+] as const;
+
+export const MAX_GROUP_CHAIN_ENTRIES = 8;
 
 export type MatchGameSelection = GameId | 'party_mix';
 export type MatchStatus = 'waiting' | 'active' | 'finished';
@@ -154,28 +166,73 @@ export function buildMatchRounds(seed: string, config: MatchConfig): MatchRoundD
 }
 
 // ---------------------------------------------------------------------------
-// 100% STATIC URL-ENCODED FRIEND CHALLENGES (ALL 18 GAMES + PARTY MIX)
+// SHARED PARTICIPANT ENTRIES (1-ON-1 DUELS & GROUP LEADERBOARD CHAINS <= 8)
 // ---------------------------------------------------------------------------
 
-export interface StaticChallengeRoundSpec {
-  gameId: GameId;
-  seed: string;
+export interface ChallengeParticipantEntry {
+  name: string;
+  color: string;
+  score: number;
+  maxScore: number;
+  roundScores?: number[];
 }
 
-export interface StaticFriendChallenge {
-  v: 1;
-  seed: string;
-  gameSelection: MatchGameSelection;
-  roundCount: 1 | 3 | 5;
-  region: RegionFilter;
-  hardMode?: boolean;
-  exactSeed?: boolean;
+export function getChallengeEntries(item: {
   hostName: string;
   hostColor: string;
   hostScore?: number;
   hostMaxScore?: number;
   hostRoundScores?: number[];
+  entries?: ChallengeParticipantEntry[];
+}): ChallengeParticipantEntry[] {
+  if (Array.isArray(item.entries) && item.entries.length > 0) {
+    return item.entries.slice(0, MAX_GROUP_CHAIN_ENTRIES);
+  }
+  if (typeof item.hostScore === 'number' && Number.isFinite(item.hostScore)) {
+    return [
+      {
+        name: item.hostName || 'Vriend',
+        color: item.hostColor || '#003082',
+        score: item.hostScore,
+        maxScore:
+          typeof item.hostMaxScore === 'number' && item.hostMaxScore > 0
+            ? item.hostMaxScore
+            : Math.max(1000, item.hostScore),
+        roundScores: item.hostRoundScores,
+      },
+    ];
+  }
+  return [];
 }
+
+/**
+ * Appends a player's score to a group leaderboard chain, deduplicating by normalized
+ * display name (keeping the newer/higher attempt), sorting descending, and capping at 8 players.
+ */
+export function appendChallengeEntry(
+  existing: ChallengeParticipantEntry[],
+  next: ChallengeParticipantEntry,
+  maxEntries = MAX_GROUP_CHAIN_ENTRIES
+): ChallengeParticipantEntry[] {
+  const cleanName = (next.name.trim() || 'Explorer').slice(0, 24);
+  const key = cleanName.toLowerCase();
+  const sanitizedNext: ChallengeParticipantEntry = {
+    name: cleanName,
+    color: next.color || '#003082',
+    score: Math.max(0, Math.round(next.score)),
+    maxScore: Math.max(1, Math.round(next.maxScore)),
+    roundScores: next.roundScores?.map((s) => Math.max(0, Math.round(s))),
+  };
+
+  const filtered = existing.filter((e) => e.name.trim().toLowerCase() !== key);
+  const combined = [...filtered, sanitizedNext];
+  combined.sort((a, b) => b.score - a.score);
+  return combined.slice(0, maxEntries);
+}
+
+// ---------------------------------------------------------------------------
+// COMPACT BASE64URL ENCODING HELPERS
+// ---------------------------------------------------------------------------
 
 function toBase64Url(json: string): string {
   const bytes = new TextEncoder().encode(json);
@@ -199,53 +256,245 @@ function fromBase64Url(token: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function encodeStaticChallenge(challenge: StaticFriendChallenge): string {
-  const compact = {
-    v: 1,
-    s: challenge.seed.slice(0, 48),
-    g: challenge.gameSelection,
-    n: challenge.roundCount,
-    r: challenge.region,
-    hm: challenge.hardMode ? 1 : undefined,
-    es: challenge.exactSeed ? 1 : undefined,
-    h: challenge.hostName.slice(0, 24),
-    c: challenge.hostColor,
-    sc: typeof challenge.hostScore === 'number' ? challenge.hostScore : undefined,
-    mx: typeof challenge.hostMaxScore === 'number' ? challenge.hostMaxScore : undefined,
-    rs: Array.isArray(challenge.hostRoundScores) ? challenge.hostRoundScores : undefined,
+function encodeColorCompact(hex: string): number | string {
+  const upper = hex.trim().toUpperCase();
+  const idx = CHALLENGE_COLOR_PALETTE.findIndex((c) => c.toUpperCase() === upper);
+  return idx >= 0 ? idx : hex.slice(0, 9);
+}
+
+function decodeColorCompact(val: unknown): string {
+  if (typeof val === 'number' && val >= 0 && val < CHALLENGE_COLOR_PALETTE.length) {
+    return CHALLENGE_COLOR_PALETTE[val];
+  }
+  if (typeof val === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(val.trim())) {
+    return val.trim();
+  }
+  return '#003082';
+}
+
+function encodeRegionCompact(region: RegionFilter): 'W' | 'E' | 'N' {
+  if (region === 'Europe') return 'E';
+  if (region === 'Netherlands') return 'N';
+  return 'W';
+}
+
+function decodeRegionCompact(val: unknown): RegionFilter {
+  if (val === 'E' || val === 'Europe') return 'Europe';
+  if (val === 'N' || val === 'Netherlands') return 'Netherlands';
+  return 'World';
+}
+
+function encodeGameCompact(sel: MatchGameSelection): number | string {
+  if (sel === 'party_mix') return 'P';
+  const idx = MULTIPLAYER_GAME_IDS.indexOf(sel);
+  return idx >= 0 ? idx : sel;
+}
+
+function decodeGameCompact(val: unknown): MatchGameSelection | null {
+  if (val === 'P' || val === 'party_mix') return 'party_mix';
+  if (typeof val === 'number' && Number.isInteger(val) && val >= 0 && val < MULTIPLAYER_GAME_IDS.length) {
+    return MULTIPLAYER_GAME_IDS[val];
+  }
+  if (typeof val === 'string' && GAMES_CATALOG.some((g) => g.id === val)) {
+    return val as GameId;
+  }
+  return null;
+}
+
+function encodeEntriesCompact(
+  entries: ChallengeParticipantEntry[],
+  hostName: string,
+  hostColor: string,
+  omitSingleRoundScores: boolean
+): unknown {
+  if (entries.length === 0) {
+    return [hostName.slice(0, 24), encodeColorCompact(hostColor)];
+  }
+  return entries.slice(0, MAX_GROUP_CHAIN_ENTRIES).map((e) => {
+    const includeRounds =
+      Array.isArray(e.roundScores) &&
+      e.roundScores.length > 0 &&
+      !(omitSingleRoundScores && e.roundScores.length === 1);
+    return includeRounds
+      ? [e.name.slice(0, 24), encodeColorCompact(e.color), e.score, e.maxScore, e.roundScores]
+      : [e.name.slice(0, 24), encodeColorCompact(e.color), e.score, e.maxScore];
+  });
+}
+
+function decodeEntriesCompact(
+  rawField: unknown,
+  singleRoundScoreFallback: boolean
+): {
+  hostName: string;
+  hostColor: string;
+  entries: ChallengeParticipantEntry[];
+} {
+  if (!Array.isArray(rawField) || rawField.length === 0) {
+    return { hostName: 'Vriend', hostColor: '#003082', entries: [] };
+  }
+
+  // Unplayed host tuple: [hostName, colorCode]
+  if (typeof rawField[0] === 'string') {
+    const hostName = rawField[0].trim().slice(0, 24) || 'Vriend';
+    const hostColor = decodeColorCompact(rawField[1]);
+    return { hostName, hostColor, entries: [] };
+  }
+
+  // Played participant tuples: [[name, colorCode, score, maxScore, roundScores?], ...]
+  const entries: ChallengeParticipantEntry[] = [];
+  for (const item of rawField) {
+    if (!Array.isArray(item) || typeof item[0] !== 'string') continue;
+    const score = typeof item[2] === 'number' && Number.isFinite(item[2]) ? Math.round(item[2]) : null;
+    if (score === null) continue;
+    const maxScore =
+      typeof item[3] === 'number' && Number.isFinite(item[3]) && item[3] > 0
+        ? Math.round(item[3])
+        : Math.max(1000, score);
+    const roundScores = Array.isArray(item[4])
+      ? item[4].filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
+      : singleRoundScoreFallback
+        ? [score]
+        : undefined;
+    entries.push({
+      name: item[0].trim().slice(0, 24) || 'Vriend',
+      color: decodeColorCompact(item[1]),
+      score,
+      maxScore,
+      roundScores,
+    });
+    if (entries.length >= MAX_GROUP_CHAIN_ENTRIES) break;
+  }
+
+  const primary = entries[0];
+  return {
+    hostName: primary?.name ?? 'Vriend',
+    hostColor: primary?.color ?? '#003082',
+    entries,
   };
+}
+
+// ---------------------------------------------------------------------------
+// 100% STATIC URL-ENCODED FRIEND CHALLENGES (ALL 20 GAMES + PARTY MIX)
+// Compact v3 codec (?c=...) + full legacy v1 (?challenge=...) decode support
+// ---------------------------------------------------------------------------
+
+export interface StaticChallengeRoundSpec {
+  gameId: GameId;
+  seed: string;
+}
+
+export interface StaticFriendChallenge {
+  v: 1 | 3;
+  seed: string;
+  gameSelection: MatchGameSelection;
+  roundCount: 1 | 3 | 5;
+  region: RegionFilter;
+  hardMode?: boolean;
+  exactSeed?: boolean;
+  hostName: string;
+  hostColor: string;
+  hostScore?: number;
+  hostMaxScore?: number;
+  hostRoundScores?: number[];
+  /** Optional ranked leaderboard entries for group chains (1 entry = 1v1 duel, 2..8 = group chain). */
+  entries?: ChallengeParticipantEntry[];
+}
+
+export function encodeStaticChallenge(challenge: StaticFriendChallenge): string {
+  const entries = getChallengeEntries(challenge);
+  const flags = (challenge.hardMode ? 1 : 0) | (challenge.exactSeed ? 2 : 0);
+  const compact = [
+    3,
+    challenge.seed.slice(0, 48),
+    encodeGameCompact(challenge.gameSelection),
+    challenge.roundCount,
+    encodeRegionCompact(challenge.region),
+    flags,
+    encodeEntriesCompact(entries, challenge.hostName, challenge.hostColor, challenge.roundCount === 1),
+  ];
   return toBase64Url(JSON.stringify(compact));
 }
 
 export function decodeStaticChallenge(token: string): StaticFriendChallenge | null {
   try {
-    const raw = JSON.parse(fromBase64Url(token.trim())) as Record<string, unknown>;
-    if (!raw || raw.v !== 1 || typeof raw.s !== 'string' || typeof raw.g !== 'string') {
+    const raw = JSON.parse(fromBase64Url(token.trim())) as unknown;
+
+    // Compact v3 positional array format
+    if (Array.isArray(raw) && raw[0] === 3) {
+      if (typeof raw[1] !== 'string' || !raw[1].trim()) return null;
+      const gameSelection = decodeGameCompact(raw[2]);
+      if (!gameSelection) return null;
+      const roundCount: 1 | 3 | 5 = raw[3] === 1 || raw[3] === 3 || raw[3] === 5 ? raw[3] : 3;
+      const region = decodeRegionCompact(raw[4]);
+      const flags = typeof raw[5] === 'number' ? raw[5] : 0;
+      const hardMode = (flags & 1) !== 0 ? true : undefined;
+      const exactSeed = (flags & 2) !== 0 ? true : undefined;
+
+      const { hostName, hostColor, entries } = decodeEntriesCompact(raw[6], roundCount === 1);
+      const top = entries[0];
+
+      return {
+        v: 3,
+        seed: raw[1].slice(0, 48),
+        gameSelection,
+        roundCount,
+        region,
+        hardMode,
+        exactSeed,
+        hostName,
+        hostColor,
+        hostScore: top?.score,
+        hostMaxScore: top?.maxScore,
+        hostRoundScores: top?.roundScores,
+        entries: entries.length > 0 ? entries : undefined,
+      };
+    }
+
+    // Legacy v1 object format (100% backwards compatible)
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const obj = raw as Record<string, unknown>;
+    if (obj.v !== 1 || typeof obj.s !== 'string' || typeof obj.g !== 'string') {
       return null;
     }
     const validSelection =
-      raw.g === 'party_mix' || GAMES_CATALOG.some((g) => g.id === raw.g);
+      obj.g === 'party_mix' || GAMES_CATALOG.some((g) => g.id === obj.g);
     if (!validSelection) return null;
 
-    const roundCount = raw.n === 1 || raw.n === 3 || raw.n === 5 ? raw.n : 3;
-    const region: RegionFilter =
-      raw.r === 'Europe' || raw.r === 'Netherlands' ? raw.r : 'World';
+    const roundCount = obj.n === 1 || obj.n === 3 || obj.n === 5 ? obj.n : 3;
+    const region = decodeRegionCompact(obj.r);
+    const hostName = typeof obj.h === 'string' && obj.h.trim() ? obj.h.trim().slice(0, 24) : 'Vriend';
+    const hostColor = typeof obj.c === 'string' ? obj.c : '#003082';
+    const hostScore = typeof obj.sc === 'number' && Number.isFinite(obj.sc) ? obj.sc : undefined;
+    const hostMaxScore = typeof obj.mx === 'number' && Number.isFinite(obj.mx) ? obj.mx : undefined;
+    const hostRoundScores = Array.isArray(obj.rs)
+      ? obj.rs.filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
+      : undefined;
 
     return {
       v: 1,
-      seed: raw.s.slice(0, 48),
-      gameSelection: raw.g as MatchGameSelection,
+      seed: obj.s.slice(0, 48),
+      gameSelection: obj.g as MatchGameSelection,
       roundCount,
       region,
-      hardMode: raw.hm === 1 || raw.hm === true ? true : undefined,
-      exactSeed: raw.es === 1 || raw.es === true ? true : undefined,
-      hostName: typeof raw.h === 'string' && raw.h.trim() ? raw.h.trim().slice(0, 24) : 'Vriend',
-      hostColor: typeof raw.c === 'string' ? raw.c : '#003082',
-      hostScore: typeof raw.sc === 'number' && Number.isFinite(raw.sc) ? raw.sc : undefined,
-      hostMaxScore: typeof raw.mx === 'number' && Number.isFinite(raw.mx) ? raw.mx : undefined,
-      hostRoundScores: Array.isArray(raw.rs)
-        ? raw.rs.filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
-        : undefined,
+      hardMode: obj.hm === 1 || obj.hm === true ? true : undefined,
+      exactSeed: obj.es === 1 || obj.es === true ? true : undefined,
+      hostName,
+      hostColor,
+      hostScore,
+      hostMaxScore,
+      hostRoundScores,
+      entries:
+        typeof hostScore === 'number'
+          ? [
+              {
+                name: hostName,
+                color: hostColor,
+                score: hostScore,
+                maxScore: hostMaxScore ?? Math.max(1000, hostScore),
+                roundScores: hostRoundScores,
+              },
+            ]
+          : undefined,
     };
   } catch {
     return null;
@@ -281,25 +530,29 @@ export function buildStaticChallengeUrl(
 ): string {
   const token = encodeStaticChallenge(challenge);
   const base = origin.replace(/\/+$/, '');
-  return `${base}/vrienden?challenge=${encodeURIComponent(token)}`;
+  return `${base}/?c=${encodeURIComponent(token)}`;
 }
 
 // ---------------------------------------------------------------------------
 // 100% STATIC URL-ENCODED CUSTOM MULTI-GAME PLAYLISTS (2..10 GAMES)
+// Compact v4 codec (?p=...) + full legacy v2 (?playlist=...) decode support
 // ---------------------------------------------------------------------------
 
 export interface CustomPlaylistChallenge {
-  v: 2;
+  v: 2 | 4;
   title: string;
   seed: string;
   games: GameId[];
   region: RegionFilter;
   hardMode: boolean;
+  /** When true, every game in the playlist uses `seed` verbatim (e.g. exact-date Mini Daily 5). */
+  exactSeed?: boolean;
   hostName: string;
   hostColor: string;
   hostScore?: number;
   hostMaxScore?: number;
   hostRoundScores?: number[];
+  entries?: ChallengeParticipantEntry[];
 }
 
 export interface PlaylistPreset {
@@ -360,56 +613,117 @@ export function encodeCustomPlaylist(playlist: CustomPlaylistChallenge): string 
   const validGames = playlist.games
     .filter((gid) => GAMES_CATALOG.some((g) => g.id === gid))
     .slice(0, 10);
-  const compact = {
-    v: 2,
-    t: playlist.title.trim().slice(0, 48),
-    s: playlist.seed.slice(0, 32),
-    gs: validGames,
-    r: playlist.region,
-    hm: playlist.hardMode ? 1 : 0,
-    h: playlist.hostName.slice(0, 24),
-    c: playlist.hostColor,
-    sc: typeof playlist.hostScore === 'number' ? playlist.hostScore : undefined,
-    mx: typeof playlist.hostMaxScore === 'number' ? playlist.hostMaxScore : undefined,
-    rs: Array.isArray(playlist.hostRoundScores) ? playlist.hostRoundScores : undefined,
-  };
+  const gameCodes = validGames.map((gid) => encodeGameCompact(gid));
+  const entries = getChallengeEntries(playlist);
+  const flags = (playlist.hardMode ? 1 : 0) | (playlist.exactSeed ? 2 : 0);
+
+  const compact = [
+    4,
+    playlist.title.trim().slice(0, 48),
+    playlist.seed.slice(0, 48),
+    gameCodes,
+    encodeRegionCompact(playlist.region),
+    flags,
+    encodeEntriesCompact(entries, playlist.hostName, playlist.hostColor, false),
+  ];
   return toBase64Url(JSON.stringify(compact));
 }
 
 export function decodeCustomPlaylist(token: string): CustomPlaylistChallenge | null {
   try {
-    const raw = JSON.parse(fromBase64Url(token.trim())) as Record<string, unknown>;
-    if (!raw || raw.v !== 2 || typeof raw.s !== 'string' || !Array.isArray(raw.gs)) {
+    const raw = JSON.parse(fromBase64Url(token.trim())) as unknown;
+
+    // Compact v4 positional array format
+    if (Array.isArray(raw) && raw[0] === 4) {
+      if (typeof raw[2] !== 'string' || !Array.isArray(raw[3])) return null;
+      const games: GameId[] = [];
+      for (const item of raw[3]) {
+        const g = decodeGameCompact(item);
+        if (g && g !== 'party_mix') games.push(g);
+        if (games.length >= 10) break;
+      }
+      if (games.length < 2) return null;
+
+      const title =
+        typeof raw[1] === 'string' && raw[1].trim().length > 0
+          ? raw[1].trim().slice(0, 48)
+          : 'Custom Playlist';
+      const region = decodeRegionCompact(raw[4]);
+      const flags = typeof raw[5] === 'number' ? raw[5] : 0;
+      const hardMode = (flags & 1) !== 0;
+      const exactSeed = (flags & 2) !== 0 ? true : undefined;
+
+      const { hostName, hostColor, entries } = decodeEntriesCompact(raw[6], false);
+      const top = entries[0];
+
+      return {
+        v: 4,
+        title,
+        seed: raw[2].slice(0, 48),
+        games,
+        region,
+        hardMode,
+        exactSeed,
+        hostName,
+        hostColor,
+        hostScore: top?.score,
+        hostMaxScore: top?.maxScore,
+        hostRoundScores: top?.roundScores,
+        entries: entries.length > 0 ? entries : undefined,
+      };
+    }
+
+    // Legacy v2 object format (100% backwards compatible)
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const obj = raw as Record<string, unknown>;
+    if (obj.v !== 2 || typeof obj.s !== 'string' || !Array.isArray(obj.gs)) {
       return null;
     }
     const validIds = new Set(GAMES_CATALOG.map((g) => g.id));
-    const games = raw.gs
+    const games = obj.gs
       .filter((x): x is GameId => typeof x === 'string' && validIds.has(x as GameId))
       .slice(0, 10);
     if (games.length < 2) return null;
 
-    const region: RegionFilter =
-      raw.r === 'Europe' || raw.r === 'Netherlands' ? raw.r : 'World';
+    const region = decodeRegionCompact(obj.r);
     const title =
-      typeof raw.t === 'string' && raw.t.trim().length > 0
-        ? raw.t.trim().slice(0, 48)
+      typeof obj.t === 'string' && obj.t.trim().length > 0
+        ? obj.t.trim().slice(0, 48)
         : 'Custom Playlist';
+    const hostName =
+      typeof obj.h === 'string' && obj.h.trim() ? obj.h.trim().slice(0, 24) : 'Host';
+    const hostColor = typeof obj.c === 'string' ? obj.c : '#003082';
+    const hostScore = typeof obj.sc === 'number' && Number.isFinite(obj.sc) ? obj.sc : undefined;
+    const hostMaxScore = typeof obj.mx === 'number' && Number.isFinite(obj.mx) ? obj.mx : undefined;
+    const hostRoundScores = Array.isArray(obj.rs)
+      ? obj.rs.filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
+      : undefined;
 
     return {
       v: 2,
       title,
-      seed: raw.s.slice(0, 32),
+      seed: obj.s.slice(0, 48),
       games,
       region,
-      hardMode: raw.hm === 1 || raw.hm === true,
-      hostName:
-        typeof raw.h === 'string' && raw.h.trim() ? raw.h.trim().slice(0, 24) : 'Host',
-      hostColor: typeof raw.c === 'string' ? raw.c : '#003082',
-      hostScore: typeof raw.sc === 'number' && Number.isFinite(raw.sc) ? raw.sc : undefined,
-      hostMaxScore: typeof raw.mx === 'number' && Number.isFinite(raw.mx) ? raw.mx : undefined,
-      hostRoundScores: Array.isArray(raw.rs)
-        ? raw.rs.filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
-        : undefined,
+      hardMode: obj.hm === 1 || obj.hm === true,
+      exactSeed: obj.es === 1 || obj.es === true ? true : undefined,
+      hostName,
+      hostColor,
+      hostScore,
+      hostMaxScore,
+      hostRoundScores,
+      entries:
+        typeof hostScore === 'number'
+          ? [
+              {
+                name: hostName,
+                color: hostColor,
+                score: hostScore,
+                maxScore: hostMaxScore ?? Math.max(1000, hostScore),
+                roundScores: hostRoundScores,
+              },
+            ]
+          : undefined,
     };
   } catch {
     return null;
@@ -417,11 +731,11 @@ export function decodeCustomPlaylist(token: string): CustomPlaylistChallenge | n
 }
 
 export function buildCustomPlaylistRounds(
-  playlist: Pick<CustomPlaylistChallenge, 'seed' | 'games'>
+  playlist: Pick<CustomPlaylistChallenge, 'seed' | 'games' | 'exactSeed'>
 ): StaticChallengeRoundSpec[] {
   return playlist.games.map((gameId, idx) => ({
     gameId,
-    seed: `${playlist.seed}-pl${idx + 1}`,
+    seed: playlist.exactSeed ? playlist.seed : `${playlist.seed}-pl${idx + 1}`,
   }));
 }
 
@@ -431,5 +745,50 @@ export function buildCustomPlaylistUrl(
 ): string {
   const token = encodeCustomPlaylist(playlist);
   const base = origin.replace(/\/+$/, '');
-  return `${base}/vrienden?playlist=${encodeURIComponent(token)}`;
+  return `${base}/?p=${encodeURIComponent(token)}`;
+}
+
+/**
+ * Formats a clean bilingual invite message for WhatsApp / chat sharing.
+ */
+export function buildChallengeInviteMessage(opts: {
+  title: string;
+  shareUrl: string;
+  lang: Lang;
+  score?: number;
+  maxScore?: number;
+  hardMode?: boolean;
+  groupCount?: number;
+}): string {
+  const locale = opts.lang === 'nl' ? 'nl-NL' : 'en-US';
+  const hardTag = opts.hardMode ? ' (Hard Mode)' : '';
+
+  if (typeof opts.score === 'number' && typeof opts.maxScore === 'number' && opts.maxScore > 0) {
+    const scoreStr = `${opts.score.toLocaleString(locale)}/${opts.maxScore.toLocaleString(locale)}`;
+    if (opts.groupCount && opts.groupCount >= 2) {
+      return opts.lang === 'nl'
+        ? `Groepsuitdaging bij ${opts.title}${hardTag} op dailyglobe.nl (${opts.groupCount} spelers) — mijn score: ${scoreStr}. Speel dezelfde puzzels en kom op het podium!\n${opts.shareUrl}`
+        : `Group challenge on ${opts.title}${hardTag} at dailyglobe.nl (${opts.groupCount} players) — my score: ${scoreStr}. Play the exact same puzzles and join the leaderboard!\n${opts.shareUrl}`;
+    }
+    return opts.lang === 'nl'
+      ? `Ik scoorde ${scoreStr} bij ${opts.title}${hardTag} op dailyglobe.nl — speel exact dezelfde puzzel en versla mij!\n${opts.shareUrl}`
+      : `I scored ${scoreStr} on ${opts.title}${hardTag} at dailyglobe.nl — play the exact same puzzle and beat my score!\n${opts.shareUrl}`;
+  }
+
+  return opts.lang === 'nl'
+    ? `Speel deze ${opts.title}${hardTag}-uitdaging op dailyglobe.nl — iedereen krijgt exact dezelfde puzzels!\n${opts.shareUrl}`
+    : `Play this ${opts.title}${hardTag} challenge on dailyglobe.nl — everyone gets the exact same seeded puzzles!\n${opts.shareUrl}`;
+}
+
+export function getChallengeDisplayTitle(
+  selection: MatchGameSelection,
+  lang: Lang
+): string {
+  if (selection === 'party_mix') {
+    return lang === 'nl'
+      ? `Party Mix (alle ${GAMES_CATALOG.length} spellen)`
+      : `Party Mix (all ${GAMES_CATALOG.length} games)`;
+  }
+  const meta = GAMES_CATALOG.find((g) => g.id === selection);
+  return meta ? getGameName(meta, lang) : selection;
 }

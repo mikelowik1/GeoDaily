@@ -10,6 +10,7 @@ import {
   Flame,
   Image as ImageIcon,
   Lightbulb,
+  QrCode,
   RefreshCw,
   Share2,
   Swords,
@@ -17,7 +18,10 @@ import {
 } from 'lucide-react';
 import { GameMeta, Lang, UI_TEXT, getGameName } from '../data/i18n';
 import { getGameDidYouKnow } from '../data/geoFacts';
-import { buildStaticChallengeUrl } from '../engine/multiplayerTypes';
+import {
+  buildChallengeInviteMessage,
+  buildStaticChallengeUrl,
+} from '../engine/multiplayerTypes';
 import { useGameHotkeys } from '../hooks/useGameHotkeys';
 import {
   VisualScoreCardOptions,
@@ -32,6 +36,7 @@ import {
   getGameShareUrl,
   shareTextNatively,
 } from '../utils/shareUtils';
+import { ChallengeShareModal, ChallengeShareModalPayload } from './ChallengeShareModal';
 import { useGameSessionContext } from './GameSessionContext';
 
 export interface GameResultSummary {
@@ -84,7 +89,8 @@ export const GameShell: React.FC<GameShellProps> = ({
   const [sharedNative, setSharedNative] = useState(false);
   const [savedPng, setSavedPng] = useState(false);
   const [copiedPng, setCopiedPng] = useState(false);
-  const [copiedChallenge, setCopiedChallenge] = useState(false);
+  const [challengeModalPayload, setChallengeModalPayload] =
+    useState<ChallengeShareModalPayload | null>(null);
   const resultRef = useRef<HTMLElement>(null);
   const prevHasResultRef = useRef(false);
 
@@ -188,13 +194,13 @@ export const GameShell: React.FC<GameShellProps> = ({
     }
   };
 
-  const handleChallengeFriend = async () => {
+  const handleOpenChallengeModal = (defaultClassroomMode = false) => {
     if (!result || !sessionCtx) return;
     const origin =
       typeof window !== 'undefined' ? window.location.origin : 'https://dailyglobe.nl';
     const challengeUrl = buildStaticChallengeUrl(
       {
-        v: 1,
+        v: 3,
         seed: sessionCtx.seed,
         gameSelection: meta.id,
         roundCount: 1,
@@ -211,29 +217,25 @@ export const GameShell: React.FC<GameShellProps> = ({
     );
     const locale = lang === 'nl' ? 'nl-NL' : 'en-US';
     const gameTitle = getGameName(meta, lang);
-    const challengeMsg =
-      lang === 'nl'
-        ? `Ik scoorde ${result.score.toLocaleString(locale)}/${result.maxScore.toLocaleString(locale)} bij ${gameTitle}${hardMode ? ' (Hard Mode)' : ''} op dailyglobe.nl — kun jij mijn score verslaan?\n${challengeUrl}`
-        : `I scored ${result.score.toLocaleString(locale)}/${result.maxScore.toLocaleString(locale)} on ${gameTitle}${hardMode ? ' (Hard Mode)' : ''} at dailyglobe.nl — can you beat my score?\n${challengeUrl}`;
+    const inviteMessage = buildChallengeInviteMessage({
+      title: gameTitle,
+      shareUrl: challengeUrl,
+      lang,
+      score: result.score,
+      maxScore: result.maxScore,
+      hardMode,
+    });
 
-    if (nativeShareAvailable) {
-      const status = await shareTextNatively({
-        title: `${gameTitle} · dailyglobe.nl`,
-        text: challengeMsg,
-      });
-      if (status === 'shared') {
-        setCopiedChallenge(true);
-        setTimeout(() => setCopiedChallenge(false), 2400);
-        return;
-      }
-      if (status === 'aborted') return;
-    }
-
-    const ok = await copyTextToClipboard(challengeMsg);
-    if (ok) {
-      setCopiedChallenge(true);
-      setTimeout(() => setCopiedChallenge(false), 2400);
-    }
+    setChallengeModalPayload({
+      title: gameTitle,
+      subtitle: modeLabel,
+      shareUrl: challengeUrl,
+      inviteMessage,
+      lang,
+      hardMode,
+      scoreLabel: `${sessionCtx.playerName}: ${result.score.toLocaleString(locale)} / ${result.maxScore.toLocaleString(locale)} ${lang === 'nl' ? 'pt' : 'pts'}`,
+      defaultClassroomMode,
+    });
   };
 
   return (
@@ -410,27 +412,29 @@ export const GameShell: React.FC<GameShellProps> = ({
             </button>
 
             {canCreateInlineChallenge && (
-              <button
-                type="button"
-                onClick={handleChallengeFriend}
-                data-testid="inline-challenge-friend-btn"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#003082] bg-[#EEF3FA] px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#DCE7F7] dark:border-[#60A5FA]/60 dark:bg-[#1E3A5F]/50 dark:text-[#93C5FD] dark:hover:bg-[#1E3A5F]"
-              >
-                {copiedChallenge ? (
-                  <Check className="h-4 w-4 text-[#0D9488] dark:text-[#34D399]" aria-hidden="true" />
-                ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleOpenChallengeModal(false)}
+                  data-testid="inline-challenge-friend-btn"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#003082] bg-[#EEF3FA] px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#DCE7F7] dark:border-[#60A5FA]/60 dark:bg-[#1E3A5F]/50 dark:text-[#93C5FD] dark:hover:bg-[#1E3A5F]"
+                >
                   <Swords className="h-4 w-4" aria-hidden="true" />
-                )}
-                <span className="whitespace-nowrap">
-                  {copiedChallenge
-                    ? lang === 'nl'
-                      ? 'Uitdagingslink gekopieerd!'
-                      : 'Challenge link copied!'
-                    : lang === 'nl'
-                      ? 'Daag vriend uit'
-                      : 'Challenge Friend'}
-                </span>
-              </button>
+                  <span className="whitespace-nowrap">
+                    {lang === 'nl' ? 'Daag vriend uit' : 'Challenge Friend'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenChallengeModal(true)}
+                  data-testid="inline-challenge-qr-btn"
+                  aria-label={lang === 'nl' ? 'Toon QR-code voor uitdaging' : 'Show challenge QR code'}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-3.5 text-sm font-semibold text-[#0F1B2D] transition-colors hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#162238] dark:text-[#E2E8F0] dark:hover:bg-[#1E2E4A]"
+                >
+                  <QrCode className="h-4 w-4 text-[#003082] dark:text-[#FFC917]" aria-hidden="true" />
+                  <span className="whitespace-nowrap">QR</span>
+                </button>
+              </>
             )}
 
             {nativeShareAvailable && (
@@ -625,6 +629,11 @@ export const GameShell: React.FC<GameShellProps> = ({
           </div>
         </div>
       )}
+      {/* Inline Friend Challenge & Classroom QR Modal */}
+      <ChallengeShareModal
+        payload={challengeModalPayload}
+        onClose={() => setChallengeModalPayload(null)}
+      />
     </div>
   );
 };

@@ -12,6 +12,7 @@ import {
   Flame,
   Home,
   Keyboard,
+  QrCode,
   RefreshCw,
   Search,
   Share2,
@@ -104,7 +105,12 @@ import {
   pushRoutePath,
 } from './utils/router';
 import { downloadOrShareScoreCardPng } from './utils/scoreCardPng';
-import { buildStaticChallengeUrl } from './engine/multiplayerTypes';
+import {
+  buildChallengeInviteMessage,
+  buildCustomPlaylistUrl,
+  buildStaticChallengeUrl,
+} from './engine/multiplayerTypes';
+import { ChallengeShareModal, ChallengeShareModalPayload } from './components/ChallengeShareModal';
 import { GameSessionProvider } from './components/GameSessionContext';
 import {
   TypingQuizChallenge,
@@ -440,7 +446,8 @@ export default function App() {
   const [hubUnplayedOnly, setHubUnplayedOnly] = useState(false);
   const [reviewCompletedGameId, setReviewCompletedGameId] = useState<GameId | null>(null);
   const [copiedReview, setCopiedReview] = useState(false);
-  const [copiedReviewChallenge, setCopiedReviewChallenge] = useState(false);
+  const [hubChallengeModalPayload, setHubChallengeModalPayload] =
+    useState<ChallengeShareModalPayload | null>(null);
   const [showGlobalStats, setShowGlobalStats] = useState(false);
   const [statsInitialTab, setStatsInitialTab] = useState<'overview' | 'ranks'>('overview');
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
@@ -962,6 +969,57 @@ export default function App() {
     }));
     return buildGauntletShareCard(summaryDate, items, t.dailyGauntlet);
   }, [summaryDayMap, summaryDate, prefs.lang, t.dailyGauntlet]);
+
+  const openMiniDailyChallengeModal = (dateStr: string, defaultClassroomMode = false) => {
+    const ids = generateMiniDailyGames(dateStr);
+    const dayMap = dailyProgress[dateStr] ?? {};
+    const games = ids.map((id) => GAMES_CATALOG.find((g) => g.id === id)!).filter(Boolean);
+    const roundScores = games.map((g) => dayMap[g.id]?.score ?? 0);
+    const totalScore = roundScores.reduce((a, b) => a + b, 0);
+    const maxScore = games.reduce((sum, g) => sum + (dayMap[g.id]?.maxScore ?? g.maxScore), 0);
+    const hasAllCompleted = games.every((g) => dayMap[g.id]?.status === 'completed');
+    const title = prefs.lang === 'nl' ? `Kleine Daily 5 · ${dateStr}` : `Mini Daily 5 · ${dateStr}`;
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://dailyglobe.nl';
+    const shareUrl = buildCustomPlaylistUrl(
+      {
+        v: 4,
+        title,
+        seed: dateStr,
+        games: ids,
+        region: 'World',
+        hardMode: Boolean(prefs.hardMode),
+        exactSeed: true,
+        hostName: profile.displayName,
+        hostColor: profile.avatarColor,
+        hostScore: hasAllCompleted ? totalScore : undefined,
+        hostMaxScore: hasAllCompleted ? maxScore : undefined,
+        hostRoundScores: hasAllCompleted ? roundScores : undefined,
+      },
+      origin
+    );
+    const locale = prefs.lang === 'nl' ? 'nl-NL' : 'en-US';
+    const inviteMessage = buildChallengeInviteMessage({
+      title,
+      shareUrl,
+      lang: prefs.lang,
+      score: hasAllCompleted ? totalScore : undefined,
+      maxScore: hasAllCompleted ? maxScore : undefined,
+      hardMode: Boolean(prefs.hardMode),
+    });
+    setHubChallengeModalPayload({
+      title,
+      subtitle: prefs.lang === 'nl' ? '5 dagelijkse puzzels · Exacte reeks' : '5 daily puzzles · Exact same seeds',
+      shareUrl,
+      inviteMessage,
+      lang: prefs.lang,
+      hardMode: Boolean(prefs.hardMode),
+      scoreLabel: hasAllCompleted
+        ? `${profile.displayName}: ${totalScore.toLocaleString(locale)} / ${maxScore.toLocaleString(locale)} ${ptsUnit}`
+        : undefined,
+      defaultClassroomMode,
+    });
+  };
 
   // -------------------------------------------------------------------------
   // RENDER ACTIVE GAME VIEW
@@ -1555,26 +1613,40 @@ export default function App() {
                   </div>
 
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={startMiniDaily}
-                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] whitespace-nowrap sm:h-11 sm:w-auto dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
-                    >
-                      <span>
-                        {miniDone
-                          ? prefs.lang === 'nl'
-                            ? 'Bekijk Kleine Daily Uitslag'
-                            : 'View Mini Daily Summary'
-                          : miniCompletedCount > 0
+                    <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
+                      <button
+                        type="button"
+                        onClick={startMiniDaily}
+                        className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] whitespace-nowrap sm:h-11 sm:flex-initial dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
+                      >
+                        <span>
+                          {miniDone
                             ? prefs.lang === 'nl'
-                              ? `Ga verder (nog ${todayMiniDailyGames.length - miniCompletedCount})`
-                              : `Continue Mini Daily (${todayMiniDailyGames.length - miniCompletedCount} left)`
-                            : prefs.lang === 'nl'
-                              ? 'Start Kleine Daily 5'
-                              : 'Start Mini Daily 5'}
-                      </span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                              ? 'Bekijk Kleine Daily Uitslag'
+                              : 'View Mini Daily Summary'
+                            : miniCompletedCount > 0
+                              ? prefs.lang === 'nl'
+                                ? `Ga verder (nog ${todayMiniDailyGames.length - miniCompletedCount})`
+                                : `Continue Mini Daily (${todayMiniDailyGames.length - miniCompletedCount} left)`
+                              : prefs.lang === 'nl'
+                                ? 'Start Kleine Daily 5'
+                                : 'Start Mini Daily 5'}
+                        </span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+
+                      {miniDone && (
+                        <button
+                          type="button"
+                          data-testid="hero-daily5-challenge-btn"
+                          onClick={() => openMiniDailyChallengeModal(today, false)}
+                          className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl border border-[#003082] bg-[#EEF3FA] px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#DCE7F7] whitespace-nowrap sm:h-11 dark:border-[#60A5FA]/60 dark:bg-[#1E3A5F]/50 dark:text-[#93C5FD]"
+                        >
+                          <Swords className="h-4 w-4" aria-hidden="true" />
+                          <span>{prefs.lang === 'nl' ? 'Daag vriend uit' : 'Challenge Friend'}</span>
+                        </button>
+                      )}
+                    </div>
 
                     <button
                       type="button"
@@ -1970,7 +2042,6 @@ export default function App() {
                           type="button"
                           onClick={() => {
                             setCopiedReview(false);
-                            setCopiedReviewChallenge(false);
                             setReviewCompletedGameId(game.id);
                           }}
                           data-completed="true"
@@ -2231,14 +2302,46 @@ export default function App() {
               {summaryModalMode === 'mini' ? miniShareText : gauntletShareText}
             </pre>
 
-            <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5">
+              {summaryModalMode === 'mini' && (
+                <>
+                  <button
+                    type="button"
+                    data-testid="summary-daily5-challenge-btn"
+                    onClick={() => {
+                      const d = summaryDate;
+                      setSummaryModalMode(null);
+                      openMiniDailyChallengeModal(d, false);
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#003082] bg-[#EEF3FA] px-4 text-sm font-semibold text-[#003082] hover:bg-[#DCE7F7] whitespace-nowrap dark:border-[#60A5FA]/60 dark:bg-[#1E3A5F]/50 dark:text-[#93C5FD]"
+                  >
+                    <Swords className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {prefs.lang === 'nl' ? 'Daag vriend uit (Daily 5)' : 'Challenge Friend (Daily 5)'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const d = summaryDate;
+                      setSummaryModalMode(null);
+                      openMiniDailyChallengeModal(d, true);
+                    }}
+                    aria-label={prefs.lang === 'nl' ? 'Toon QR-code voor Daily 5' : 'Show Daily 5 QR code'}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-3.5 text-sm font-semibold text-[#0F1B2D] hover:bg-[#F1F4F8] whitespace-nowrap dark:border-[#334155] dark:bg-[#151F32] dark:text-[#F1F5F9]"
+                  >
+                    <QrCode className="h-4 w-4 text-[#003082] dark:text-[#FFC917]" aria-hidden="true" />
+                    <span>QR</span>
+                  </button>
+                </>
+              )}
               {summaryModalMode === 'mini' &&
                 summaryDate === today &&
                 completedTodayCount < GAMES_CATALOG.length && (
                   <button
                     type="button"
                     onClick={startDailyGauntlet}
-                    className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-semibold text-[#0F1B2D] hover:bg-[#F1F4F8] whitespace-nowrap dark:border-[#334155] dark:bg-[#151F32] dark:text-[#F1F5F9] dark:hover:bg-[#1E293B]"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-semibold text-[#0F1B2D] hover:bg-[#F1F4F8] whitespace-nowrap dark:border-[#334155] dark:bg-[#151F32] dark:text-[#F1F5F9] dark:hover:bg-[#1E293B]"
                   >
                     <span>
                       {prefs.lang === 'nl'
@@ -2437,12 +2540,12 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={async () => {
+                  onClick={() => {
                     const origin =
                       typeof window !== 'undefined' ? window.location.origin : 'https://dailyglobe.nl';
                     const url = buildStaticChallengeUrl(
                       {
-                        v: 1,
+                        v: 3,
                         seed: today,
                         gameSelection: reviewGame.id,
                         roundCount: 1,
@@ -2457,28 +2560,31 @@ export default function App() {
                       },
                       origin
                     );
-                    const msg =
-                      prefs.lang === 'nl'
-                        ? `Ik scoorde ${reviewProgress.score.toLocaleString('nl-NL')}/${maxPts.toLocaleString('nl-NL')} bij ${getGameName(reviewGame, prefs.lang)} op dailyglobe.nl — kun jij dit verslaan?\n${url}`
-                        : `I scored ${reviewProgress.score.toLocaleString('en-US')}/${maxPts.toLocaleString('en-US')} on ${getGameName(reviewGame, prefs.lang)} at dailyglobe.nl — can you beat it?\n${url}`;
-                    const ok = await copyTextToClipboard(msg);
-                    if (ok) {
-                      setCopiedReviewChallenge(true);
-                      setTimeout(() => setCopiedReviewChallenge(false), 2200);
-                    }
+                    const gameTitle = getGameName(reviewGame, prefs.lang);
+                    const locale = prefs.lang === 'nl' ? 'nl-NL' : 'en-US';
+                    const inviteMessage = buildChallengeInviteMessage({
+                      title: gameTitle,
+                      shareUrl: url,
+                      lang: prefs.lang,
+                      score: reviewProgress.score,
+                      maxScore: maxPts,
+                      hardMode: Boolean(reviewProgress.hardMode),
+                    });
+                    setReviewCompletedGameId(null);
+                    setHubChallengeModalPayload({
+                      title: gameTitle,
+                      subtitle: `${prefs.lang === 'nl' ? 'Dagelijks' : 'Daily'} · ${today}`,
+                      shareUrl: url,
+                      inviteMessage,
+                      lang: prefs.lang,
+                      hardMode: Boolean(reviewProgress.hardMode),
+                      scoreLabel: `${profile.displayName}: ${reviewProgress.score.toLocaleString(locale)} / ${maxPts.toLocaleString(locale)} ${ptsUnit}`,
+                    });
                   }}
                   className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#003082] bg-[#EEF3FA] px-3.5 text-xs font-semibold text-[#003082] hover:bg-[#DCE7F7] whitespace-nowrap dark:border-[#60A5FA]/60 dark:bg-[#1E3A5F]/50 dark:text-[#93C5FD]"
                 >
-                  {copiedReviewChallenge ? <Check className="h-4 w-4" /> : <Swords className="h-4 w-4" />}
-                  <span>
-                    {copiedReviewChallenge
-                      ? prefs.lang === 'nl'
-                        ? 'Link gekopieerd!'
-                        : 'Copied!'
-                      : prefs.lang === 'nl'
-                        ? 'Daag uit'
-                        : 'Challenge'}
-                  </span>
+                  <Swords className="h-4 w-4" />
+                  <span>{prefs.lang === 'nl' ? 'Daag uit & QR' : 'Challenge & QR'}</span>
                 </button>
                 {canNativeShareText() && (
                   <button
@@ -2609,6 +2715,12 @@ export default function App() {
           </div>
         </nav>
       )}
+
+      {/* Global Hub Challenge & Daily 5 QR Modal */}
+      <ChallengeShareModal
+        payload={hubChallengeModalPayload}
+        onClose={() => setHubChallengeModalPayload(null)}
+      />
 
       {/* Offline status toast indicator */}
       <OfflineIndicator lang={prefs.lang} />

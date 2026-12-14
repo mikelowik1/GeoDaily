@@ -11,6 +11,11 @@ import {
   loadMilestoneMeta,
   mergeMilestoneMeta,
 } from '../engine/progressionLogic';
+import {
+  ChallengeHistoryRecord,
+  loadChallengeHistory,
+  mergeChallengeHistory,
+} from './challengeHistory';
 
 const KEYS = {
   PROFILE: 'atlas_spoor_profile_v1',
@@ -420,6 +425,7 @@ export interface RecoveryPayload {
   spoordleSurvivalBest?: number;
   atlasPassport?: AtlasPassportMap;
   milestoneMeta?: MilestoneMeta;
+  challengeHistory?: ChallengeHistoryRecord[];
 }
 
 function toBase64Url(str: string): string {
@@ -448,6 +454,7 @@ export function exportRecoveryCode(): string {
     spoordleSurvivalBest: Number(localStorage.getItem('spoordle_survival_best_v1') || '0') || 0,
     atlasPassport: loadAtlasPassport(),
     milestoneMeta: loadMilestoneMeta(),
+    challengeHistory: loadChallengeHistory(),
   };
   return `DG1.${toBase64Url(JSON.stringify(payload))}`;
 }
@@ -522,6 +529,10 @@ export function importRecoveryCode(rawCode: string): {
 
     if (parsed.milestoneMeta && typeof parsed.milestoneMeta === 'object') {
       mergeMilestoneMeta(parsed.milestoneMeta);
+    }
+
+    if (Array.isArray(parsed.challengeHistory)) {
+      mergeChallengeHistory(parsed.challengeHistory);
     }
 
     return {

@@ -126,8 +126,8 @@ export function parseRouteFromLocation(pathname: string, search: string): Parsed
     };
   }
 
-  // Custom static playlist link (?playlist=<token>)
-  const playlistToken = params.get('playlist');
+  // Custom static playlist link (?p=<token> or legacy ?playlist=<token>)
+  const playlistToken = params.get('p') || params.get('playlist');
   if (playlistToken && playlistToken.trim().length > 0) {
     return {
       ...base,
@@ -136,8 +136,8 @@ export function parseRouteFromLocation(pathname: string, search: string): Parsed
     };
   }
 
-  // Query param deep links (backwards compatibility + share links)
-  const challengeToken = params.get('challenge');
+  // Static friend challenge link (?c=<token> or legacy ?challenge=<token>)
+  const challengeToken = params.get('c') || params.get('challenge');
   if (challengeToken && challengeToken.trim().length > 0) {
     return {
       ...base,

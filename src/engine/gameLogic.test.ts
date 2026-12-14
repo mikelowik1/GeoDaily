@@ -57,15 +57,22 @@ import { GAMES_CATALOG, GameCategory } from '../data/i18n';
 import {
   CURATED_PLAYLIST_PRESETS,
   LIVE_SINGLE_ROUND_GAME_IDS,
+  MAX_GROUP_CHAIN_ENTRIES,
   MULTIPLAYER_GAME_IDS,
+  appendChallengeEntry,
   buildCustomPlaylistRounds,
+  buildCustomPlaylistUrl,
   buildMatchRounds,
   buildStaticChallengeRounds,
+  buildStaticChallengeUrl,
   decodeCustomPlaylist,
   decodeStaticChallenge,
   encodeCustomPlaylist,
   encodeStaticChallenge,
+  getChallengeEntries,
 } from './multiplayerTypes';
+import { computeRivalSummaries } from '../utils/challengeHistory';
+import { parseRouteFromLocation } from '../utils/router';
 import { EXPLORER_RANKS, evaluateProgression } from './progressionLogic';
 import { computeGlobalStats, DailyProgressMap } from '../utils/storage';
 import {
@@ -773,6 +780,166 @@ test('Static Friend Challenge tokens preserve exactSeed and hardMode while stayi
   assert.ok(legacyDecoded);
   assert.equal(legacyDecoded.hardMode, undefined);
   assert.equal(legacyDecoded.exactSeed, undefined);
+});
+
+test('Compact v3/v4 short links cut token length, stay backwards-compatible with v1/v2, support group chains (<=8) & exact Daily 5 playlists', () => {
+  // Compact v3 challenge URL uses ?c= and stays well under legacy JSON length
+  const shortChallengeUrl = buildStaticChallengeUrl({
+    v: 3,
+    seed: '2026-12-14',
+    gameSelection: 'heatmap',
+    roundCount: 1,
+    region: 'World',
+    exactSeed: true,
+    hostName: 'Bram',
+    hostColor: '#003082',
+    hostScore: 910,
+    hostMaxScore: 1000,
+    hostRoundScores: [910],
+  });
+  assert.ok(shortChallengeUrl.startsWith('https://dailyglobe.nl/?c='));
+  assert.ok(shortChallengeUrl.length < 110, `Expected compact URL < 110 chars, got ${shortChallengeUrl.length}`);
+
+  const parsedShortRoute = parseRouteFromLocation('/', new URL(shortChallengeUrl).search);
+  assert.equal(parsedShortRoute.section, 'friends');
+  assert.ok(parsedShortRoute.staticChallengeToken);
+  const decodedShort = decodeStaticChallenge(parsedShortRoute.staticChallengeToken!);
+  assert.ok(decodedShort);
+  assert.equal(decodedShort.gameSelection, 'heatmap');
+  assert.equal(decodedShort.hostScore, 910);
+  assert.equal(decodedShort.exactSeed, true);
+
+  // Legacy raw v1 JSON token still decodes cleanly
+  const rawLegacyV1 = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      s: '2026-12-14',
+      g: 'borderroute',
+      n: 1,
+      r: 'Europe',
+      h: 'Lotte',
+      c: '#0D9488',
+      sc: 860,
+      mx: 1000,
+    })
+  ).toString('base64url');
+  const decodedV1 = decodeStaticChallenge(rawLegacyV1);
+  assert.ok(decodedV1);
+  assert.equal(decodedV1.gameSelection, 'borderroute');
+  assert.equal(decodedV1.hostName, 'Lotte');
+  assert.equal(decodedV1.hostScore, 860);
+
+  // Group chain append deduplicates by name, sorts descending, and caps at MAX_GROUP_CHAIN_ENTRIES (8)
+  let chain = getChallengeEntries(decodedShort);
+  for (let i = 1; i <= 10; i++) {
+    chain = appendChallengeEntry(chain, {
+      name: `Player${i}`,
+      color: '#0D9488',
+      score: 500 + i * 40,
+      maxScore: 1000,
+    });
+  }
+  // Updating an existing player replaces their entry instead of duplicating
+  chain = appendChallengeEntry(chain, {
+    name: 'player10',
+    color: '#D97706',
+    score: 995,
+    maxScore: 1000,
+  });
+  assert.equal(chain.length, MAX_GROUP_CHAIN_ENTRIES);
+  assert.equal(chain[0].score, 995);
+  assert.equal(
+    chain.filter((e) => e.name.toLowerCase() === 'player10').length,
+    1
+  );
+
+  // Exact-seed Daily 5 playlist URL uses ?p= and keeps exact YYYY-MM-DD seed across all 5 games
+  const daily5Ids = generateMiniDailyGames('2026-12-14');
+  const daily5Url = buildCustomPlaylistUrl({
+    v: 4,
+    title: 'Mini Daily 5 · 2026-12-14',
+    seed: '2026-12-14',
+    games: daily5Ids,
+    region: 'World',
+    hardMode: false,
+    exactSeed: true,
+    hostName: 'Bram',
+    hostColor: '#003082',
+    hostScore: 4250,
+    hostMaxScore: 5000,
+    hostRoundScores: [900, 850, 800, 900, 800],
+  });
+  assert.ok(daily5Url.startsWith('https://dailyglobe.nl/?p='));
+  const parsedPlRoute = parseRouteFromLocation('/', new URL(daily5Url).search);
+  assert.equal(parsedPlRoute.section, 'friends');
+  const decodedPl = decodeCustomPlaylist(parsedPlRoute.customPlaylistToken!);
+  assert.ok(decodedPl);
+  assert.equal(decodedPl.exactSeed, true);
+  const daily5Rounds = buildCustomPlaylistRounds(decodedPl);
+  assert.equal(daily5Rounds.length, 5);
+  assert.ok(daily5Rounds.every((r) => r.seed === '2026-12-14'));
+});
+
+test('Rival summary aggregator computes accurate W-T-L records and average point margins', () => {
+  const rivals = computeRivalSummaries([
+    {
+      id: '1',
+      createdAt: 1000,
+      kind: 'challenge',
+      title: 'Heat Map',
+      seed: 's1',
+      selection: 'heatmap',
+      roundCount: 1,
+      region: 'World',
+      hardMode: false,
+      myScore: 900,
+      myMaxScore: 1000,
+      opponents: [{ name: 'Anouk', color: '#0D9488', score: 800 }],
+      outcome: 'win',
+      shareUrl: 'https://dailyglobe.nl/?c=1',
+    },
+    {
+      id: '2',
+      createdAt: 2000,
+      kind: 'challenge',
+      title: 'Border Route',
+      seed: 's2',
+      selection: 'borderroute',
+      roundCount: 1,
+      region: 'Europe',
+      hardMode: false,
+      myScore: 750,
+      myMaxScore: 1000,
+      opponents: [{ name: 'anouk', color: '#0D9488', score: 850 }],
+      outcome: 'loss',
+      shareUrl: 'https://dailyglobe.nl/?c=2',
+    },
+    {
+      id: '3',
+      createdAt: 3000,
+      kind: 'challenge',
+      title: 'Flag Reveal',
+      seed: 's3',
+      selection: 'flagreveal',
+      roundCount: 1,
+      region: 'World',
+      hardMode: false,
+      myScore: 800,
+      myMaxScore: 1000,
+      opponents: [{ name: 'Anouk', color: '#0D9488', score: 800 }],
+      outcome: 'tie',
+      shareUrl: 'https://dailyglobe.nl/?c=3',
+    },
+  ]);
+
+  assert.equal(rivals.length, 1);
+  assert.equal(rivals[0].name, 'Anouk');
+  assert.equal(rivals[0].matches, 3);
+  assert.equal(rivals[0].wins, 1);
+  assert.equal(rivals[0].losses, 1);
+  assert.equal(rivals[0].ties, 1);
+  assert.equal(rivals[0].avgMargin, 0);
+  assert.equal(rivals[0].lastRecord.title, 'Flag Reveal');
 });
 
 
