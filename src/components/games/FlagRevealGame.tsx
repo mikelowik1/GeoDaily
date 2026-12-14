@@ -74,10 +74,22 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
   }, [seed]);
 
   const [attempts, setAttempts] = useState<FlagAttempt[]>([]);
+  const [continentHintUsed, setContinentHintUsed] = useState(false);
   const solved = attempts.some((a) => a.type === 'guess' && a.feedback.isCorrect);
   const failed = !solved && attempts.length >= MAX_GUESSES;
   const done = solved || failed;
-  const hardModeLocked = attempts.length > 0;
+  const hardModeLocked = attempts.length > 0 || continentHintUsed;
+
+  const CONTINENT_NL: Record<string, string> = {
+    Europe: 'Europa',
+    Asia: 'Azië',
+    Africa: 'Afrika',
+    'North America': 'Noord-Amerika',
+    'South America': 'Zuid-Amerika',
+    Oceania: 'Oceanië',
+  };
+  const targetContinentLabel =
+    lang === 'nl' ? CONTINENT_NL[target.continent] ?? target.continent : target.continent;
 
   // Start with 1 tile revealed; each wrong guess or skip reveals 1 more tile; done reveals all 6
   const revealedTileSet = useMemo(() => {
@@ -124,7 +136,8 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
     }
 
     if (fb.isCorrect || next.length >= MAX_GUESSES) {
-      const score = fb.isCorrect ? Math.max(300, 1000 - (next.length - 1) * 140) : 0;
+      const penalty = continentHintUsed ? 100 : 0;
+      const score = fb.isCorrect ? Math.max(200, 1000 - (next.length - 1) * 140 - penalty) : 0;
       const row = buildAttemptRow(next);
       if (singleRoundMode && onMultiplayerSubmit) {
         onMultiplayerSubmit({ guessesCount: next.length, solved: fb.isCorrect, score });
@@ -149,7 +162,9 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
     }
   };
 
-  const finalScore = solved ? Math.max(300, 1000 - (attempts.length - 1) * 140) : 0;
+  const finalScore = solved
+    ? Math.max(200, 1000 - (attempts.length - 1) * 140 - (continentHintUsed ? 100 : 0))
+    : 0;
   const targetName = lang === 'nl' ? target.nameNl : target.nameEn;
   const emojiRow = buildAttemptRow(attempts);
 
@@ -228,21 +243,38 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
             {lang === 'nl' ? 'Pogingen' : 'Attempts'}: {attempts.length} / {MAX_GUESSES}
           </span>
           {!done && (
-            <button
-              type="button"
-              onClick={handleSkipOrGiveUp}
-              className="rounded-md border border-[#D4DCE6] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#334155] transition-colors hover:border-[#003082] hover:text-[#003082] dark:border-[#243247] dark:bg-[#151F32] dark:text-[#CBD5E1] dark:hover:border-[#60A5FA] dark:hover:text-[#93C5FD]"
-            >
-              {revealedTileSet.size < 6
-                ? lang === 'nl'
-                  ? 'Open volgende tegel (sla over)'
-                  : 'Reveal next tile (skip)'
-                : lang === 'nl'
-                  ? 'Geef op & onthul'
-                  : 'Give up & reveal'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {!hardMode && attempts.length >= 3 && !continentHintUsed && (
+                <button
+                  type="button"
+                  onClick={() => setContinentHintUsed(true)}
+                  className="min-h-[36px] rounded-md border border-[#F5B700]/70 bg-[#FFFBEB] px-2.5 py-1 text-[11px] font-semibold text-[#92400E] transition-colors hover:bg-[#FEF3C7] dark:border-[#FBBF24]/40 dark:bg-[#2A2210] dark:text-[#FCD34D]"
+                >
+                  {lang === 'nl' ? 'Continent-hint (-100 pt)' : 'Continent hint (-100 pts)'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleSkipOrGiveUp}
+                className="min-h-[36px] rounded-md border border-[#D4DCE6] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#334155] transition-colors hover:border-[#003082] hover:text-[#003082] dark:border-[#243247] dark:bg-[#151F32] dark:text-[#CBD5E1] dark:hover:border-[#60A5FA] dark:hover:text-[#93C5FD]"
+              >
+                {revealedTileSet.size < 6
+                  ? lang === 'nl'
+                    ? 'Open volgende tegel (sla over)'
+                    : 'Reveal next tile (skip)'
+                  : lang === 'nl'
+                    ? 'Geef op & onthul'
+                    : 'Give up & reveal'}
+              </button>
+            </div>
           )}
         </div>
+
+        {continentHintUsed && !done && (
+          <div className="mb-3 rounded-lg border border-[#F5B700]/45 bg-[#FFFBEB] px-3 py-2 text-xs font-semibold text-[#92400E] dark:border-[#FBBF24]/35 dark:bg-[#2A2210] dark:text-[#FCD34D]">
+            {lang === 'nl' ? 'Hint — Continent:' : 'Hint — Continent:'} {targetContinentLabel}
+          </div>
+        )}
 
         <FuzzySearchInput
           options={options}

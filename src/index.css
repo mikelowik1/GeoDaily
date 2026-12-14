@@ -41,6 +41,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 /* Subtle cartographic meridian/parallel graticule surface for hero cards */
 .atlas-graticule-surface {
   background-image:

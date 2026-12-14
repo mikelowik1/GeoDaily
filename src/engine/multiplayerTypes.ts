@@ -168,6 +168,8 @@ export interface StaticFriendChallenge {
   gameSelection: MatchGameSelection;
   roundCount: 1 | 3 | 5;
   region: RegionFilter;
+  hardMode?: boolean;
+  exactSeed?: boolean;
   hostName: string;
   hostColor: string;
   hostScore?: number;
@@ -200,10 +202,12 @@ function fromBase64Url(token: string): string {
 export function encodeStaticChallenge(challenge: StaticFriendChallenge): string {
   const compact = {
     v: 1,
-    s: challenge.seed,
+    s: challenge.seed.slice(0, 48),
     g: challenge.gameSelection,
     n: challenge.roundCount,
     r: challenge.region,
+    hm: challenge.hardMode ? 1 : undefined,
+    es: challenge.exactSeed ? 1 : undefined,
     h: challenge.hostName.slice(0, 24),
     c: challenge.hostColor,
     sc: typeof challenge.hostScore === 'number' ? challenge.hostScore : undefined,
@@ -229,10 +233,12 @@ export function decodeStaticChallenge(token: string): StaticFriendChallenge | nu
 
     return {
       v: 1,
-      seed: raw.s.slice(0, 32),
+      seed: raw.s.slice(0, 48),
       gameSelection: raw.g as MatchGameSelection,
       roundCount,
       region,
+      hardMode: raw.hm === 1 || raw.hm === true ? true : undefined,
+      exactSeed: raw.es === 1 || raw.es === true ? true : undefined,
       hostName: typeof raw.h === 'string' && raw.h.trim() ? raw.h.trim().slice(0, 24) : 'Vriend',
       hostColor: typeof raw.c === 'string' ? raw.c : '#003082',
       hostScore: typeof raw.sc === 'number' && Number.isFinite(raw.sc) ? raw.sc : undefined,
@@ -249,9 +255,13 @@ export function decodeStaticChallenge(token: string): StaticFriendChallenge | nu
 export function buildStaticChallengeRounds(
   seed: string,
   selection: MatchGameSelection,
-  roundCount: 1 | 3 | 5
+  roundCount: 1 | 3 | 5,
+  exactSeed = false
 ): StaticChallengeRoundSpec[] {
   if (selection !== 'party_mix') {
+    if (exactSeed && roundCount === 1) {
+      return [{ gameId: selection, seed }];
+    }
     return Array.from({ length: roundCount }, (_, idx) => ({
       gameId: selection,
       seed: `${seed}-r${idx + 1}`,

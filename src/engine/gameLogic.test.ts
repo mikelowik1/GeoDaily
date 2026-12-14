@@ -699,4 +699,81 @@ test('Spoiler-free share cards format percentages, attach direct game URLs, and 
   assert.equal(getRoundScoreEmoji(200, true), '🟧');
 });
 
+test('Neighbor Rush reports accurate microstateNeighborCount and GeoGrid prefers >= 3 valid countries per cell', () => {
+  for (let i = 0; i < 20; i++) {
+    const puzzle = generateNeighborRushPuzzle(`nr-micro-${i}`, 'Europe');
+    const expectedMicros = puzzle.neighbors.filter((iso) => (COUNTRY_AREA_KM2[iso] ?? 10000) < 1000).length;
+    assert.equal(puzzle.microstateNeighborCount, expectedMicros);
+    assert.ok(puzzle.neighbors.length >= 3 && puzzle.neighbors.length <= 8);
+  }
+
+  // GeoGrid prefers >= 3 valid countries per cell on freshly generated boards
+  let cellsWithThreePlus = 0;
+  let totalCells = 0;
+  for (const date of ['2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14']) {
+    const grid = generateGeoGridPuzzle(date, 'en');
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const count = getValidCountriesForCell(grid.rows[r], grid.cols[c], 'en').length;
+        assert.ok(count >= 2);
+        if (count >= 3) cellsWithThreePlus += 1;
+        totalCells += 1;
+      }
+    }
+  }
+  assert.equal(cellsWithThreePlus, totalCells, 'Expected all sampled GeoGrid cells to have >= 3 valid answers');
+});
+
+test('Static Friend Challenge tokens preserve exactSeed and hardMode while staying backwards-compatible', () => {
+  const token = encodeStaticChallenge({
+    v: 1,
+    seed: '2026-12-14',
+    gameSelection: 'heatmap',
+    roundCount: 1,
+    region: 'Europe',
+    hardMode: true,
+    exactSeed: true,
+    hostName: 'Bram',
+    hostColor: '#003082',
+    hostScore: 910,
+    hostMaxScore: 1000,
+    hostRoundScores: [910],
+  });
+  const decoded = decodeStaticChallenge(token);
+  assert.ok(decoded);
+  assert.equal(decoded.seed, '2026-12-14');
+  assert.equal(decoded.gameSelection, 'heatmap');
+  assert.equal(decoded.hardMode, true);
+  assert.equal(decoded.exactSeed, true);
+
+  // 1-round exactSeed preserves the exact single-game seed without appending -r1
+  const exactRounds = buildStaticChallengeRounds(decoded.seed, decoded.gameSelection, decoded.roundCount, decoded.exactSeed);
+  assert.equal(exactRounds.length, 1);
+  assert.equal(exactRounds[0].seed, '2026-12-14');
+
+  // Non-exact multi-round challenges continue to salt per round
+  const multiRounds = buildStaticChallengeRounds('seed-abc', 'heatmap', 3, false);
+  assert.equal(multiRounds.length, 3);
+  assert.equal(multiRounds[0].seed, 'seed-abc-r1');
+
+  // Legacy tokens without hardMode / exactSeed decode cleanly with falsy flags
+  const legacyToken = encodeStaticChallenge({
+    v: 1,
+    seed: 'legacy-seed',
+    gameSelection: 'flagreveal',
+    roundCount: 3,
+    region: 'World',
+    hostName: 'Eva',
+    hostColor: '#0D9488',
+    hostScore: 2400,
+    hostMaxScore: 3000,
+    hostRoundScores: [800, 800, 800],
+  });
+  const legacyDecoded = decodeStaticChallenge(legacyToken);
+  assert.ok(legacyDecoded);
+  assert.equal(legacyDecoded.hardMode, undefined);
+  assert.equal(legacyDecoded.exactSeed, undefined);
+});
+
+
 

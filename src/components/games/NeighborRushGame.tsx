@@ -308,10 +308,20 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                 <h2 className="font-display text-xl font-bold text-[#003082] dark:text-[#93C5FD]">{targetName}</h2>
               </div>
             </div>
-            <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums">
               <span className="font-bold text-[#0F1B2D] dark:text-white">
                 {foundIso2s.length} / {puzzle.neighbors.length}
               </span>
+              {puzzle.microstateNeighborCount > 0 && (
+                <>
+                  <span className="text-[#64748B] dark:text-[#475569]">·</span>
+                  <span className="font-sans text-[11px] font-medium text-[#003082] dark:text-[#93C5FD]">
+                    {lang === 'nl'
+                      ? `incl. ${puzzle.microstateNeighborCount} ${puzzle.microstateNeighborCount === 1 ? 'microstaat' : 'microstaten'}`
+                      : `incl. ${puzzle.microstateNeighborCount} ${puzzle.microstateNeighborCount === 1 ? 'microstate' : 'microstates'}`}
+                  </span>
+                </>
+              )}
               <span className="text-[#64748B] dark:text-[#475569]">·</span>
               <span
                 className={`font-semibold ${
@@ -341,7 +351,7 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
             enableDoubleClickZoom={done}
             testId="neighborrush-map"
           >
-            {({ scale, shouldSuppressClick }) => (
+            {({ scale }) => (
               <>
                 {mapPaths.map(({ feature, d, country }) => {
                   const iso = country?.iso2;
@@ -365,7 +375,9 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                     extraClass = '';
                   }
 
-                  const clickable = Boolean(country && !done && !guessedSet.has(country.iso2));
+                  const revealHoverName = Boolean(
+                    country && (done || guessedSet.has(country.iso2))
+                  );
                   return (
                     <path
                       key={feature.featureKey}
@@ -374,19 +386,15 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                       vectorEffect="non-scaling-stroke"
                       strokeLinejoin="round"
                       strokeWidth={isHighlighted ? 1.15 : 0.8}
-                      className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${extraClass} ${
-                        clickable ? 'cursor-pointer transition-opacity hover:opacity-80' : ''
-                      }`}
+                      className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${extraClass}`}
                       onMouseEnter={() => {
-                        if (country) {
+                        if (country && revealHoverName) {
                           setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+                        } else {
+                          setHoveredName(null);
                         }
                       }}
                       onMouseLeave={() => setHoveredName(null)}
-                      onClick={() => {
-                        if (shouldSuppressClick()) return;
-                        if (country && clickable) submitCountry(country);
-                      }}
                     />
                   );
                 })}
@@ -406,7 +414,7 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                     fill = '#93C5FD';
                     extraClass = '';
                   }
-                  const clickable = !done && !guessedSet.has(iso);
+                  const revealHoverName = done || guessedSet.has(iso);
                   return (
                     <circle
                       key={`ms-${iso}`}
@@ -416,17 +424,15 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
                       fill={fill}
                       vectorEffect="non-scaling-stroke"
                       strokeWidth={1.1}
-                      className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${extraClass} ${
-                        clickable ? 'cursor-pointer transition-opacity hover:opacity-85' : ''
-                      }`}
-                      onMouseEnter={() =>
-                        setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn)
-                      }
-                      onMouseLeave={() => setHoveredName(null)}
-                      onClick={() => {
-                        if (shouldSuppressClick()) return;
-                        if (clickable) submitCountry(country);
+                      className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${extraClass}`}
+                      onMouseEnter={() => {
+                        if (revealHoverName) {
+                          setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+                        } else {
+                          setHoveredName(null);
+                        }
                       }}
+                      onMouseLeave={() => setHoveredName(null)}
                     />
                   );
                 })}
@@ -447,10 +453,10 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
             </div>
             <span className="font-medium text-[#003082] dark:text-[#93C5FD]">
               {hoveredName
-                ? `${lang === 'nl' ? 'Klik om te kiezen' : 'Click to pick'}: ${hoveredName}`
+                ? hoveredName
                 : lang === 'nl'
-                  ? 'Scroll om te zoomen · klik of typ'
-                  : 'Scroll to zoom · click or type'}
+                  ? 'Scroll om te zoomen · typ elk buurland'
+                  : 'Scroll to zoom · type each neighbor'}
             </span>
           </div>
         </div>

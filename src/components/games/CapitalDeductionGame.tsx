@@ -208,8 +208,126 @@ export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
           />
         </div>
 
-        {/* Attribute Deduction Table */}
-        <div className="overflow-x-auto rounded-2xl border border-[#D4DCE6] bg-white dark:border-[#243247] dark:bg-[#111B2E]">
+        {/* Mobile Stacked Clue Cards (< sm) */}
+        <div className="space-y-3 sm:hidden">
+          {guesses.length === 0 ? (
+            <div className="rounded-2xl border border-[#D4DCE6] bg-white px-4 py-7 text-center text-sm text-[#7C8BA1] dark:border-[#243247] dark:bg-[#111B2E] dark:text-[#94A3B8]">
+              {lang === 'nl'
+                ? 'Doe je eerste gok om aanwijzingen voor valuta, taal, bevolking en afstand te ontvangen.'
+                : 'Submit your first guess to reveal currency, language, population, and compass distance clues.'}
+            </div>
+          ) : (
+            guesses.map((g) => (
+              <div
+                key={`mob-${g.guess.iso2}`}
+                className="rounded-2xl border border-[#D4DCE6] bg-white p-4 dark:border-[#243247] dark:bg-[#111B2E]"
+              >
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="h-4 w-6 shrink-0 overflow-hidden rounded-[2px] border border-[#CBD5E1] dark:border-[#334155]">
+                      <SvgFlag iso2={g.guess.iso2} title={g.guess.nameEn} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-bold text-[#0F1B2D] dark:text-white">
+                        {lang === 'nl' ? g.guess.nameNl : g.guess.nameEn}
+                      </div>
+                      <div className="truncate text-xs text-[#64748B] dark:text-[#94A3B8]">
+                        {lang === 'nl' ? g.guess.capitalNl : g.guess.capitalEn}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-mono text-xs font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
+                    {g.isCorrect
+                      ? '0 km ✓'
+                      : `${g.distanceKm.toLocaleString()} km ${g.bearing.arrow}`}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div
+                    className={`rounded-lg px-2.5 py-2 ${g.continentMatch ? matchClass : missClass}`}
+                  >
+                    <div className="text-[10px] opacity-80">Continent</div>
+                    <div className="truncate font-semibold">
+                      {g.continentMatch ? '✓ ' : ''}
+                      {formatContinent(g.guess.continent, lang)}
+                    </div>
+                  </div>
+                  <div
+                    className={`rounded-lg px-2.5 py-2 ${g.capitalInitialMatch ? matchClass : missClass}`}
+                  >
+                    <div className="text-[10px] opacity-80">
+                      {lang === 'nl' ? 'Hoofdstad 1e' : 'Capital 1st'}
+                    </div>
+                    <div className="font-mono font-semibold">
+                      {g.capitalInitialMatch ? '✓ ' : ''}
+                      {(lang === 'nl' ? g.guess.capitalNl : g.guess.capitalEn).charAt(0).toUpperCase()}
+                    </div>
+                  </div>
+                  <div
+                    className={`rounded-lg px-2.5 py-2 ${g.currencyMatch ? matchClass : missClass}`}
+                  >
+                    <div className="text-[10px] opacity-80">
+                      {lang === 'nl' ? 'Valuta' : 'Currency'}
+                    </div>
+                    <div className="truncate font-semibold">
+                      {g.currencyMatch ? '✓ ' : ''}
+                      {g.guess.currencyCode}
+                    </div>
+                  </div>
+                  <div
+                    className={`rounded-lg px-2.5 py-2 ${
+                      g.languageMatch === 'exact'
+                        ? matchClass
+                        : g.languageMatch === 'partial'
+                          ? partialClass
+                          : missClass
+                    }`}
+                  >
+                    <div className="text-[10px] opacity-80">
+                      {lang === 'nl' ? 'Taal' : 'Language'}
+                    </div>
+                    <div className="truncate font-semibold">
+                      {g.languageMatch === 'exact'
+                        ? '✓ '
+                        : g.languageMatch === 'partial'
+                          ? '~ '
+                          : ''}
+                      {g.guess.languages[0]}
+                    </div>
+                  </div>
+                  <div
+                    className={`col-span-2 rounded-lg px-2.5 py-2 ${
+                      g.populationCompare === 'equal' ? matchClass : missClass
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] opacity-80">
+                        {lang === 'nl' ? 'Inwoners' : 'Population'}
+                      </span>
+                      <span className="font-mono font-semibold tabular-nums">
+                        {formatPopulation(g.guess.populationM, lang)}{' '}
+                        {g.populationCompare === 'higher'
+                          ? '↑'
+                          : g.populationCompare === 'lower'
+                            ? '↓'
+                            : '✓'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+          <div className="rounded-xl border border-[#E2E7EE] bg-[#F8FAFC] px-3.5 py-2.5 text-[11px] text-[#64748B] dark:border-[#243247] dark:bg-[#0E1729] dark:text-[#94A3B8]">
+            {lang === 'nl'
+              ? 'Legenda: ✓ = Exact · ~ = Gedeelde taal · ↑/↓ = Doel heeft meer/minder inwoners'
+              : 'Legend: ✓ = Exact · ~ = Shared language · ↑/↓ = Target has more/fewer residents'}
+          </div>
+        </div>
+
+        {/* Desktop & Tablet Attribute Deduction Table (sm+) */}
+        <div className="hidden overflow-x-auto rounded-2xl border border-[#D4DCE6] bg-white sm:block dark:border-[#243247] dark:bg-[#111B2E]">
           <table className="w-full min-w-[720px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[#E2E7EE] bg-[#F7F8FA] text-[#526075] dark:border-[#243247] dark:bg-[#151F32] dark:text-[#94A3B8]">

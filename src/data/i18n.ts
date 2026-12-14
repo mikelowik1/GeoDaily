@@ -93,12 +93,13 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     nameNl: 'Warmtekaart',
     subtitleEn: 'Shade countries warmer or colder to find the target',
     subtitleNl: 'Kleur landen warmer of kouder om het doelland te vinden',
-    formatEn: 'Open hunt · ~2 min',
-    formatNl: 'Vrij raden · ~2 min',
+    formatEn: 'Par 6 · ~2 min',
+    formatNl: 'Par 6 · ~2 min',
+    supportsHardMode: true,
     rulesEn:
-      'Guess any country on the world map by typing or clicking. Each guessed country fills warmer as you get closer to the hidden target country. Find it in as few guesses as possible.',
+      'Guess any country on the world map by typing or clicking. Each guessed country fills warmer as you get closer to the hidden target country. In Hard Mode, country hover names are hidden so you navigate purely from map knowledge.',
     rulesNl:
-      'Raad een land op de wereldkaart door te typen of klikken. Elk geraden land kleurt warmer naarmate je dichter bij het verborgen doelland komt. Vind het in zo min mogelijk beurten.',
+      'Raad een land op de wereldkaart door te typen of klikken. Elk geraden land kleurt warmer naarmate je dichter bij het verborgen doelland komt. In Hard Mode zijn landnamen bij aanwijzen verborgen.',
     maxScore: 1000,
   },
   {
@@ -203,9 +204,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     formatEn: '3 lives · ~1 min',
     formatNl: '3 levens · ~1 min',
     rulesEn:
-      'Identify all land-bordering neighbors of the highlighted country by typing or clicking directly on the zoomable map. Up to 3 wrong guesses are allowed before the round ends.',
+      'Type every land-bordering neighbor of the highlighted country from memory. The zoomable map reveals each neighbor as you find it (no map clicking or name spoilers). Up to 3 wrong guesses are allowed.',
     rulesNl:
-      'Vind alle buurlanden van het gemarkeerde land door te typen of direct op de zoombare kaart te klikken. Je mag maximaal 3 fouten maken.',
+      'Typ alle landgrenzende buurlanden van het gemarkeerde land uit je hoofd. De zoombare kaart onthult elk gevonden buurland (geen klikken of naamspoilers op de kaart). Je mag maximaal 3 fouten maken.',
     maxScore: 1000,
   },
   {

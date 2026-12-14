@@ -362,15 +362,22 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
             focusPadding={44}
             focusMaxScale={4.5}
             focusLabel={lang === 'nl' ? 'Zoom in op route' : 'Zoom to route'}
-            enableDoubleClickZoom={done}
+            enableDoubleClickZoom
             testId="borderroute-map"
           >
-            {({ scale, shouldSuppressClick }) => (
+            {({ scale }) => (
               <>
                 {mapPaths.map(({ feature, d, country }) => {
                   const iso = country?.iso2;
                   let fill: string | undefined;
                   let extraClass = 'fill-white dark:fill-[#1A2940]';
+                  const isKnownOnMap = Boolean(
+                    country &&
+                      (done ||
+                        iso === puzzle.startIso2 ||
+                        iso === puzzle.endIso2 ||
+                        (iso ? guesses.includes(iso) : false))
+                  );
                   const isHighlighted =
                     iso === puzzle.startIso2 ||
                     iso === puzzle.endIso2 ||
@@ -392,13 +399,6 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                     fill = '#93C5FD';
                     extraClass = '';
                   }
-                  const clickable = Boolean(
-                    country &&
-                      !done &&
-                      iso !== puzzle.startIso2 &&
-                      iso !== puzzle.endIso2 &&
-                      !guesses.includes(country.iso2)
-                  );
                   return (
                     <path
                       key={feature.featureKey}
@@ -407,19 +407,15 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                       vectorEffect="non-scaling-stroke"
                       strokeLinejoin="round"
                       strokeWidth={isHighlighted ? 1.15 : 0.8}
-                      className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${extraClass} ${
-                        clickable ? 'cursor-pointer transition-opacity hover:opacity-80' : ''
-                      }`}
+                      className={`stroke-[#8CA0B8] dark:stroke-[#3B506B] ${extraClass}`}
                       onMouseEnter={() => {
-                        if (country) {
+                        if (country && isKnownOnMap) {
                           setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+                        } else {
+                          setHoveredName(null);
                         }
                       }}
                       onMouseLeave={() => setHoveredName(null)}
-                      onClick={() => {
-                        if (shouldSuppressClick()) return;
-                        if (country && clickable) submitCountry(country);
-                      }}
                     />
                   );
                 })}
@@ -427,6 +423,11 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                   const iso = country.iso2;
                   let fill: string | undefined;
                   let extraClass = 'fill-white dark:fill-[#2B3E5A]';
+                  const isKnownOnMap =
+                    done ||
+                    iso === puzzle.startIso2 ||
+                    iso === puzzle.endIso2 ||
+                    guesses.includes(iso);
                   if (iso === puzzle.startIso2) {
                     extraClass = 'fill-[#003082] dark:fill-[#3B82F6]';
                   } else if (iso === puzzle.endIso2) {
@@ -443,11 +444,6 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                     fill = '#93C5FD';
                     extraClass = '';
                   }
-                  const clickable =
-                    !done &&
-                    iso !== puzzle.startIso2 &&
-                    iso !== puzzle.endIso2 &&
-                    !guesses.includes(iso);
                   return (
                     <circle
                       key={`ms-${iso}`}
@@ -457,17 +453,15 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
                       fill={fill}
                       vectorEffect="non-scaling-stroke"
                       strokeWidth={1.1}
-                      className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${extraClass} ${
-                        clickable ? 'cursor-pointer transition-opacity hover:opacity-85' : ''
-                      }`}
-                      onMouseEnter={() =>
-                        setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn)
-                      }
-                      onMouseLeave={() => setHoveredName(null)}
-                      onClick={() => {
-                        if (shouldSuppressClick()) return;
-                        if (clickable) submitCountry(country);
+                      className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${extraClass}`}
+                      onMouseEnter={() => {
+                        if (isKnownOnMap) {
+                          setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+                        } else {
+                          setHoveredName(null);
+                        }
                       }}
+                      onMouseLeave={() => setHoveredName(null)}
                     />
                   );
                 })}
@@ -498,10 +492,10 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
             </div>
             <span className="font-medium text-[#003082] dark:text-[#93C5FD]">
               {hoveredName
-                ? `${lang === 'nl' ? 'Klik om toe te voegen' : 'Click to add'}: ${hoveredName}`
+                ? hoveredName
                 : lang === 'nl'
-                  ? 'Scroll om te zoomen · klik of typ een land'
-                  : 'Scroll to zoom · click or type a country'}
+                  ? 'Scroll om te zoomen · typ een land om te verbinden'
+                  : 'Scroll to zoom · type a country to connect'}
             </span>
           </div>
         </div>

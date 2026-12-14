@@ -1,22 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  BookOpen,
+  ArrowRight,
   BarChart3,
+  BookOpen,
   Check,
   Copy,
   Download,
   Flame,
+  Image as ImageIcon,
   Lightbulb,
   RefreshCw,
-  ArrowRight,
   Share2,
+  Swords,
   X,
 } from 'lucide-react';
 import { GameMeta, Lang, UI_TEXT, getGameName } from '../data/i18n';
 import { getGameDidYouKnow } from '../data/geoFacts';
+import { buildStaticChallengeUrl } from '../engine/multiplayerTypes';
 import { useGameHotkeys } from '../hooks/useGameHotkeys';
-import { downloadOrShareScoreCardPng } from '../utils/scoreCardPng';
+import {
+  VisualScoreCardOptions,
+  canCopyImageToClipboard,
+  copyScoreCardPngToClipboard,
+  downloadOrShareScoreCardPng,
+} from '../utils/scoreCardPng';
 import {
   appendShareUrlIfMissing,
   canNativeShareText,
@@ -24,6 +32,7 @@ import {
   getGameShareUrl,
   shareTextNatively,
 } from '../utils/shareUtils';
+import { useGameSessionContext } from './GameSessionContext';
 
 export interface GameResultSummary {
   score: number;
@@ -68,11 +77,14 @@ export const GameShell: React.FC<GameShellProps> = ({
   onToggleHardMode,
 }) => {
   const t = UI_TEXT[lang];
+  const sessionCtx = useGameSessionContext();
   const [showRules, setShowRules] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sharedNative, setSharedNative] = useState(false);
   const [savedPng, setSavedPng] = useState(false);
+  const [copiedPng, setCopiedPng] = useState(false);
+  const [copiedChallenge, setCopiedChallenge] = useState(false);
   const resultRef = useRef<HTMLElement>(null);
   const prevHasResultRef = useRef(false);
 
@@ -100,6 +112,36 @@ export const GameShell: React.FC<GameShellProps> = ({
 
   const fullShareText = result ? appendShareUrlIfMissing(result.shareText, meta.id) : '';
   const nativeShareAvailable = canNativeShareText();
+  const clipboardImageSupported = canCopyImageToClipboard();
+  const canCreateInlineChallenge = Boolean(
+    result && sessionCtx && !sessionCtx.isFriendChallenge
+  );
+
+  const buildPngOptions = (): VisualScoreCardOptions | null => {
+    if (!result) return null;
+    const pct =
+      result.maxScore > 0 ? Math.min(100, Math.round((result.score / result.maxScore) * 100)) : 0;
+    const modeTag = modeLabel.split('·')[0]?.trim().toUpperCase() || 'DAILY';
+    const spoilerFreeBadge = hardMode
+      ? 'HARD MODE'
+      : pct === 100
+        ? 'PERFECT 100%'
+        : modeTag;
+
+    return {
+      title: getGameName(meta, lang),
+      subtitle: modeLabel,
+      badge: spoilerFreeBadge,
+      score: result.score,
+      maxScore: result.maxScore,
+      rows: result.emojiPreviewRows,
+      accentColor: hardMode ? '#F97316' : meta.category === 'rail' ? '#FFC917' : '#0D9488',
+      footerUrl: getGameShareUrl(meta.id),
+      playerName: sessionCtx?.playerName,
+      streak: sessionCtx?.streak,
+      lang,
+    };
+  };
 
   const handleCopy = async () => {
     if (!result) return;
@@ -125,54 +167,93 @@ export const GameShell: React.FC<GameShellProps> = ({
   };
 
   const handleSavePng = async () => {
-    if (!result) return;
-    const pct =
-      result.maxScore > 0 ? Math.min(100, Math.round((result.score / result.maxScore) * 100)) : 0;
-    const modeTag = modeLabel.split('·')[0]?.trim().toUpperCase() || 'DAILY';
-    const spoilerFreeBadge = hardMode
-      ? 'HARD MODE'
-      : pct === 100
-        ? 'PERFECT 100%'
-        : modeTag;
-
-    const status = await downloadOrShareScoreCardPng(
-      {
-        title: getGameName(meta, lang),
-        subtitle: modeLabel,
-        badge: spoilerFreeBadge,
-        score: result.score,
-        maxScore: result.maxScore,
-        rows: result.emojiPreviewRows,
-        accentColor: hardMode ? '#F97316' : meta.category === 'rail' ? '#FFC917' : '#0D9488',
-        footerUrl: getGameShareUrl(meta.id),
-        lang,
-      },
-      `dailyglobe-${meta.id}.png`
-    );
+    const opts = buildPngOptions();
+    if (!opts) return;
+    const status = await downloadOrShareScoreCardPng(opts, `dailyglobe-${meta.id}.png`);
     if (status === 'shared' || status === 'downloaded') {
       setSavedPng(true);
       setTimeout(() => setSavedPng(false), 2200);
     }
   };
 
+  const handleCopyPng = async () => {
+    const opts = buildPngOptions();
+    if (!opts) return;
+    const status = await copyScoreCardPngToClipboard(opts);
+    if (status === 'copied') {
+      setCopiedPng(true);
+      setTimeout(() => setCopiedPng(false), 2200);
+    } else {
+      await handleSavePng();
+    }
+  };
+
+  const handleChallengeFriend = async () => {
+    if (!result || !sessionCtx) return;
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://dailyglobe.nl';
+    const challengeUrl = buildStaticChallengeUrl(
+      {
+        v: 1,
+        seed: sessionCtx.seed,
+        gameSelection: meta.id,
+        roundCount: 1,
+        region: sessionCtx.region,
+        hardMode: hardMode || undefined,
+        exactSeed: true,
+        hostName: sessionCtx.playerName,
+        hostColor: sessionCtx.avatarColor,
+        hostScore: result.score,
+        hostMaxScore: result.maxScore,
+        hostRoundScores: [result.score],
+      },
+      origin
+    );
+    const locale = lang === 'nl' ? 'nl-NL' : 'en-US';
+    const gameTitle = getGameName(meta, lang);
+    const challengeMsg =
+      lang === 'nl'
+        ? `Ik scoorde ${result.score.toLocaleString(locale)}/${result.maxScore.toLocaleString(locale)} bij ${gameTitle}${hardMode ? ' (Hard Mode)' : ''} op dailyglobe.nl — kun jij mijn score verslaan?\n${challengeUrl}`
+        : `I scored ${result.score.toLocaleString(locale)}/${result.maxScore.toLocaleString(locale)} on ${gameTitle}${hardMode ? ' (Hard Mode)' : ''} at dailyglobe.nl — can you beat my score?\n${challengeUrl}`;
+
+    if (nativeShareAvailable) {
+      const status = await shareTextNatively({
+        title: `${gameTitle} · dailyglobe.nl`,
+        text: challengeMsg,
+      });
+      if (status === 'shared') {
+        setCopiedChallenge(true);
+        setTimeout(() => setCopiedChallenge(false), 2400);
+        return;
+      }
+      if (status === 'aborted') return;
+    }
+
+    const ok = await copyTextToClipboard(challengeMsg);
+    if (ok) {
+      setCopiedChallenge(true);
+      setTimeout(() => setCopiedChallenge(false), 2400);
+    }
+  };
+
   return (
-    <div className="mx-auto w-full max-w-[1140px] px-4 pb-14 pt-6 sm:px-6">
+    <div className="mx-auto w-full max-w-[1140px] px-4 pb-14 pt-4 sm:px-6 sm:pt-6">
       {/* Unified Game Shell Top Bar */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E7EE] pb-4 dark:border-[#243248]">
-        <div className="flex items-center gap-3">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E7EE] pb-4 dark:border-[#243248]">
+        <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-3.5 text-sm font-medium text-[#0F1B2D] transition-colors hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#E2E8F0] dark:hover:bg-[#162238]"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-3 text-sm font-medium text-[#0F1B2D] transition-colors hover:bg-[#F1F4F8] sm:h-10 sm:min-h-[40px] sm:px-3.5 dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#E2E8F0] dark:hover:bg-[#162238]"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span className="whitespace-nowrap">{t.backToHub}</span>
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="hidden whitespace-nowrap sm:inline">{t.backToHub}</span>
           </button>
-          <div>
-            <h1 className="font-display text-xl font-bold tracking-tight text-[#0F1B2D] sm:text-2xl dark:text-[#F1F5F9]">
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-lg font-bold tracking-tight text-[#0F1B2D] sm:text-2xl dark:text-[#F1F5F9]">
               {getGameName(meta, lang)}
             </h1>
-            <p className="text-xs text-[#526075] dark:text-[#94A3B8]">
+            <p className="truncate text-xs text-[#526075] dark:text-[#94A3B8]">
               {modeLabel}
               {gauntletProgress && gauntletProgress.total > 0
                 ? ` · ${
@@ -204,7 +285,7 @@ export const GameShell: React.FC<GameShellProps> = ({
               }
               aria-pressed={hardMode}
               data-testid="gameshell-hardmode-toggle"
-              className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:h-10 sm:min-h-[40px] sm:px-3.5 sm:text-sm ${
                 hardMode
                   ? 'border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C] dark:border-[#F97316] dark:bg-[#2A150E] dark:text-[#FDBA74]'
                   : 'border-[#D4DCE6] bg-white text-[#0F1B2D] hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#E2E8F0] dark:hover:bg-[#162238]'
@@ -216,7 +297,7 @@ export const GameShell: React.FC<GameShellProps> = ({
               />
               <span className="whitespace-nowrap">
                 {hardMode
-                  ? 'Hard Mode'
+                  ? 'Hard'
                   : lang === 'nl'
                     ? 'Normaal'
                     : 'Standard'}
@@ -226,18 +307,20 @@ export const GameShell: React.FC<GameShellProps> = ({
           <button
             type="button"
             onClick={() => setShowRules(true)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-3.5 text-sm font-medium text-[#0F1B2D] transition-colors hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#E2E8F0] dark:hover:bg-[#162238]"
+            aria-label={t.rules}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-3 text-sm font-medium text-[#0F1B2D] transition-colors hover:bg-[#F1F4F8] sm:h-10 sm:min-h-[40px] sm:px-3.5 dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#E2E8F0] dark:hover:bg-[#162238]"
           >
             <BookOpen className="h-4 w-4 text-[#003082] dark:text-[#FFC917]" aria-hidden="true" />
-            <span className="whitespace-nowrap">{t.rules}</span>
+            <span className="hidden whitespace-nowrap sm:inline">{t.rules}</span>
           </button>
           <button
             type="button"
             onClick={() => setShowStats(true)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-3.5 text-sm font-medium text-[#0F1B2D] transition-colors hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#E2E8F0] dark:hover:bg-[#162238]"
+            aria-label={t.stats}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-3 text-sm font-medium text-[#0F1B2D] transition-colors hover:bg-[#F1F4F8] sm:h-10 sm:min-h-[40px] sm:px-3.5 dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#E2E8F0] dark:hover:bg-[#162238]"
           >
             <BarChart3 className="h-4 w-4 text-[#003082] dark:text-[#FFC917]" aria-hidden="true" />
-            <span className="whitespace-nowrap">{t.stats}</span>
+            <span className="hidden whitespace-nowrap sm:inline">{t.stats}</span>
           </button>
         </div>
       </div>
@@ -250,20 +333,13 @@ export const GameShell: React.FC<GameShellProps> = ({
         <section
           ref={resultRef}
           aria-label="Game Results"
-          className="mt-8 scroll-mt-24 rounded-2xl border border-[#D4DCE6] bg-white p-6 shadow-sm sm:p-8 dark:border-[#243248] dark:bg-[#111B2E]"
+          className="mt-8 scroll-mt-24 rounded-2xl border border-[#D4DCE6] bg-white p-5 shadow-sm sm:p-8 dark:border-[#243248] dark:bg-[#111B2E]"
         >
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-start">
             <div className="space-y-2">
-              <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
-                <span>
-                  {getGameName(meta, lang)} · {modeLabel}
-                </span>
-                {hardMode && (
-                  <span className="inline-flex items-center gap-1 rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[11px] font-bold text-[#B91C1C] dark:bg-[#2A150E] dark:text-[#FDBA74]">
-                    <Flame className="h-3 w-3" aria-hidden="true" />
-                    Hard Mode
-                  </span>
-                )}
+              <p className="text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+                {getGameName(meta, lang)} · {modeLabel}
+                {hardMode ? ' · Hard Mode' : ''}
               </p>
               <h2 className="font-display text-2xl font-bold text-[#0F1B2D] sm:text-3xl dark:text-[#F1F5F9]">
                 {result.headline}
@@ -318,11 +394,12 @@ export const GameShell: React.FC<GameShellProps> = ({
             </p>
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[#E2E7EE] pt-5 dark:border-[#243248]">
+          {/* Primary Sharing & Challenge Actions */}
+          <div className="mt-6 flex flex-wrap items-center gap-2.5 border-t border-[#E2E7EE] pt-5 dark:border-[#243248]">
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#003082] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#002366] dark:bg-[#FFC917] dark:text-[#0F1B2D] dark:hover:bg-[#eab60e]"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#003082] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#002366] sm:px-5 dark:bg-[#FFC917] dark:text-[#0F1B2D] dark:hover:bg-[#eab60e]"
             >
               {copied ? (
                 <Check className="h-4 w-4" aria-hidden="true" />
@@ -332,11 +409,35 @@ export const GameShell: React.FC<GameShellProps> = ({
               <span className="whitespace-nowrap">{copied ? t.copied : t.shareResult}</span>
             </button>
 
+            {canCreateInlineChallenge && (
+              <button
+                type="button"
+                onClick={handleChallengeFriend}
+                data-testid="inline-challenge-friend-btn"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#003082] bg-[#EEF3FA] px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#DCE7F7] dark:border-[#60A5FA]/60 dark:bg-[#1E3A5F]/50 dark:text-[#93C5FD] dark:hover:bg-[#1E3A5F]"
+              >
+                {copiedChallenge ? (
+                  <Check className="h-4 w-4 text-[#0D9488] dark:text-[#34D399]" aria-hidden="true" />
+                ) : (
+                  <Swords className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span className="whitespace-nowrap">
+                  {copiedChallenge
+                    ? lang === 'nl'
+                      ? 'Uitdagingslink gekopieerd!'
+                      : 'Challenge link copied!'
+                    : lang === 'nl'
+                      ? 'Daag vriend uit'
+                      : 'Challenge Friend'}
+                </span>
+              </button>
+            )}
+
             {nativeShareAvailable && (
               <button
                 type="button"
                 onClick={handleNativeShare}
-                className="inline-flex h-11 items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#EEF3FA] dark:border-[#334155] dark:bg-[#162238] dark:text-[#93C5FD] dark:hover:bg-[#1E2E4A]"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#EEF3FA] dark:border-[#334155] dark:bg-[#162238] dark:text-[#93C5FD] dark:hover:bg-[#1E2E4A]"
               >
                 {sharedNative ? (
                   <Check className="h-4 w-4 text-[#0D9488]" aria-hidden="true" />
@@ -359,7 +460,7 @@ export const GameShell: React.FC<GameShellProps> = ({
               type="button"
               onClick={handleSavePng}
               data-testid="save-png-card-btn"
-              className="inline-flex h-11 items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#EEF3FA] dark:border-[#334155] dark:bg-[#162238] dark:text-[#93C5FD] dark:hover:bg-[#1E2E4A]"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#EEF3FA] dark:border-[#334155] dark:bg-[#162238] dark:text-[#93C5FD] dark:hover:bg-[#1E2E4A]"
             >
               {savedPng ? (
                 <Check className="h-4 w-4 text-[#0D9488]" aria-hidden="true" />
@@ -373,15 +474,38 @@ export const GameShell: React.FC<GameShellProps> = ({
                     : 'PNG saved!'
                   : lang === 'nl'
                     ? 'Deel als PNG'
-                    : 'Save PNG Card'}
+                    : 'Save PNG'}
               </span>
             </button>
+
+            {clipboardImageSupported && !nativeShareAvailable && (
+              <button
+                type="button"
+                onClick={handleCopyPng}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#EEF3FA] dark:border-[#334155] dark:bg-[#162238] dark:text-[#93C5FD] dark:hover:bg-[#1E2E4A]"
+              >
+                {copiedPng ? (
+                  <Check className="h-4 w-4 text-[#0D9488]" aria-hidden="true" />
+                ) : (
+                  <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span className="whitespace-nowrap">
+                  {copiedPng
+                    ? lang === 'nl'
+                      ? 'Kaart gekopieerd!'
+                      : 'Card copied!'
+                    : lang === 'nl'
+                      ? 'Kopieer afbeelding'
+                      : 'Copy Image'}
+                </span>
+              </button>
+            )}
 
             {onNextGauntlet && (
               <button
                 type="button"
                 onClick={onNextGauntlet}
-                className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#F5B700] px-5 text-sm font-semibold text-[#0F1B2D] transition-colors hover:bg-[#E0A700]"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#F5B700] px-5 text-sm font-semibold text-[#0F1B2D] transition-colors hover:bg-[#E0A700]"
               >
                 <span className="whitespace-nowrap">
                   {gauntletProgress?.nextLabel ??
@@ -397,7 +521,7 @@ export const GameShell: React.FC<GameShellProps> = ({
               <button
                 type="button"
                 onClick={onPlayNewSeed}
-                className="inline-flex h-11 items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-medium text-[#0F1B2D] transition-colors hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#162238] dark:text-[#E2E8F0] dark:hover:bg-[#1E2E4A]"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-medium text-[#0F1B2D] transition-colors hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#162238] dark:text-[#E2E8F0] dark:hover:bg-[#1E2E4A]"
               >
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
                 <span className="whitespace-nowrap">{t.playAgain}</span>
@@ -407,7 +531,7 @@ export const GameShell: React.FC<GameShellProps> = ({
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex h-11 items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-medium text-[#0F1B2D] transition-colors hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#162238] dark:text-[#E2E8F0] dark:hover:bg-[#1E2E4A]"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-medium text-[#0F1B2D] transition-colors hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#162238] dark:text-[#E2E8F0] dark:hover:bg-[#1E2E4A]"
             >
               <span className="whitespace-nowrap">{t.backToHub}</span>
             </button>
@@ -435,7 +559,7 @@ export const GameShell: React.FC<GameShellProps> = ({
                 type="button"
                 aria-label="Close rules"
                 onClick={() => setShowRules(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#526075] hover:bg-[#F1F4F8] dark:text-[#94A3B8] dark:hover:bg-[#162238]"
+                className="flex h-11 w-11 items-center justify-center rounded-lg text-[#526075] hover:bg-[#F1F4F8] dark:text-[#94A3B8] dark:hover:bg-[#162238]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -467,7 +591,7 @@ export const GameShell: React.FC<GameShellProps> = ({
                 type="button"
                 aria-label="Close stats"
                 onClick={() => setShowStats(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#526075] hover:bg-[#F1F4F8] dark:text-[#94A3B8] dark:hover:bg-[#162238]"
+                className="flex h-11 w-11 items-center justify-center rounded-lg text-[#526075] hover:bg-[#F1F4F8] dark:text-[#94A3B8] dark:hover:bg-[#162238]"
               >
                 <X className="h-4 w-4" />
               </button>

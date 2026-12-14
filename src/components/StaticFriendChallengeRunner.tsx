@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,7 +8,10 @@ import {
   Flame,
   Link2,
   ListMusic,
+  RefreshCw,
+  Share2,
   Sparkles,
+  Swords,
   Trophy,
 } from 'lucide-react';
 import { GAMES_CATALOG, GameId, Lang, getGameName } from '../data/i18n';
@@ -25,7 +28,9 @@ import {
 import { recordPlaylistCompleted } from '../engine/progressionLogic';
 import { PlayerProfile } from '../utils/storage';
 import { downloadOrShareScoreCardPng } from '../utils/scoreCardPng';
+import { canNativeShareText, copyTextToClipboard, shareTextNatively } from '../utils/shareUtils';
 import { useGameHotkeys } from '../hooks/useGameHotkeys';
+import { GameSessionProvider } from './GameSessionContext';
 
 // Lazy-load all 20 games on demand so static challenges & playlists stay lightweight
 const SpoordleGame = lazy(() =>
@@ -96,6 +101,8 @@ interface StaticFriendChallengeRunnerProps {
   colorblind: boolean;
   soundEnabled: boolean;
   profile: PlayerProfile;
+  onUpdateProfile?: (next: PlayerProfile) => void;
+  onStartRematch?: () => void;
   onPlaylistCompleted?: () => void;
   onExit: () => void;
 }
@@ -135,16 +142,19 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
   colorblind,
   soundEnabled,
   profile,
+  onUpdateProfile,
+  onStartRematch,
   onPlaylistCompleted,
   onExit,
 }) => {
   const isPlaylist = Boolean(playlist);
   const seed = playlist?.seed ?? challenge?.seed ?? 'dg-default';
   const region: RegionFilter = playlist?.region ?? challenge?.region ?? 'World';
-  const hardMode = Boolean(playlist?.hardMode);
+  const hardMode = Boolean(playlist?.hardMode ?? challenge?.hardMode);
   const hostName = playlist?.hostName ?? challenge?.hostName ?? 'Host';
   const hostColor = playlist?.hostColor ?? challenge?.hostColor ?? '#003082';
   const hostScore = playlist?.hostScore ?? challenge?.hostScore;
+  const hostMaxScore = playlist?.hostMaxScore ?? challenge?.hostMaxScore;
   const hostRoundScores = playlist?.hostRoundScores ?? challenge?.hostRoundScores;
 
   const rounds = useMemo(() => {
@@ -153,12 +163,16 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
       return buildStaticChallengeRounds(
         challenge.seed,
         challenge.gameSelection,
-        challenge.roundCount
+        challenge.roundCount,
+        Boolean(challenge.exactSeed)
       );
     }
     return [];
   }, [playlist, challenge]);
 
+  const isIncomingChallenge = typeof hostScore === 'number';
+  const [introAccepted, setIntroAccepted] = useState(!isIncomingChallenge);
+  const [guestNameDraft, setGuestNameDraft] = useState(profile.displayName);
   const [roundIdx, setRoundIdx] = useState(0);
   const [playedRounds, setPlayedRounds] = useState<PlayedChallengeRound[]>([]);
   const [roundCompleted, setRoundCompleted] = useState(false);
@@ -166,8 +180,20 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
   const [copiedLink, setCopiedLink] = useState(false);
   const recordedPlaylistRef = useRef(false);
 
+  useEffect(() => {
+    setGuestNameDraft(profile.displayName);
+  }, [profile.displayName]);
+
+  useEffect(() => {
+    setRoundIdx(0);
+    setPlayedRounds([]);
+    setRoundCompleted(false);
+    setFinished(false);
+    setIntroAccepted(!isIncomingChallenge);
+    recordedPlaylistRef.current = false;
+  }, [seed, isIncomingChallenge]);
+
   const activeRound = rounds[roundIdx];
-  const isIncomingChallenge = typeof hostScore === 'number';
 
   const myTotalScore = playedRounds.reduce((s, r) => s + r.score, 0);
   const myMaxScore = playedRounds.reduce((s, r) => s + r.maxScore, 0);
@@ -243,14 +269,134 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
   ]);
 
   const handleCopyShareUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-    } catch {
-      // ignore
+    const ok = await copyTextToClipboard(shareUrl);
+    if (ok) {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2200);
     }
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2200);
   };
+
+  const handleNativeShareChallenge = async () => {
+    const locale = lang === 'nl' ? 'nl-NL' : 'en-US';
+    const text =
+      lang === 'nl'
+        ? `Ik scoorde ${myTotalScore.toLocaleString(locale)}/${myMaxScore.toLocaleString(locale)} bij ${runTitle} op dailyglobe.nl — speel dezelfde puzzels en versla mij!\n${shareUrl}`
+        : `I scored ${myTotalScore.toLocaleString(locale)}/${myMaxScore.toLocaleString(locale)} on ${runTitle} at dailyglobe.nl — play the exact same seeds and beat me!\n${shareUrl}`;
+    const status = await shareTextNatively({ title: `${runTitle} · dailyglobe.nl`, text });
+    if (status === 'unsupported') {
+      await handleCopyShareUrl();
+    }
+  };
+
+  // Pre-flight Incoming Challenge Intro Card
+  if (!introAccepted && isIncomingChallenge && !finished) {
+    const locale = lang === 'nl' ? 'nl-NL' : 'en-US';
+    const acceptAndStart = () => {
+      const trimmed = guestNameDraft.trim();
+      if (trimmed && trimmed !== profile.displayName && onUpdateProfile) {
+        onUpdateProfile({ ...profile, displayName: trimmed });
+      }
+      setIntroAccepted(true);
+    };
+
+    return (
+      <div className="mx-auto w-full max-w-[680px] px-4 pb-16 pt-6 sm:px-6">
+        <button
+          type="button"
+          onClick={onExit}
+          className="mb-5 inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-3.5 text-sm font-medium text-[#0F1B2D] hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#151F32] dark:text-[#F1F5F9] dark:hover:bg-[#1E293B]"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>{lang === 'nl' ? 'Terug naar Vrienden' : 'Back to Friends'}</span>
+        </button>
+
+        <section
+          data-testid="incoming-challenge-intro"
+          className="overflow-hidden rounded-2xl border border-[#D4DCE6] bg-white shadow-sm dark:border-[#243247] dark:bg-[#111B2E]"
+        >
+          <div className="bg-[#003082] px-6 py-7 text-white sm:px-8">
+            <div className="flex items-center gap-3">
+              <span
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ring-2 ring-white/30"
+                style={{ backgroundColor: hostColor }}
+              >
+                {hostName.slice(0, 2).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white/80">
+                  {lang === 'nl'
+                    ? `${hostName} daagt je uit`
+                    : `${hostName} challenged you`}
+                  {hardMode ? ' · Hard Mode' : ''}
+                </p>
+                <h1 className="truncate font-display text-2xl font-extrabold text-[#FFC917] sm:text-3xl">
+                  {runTitle}
+                </h1>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-5 p-6 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#E2E7EE] bg-[#F8FAFC] px-4 py-3.5 dark:border-[#243247] dark:bg-[#0D1627]">
+              <div>
+                <div className="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">
+                  {lang === 'nl' ? 'Te verslaan score' : 'Score to beat'}
+                </div>
+                <div className="font-mono text-2xl font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
+                  {hostScore?.toLocaleString(locale)}
+                  {typeof hostMaxScore === 'number' && hostMaxScore > 0 ? (
+                    <span className="ml-1 text-sm font-normal text-[#64748B] dark:text-[#94A3B8]">
+                      / {hostMaxScore.toLocaleString(locale)} {lang === 'nl' ? 'pt' : 'pts'}
+                    </span>
+                  ) : (
+                    <span className="ml-1 text-sm font-normal text-[#64748B] dark:text-[#94A3B8]">
+                      {lang === 'nl' ? 'pt' : 'pts'}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="text-right text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+                <div className="font-semibold text-[#0F1B2D] dark:text-white">
+                  {rounds.length} {rounds.length === 1 ? (lang === 'nl' ? 'spel' : 'game') : (lang === 'nl' ? 'spellen' : 'games')}
+                </div>
+                <div>{lang === 'nl' ? 'Exact dezelfde puzzels' : 'Exact same seeded puzzles'}</div>
+              </div>
+            </div>
+
+            {onUpdateProfile && (
+              <div>
+                <label
+                  htmlFor="challenge-guest-name"
+                  className="mb-1.5 block text-xs font-semibold text-[#526075] dark:text-[#94A3B8]"
+                >
+                  {lang === 'nl' ? 'Jouw naam op de uitslagkaart' : 'Your name on the scorecard'}
+                </label>
+                <input
+                  id="challenge-guest-name"
+                  type="text"
+                  maxLength={24}
+                  value={guestNameDraft}
+                  onChange={(e) => setGuestNameDraft(e.target.value)}
+                  className="h-12 w-full rounded-lg border border-[#D4DCE6] bg-[#F7F8FA] px-3.5 text-base font-medium text-[#0F1B2D] focus:border-[#003082] focus:bg-white focus:outline-none sm:h-11 sm:text-sm dark:border-[#243247] dark:bg-[#162238] dark:text-[#F1F5F9]"
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              data-testid="accept-challenge-btn"
+              onClick={acceptAndStart}
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#003082] px-6 text-sm font-bold text-white transition-colors hover:bg-[#002366] dark:bg-[#FFC917] dark:text-[#0F1B2D] dark:hover:bg-[#eab60e]"
+            >
+              <Swords className="h-4 w-4" aria-hidden="true" />
+              <span>{lang === 'nl' ? 'Accepteer uitdaging & start' : 'Accept Challenge & Play'}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   if (finished) {
     const won = typeof hostScore === 'number' ? myTotalScore > hostScore : null;
@@ -448,7 +594,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                     type="button"
                     data-testid="copy-static-challenge-link-btn"
                     onClick={handleCopyShareUrl}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#003082] px-4 text-xs font-bold text-white hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#003082] px-4 text-xs font-bold text-white hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
                   >
                     {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                     <span>
@@ -456,15 +602,29 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                         ? lang === 'nl'
                           ? 'Link gekopieerd!'
                           : 'Link copied!'
-                        : isPlaylist
+                        : isIncomingChallenge
                           ? lang === 'nl'
-                            ? 'Kopieer afspeellijst-link'
-                            : 'Copy playlist link'
-                          : lang === 'nl'
-                            ? 'Kopieer uitdagingslink'
-                            : 'Copy challenge link'}
+                            ? 'Kopieer tegenscore-link'
+                            : 'Copy counter-score link'
+                          : isPlaylist
+                            ? lang === 'nl'
+                              ? 'Kopieer afspeellijst-link'
+                              : 'Copy playlist link'
+                            : lang === 'nl'
+                              ? 'Kopieer uitdagingslink'
+                              : 'Copy challenge link'}
                     </span>
                   </button>
+                  {canNativeShareText() && (
+                    <button
+                      type="button"
+                      onClick={handleNativeShareChallenge}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-4 text-xs font-semibold text-[#003082] hover:bg-[#F8FAFC] dark:border-[#334155] dark:bg-[#111B2E] dark:text-[#93C5FD]"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      <span>{lang === 'nl' ? 'Deel' : 'Share'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -472,20 +632,28 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                         {
                           title: runTitle,
                           subtitle: isPlaylist
-                            ? `${lang === 'nl' ? 'Afspeellijst' : 'Playlist'} · ${profile.displayName}${hardMode ? ' · Hard' : ''}`
+                            ? `${lang === 'nl' ? 'Afspeellijst' : 'Playlist'}${hardMode ? ' · Hard' : ''}`
                             : lang === 'nl'
-                              ? `Vriendenuitdaging · ${profile.displayName}`
-                              : `Friend Challenge · ${profile.displayName}`,
-                          headline:
-                            isIncomingChallenge && typeof hostScore === 'number'
-                              ? `${profile.displayName} ${myTotalScore} vs ${hostName} ${hostScore}`
-                              : `${profile.displayName}: ${myTotalScore.toLocaleString('nl-NL')} ${lang === 'nl' ? 'pt' : 'pts'}`,
-                          badge: hardMode ? 'HARD MODE' : undefined,
+                              ? 'Vriendenuitdaging'
+                              : 'Friend Challenge',
+                          badge: hardMode ? 'HARD MODE' : isIncomingChallenge ? 'HEAD-TO-HEAD' : 'CHALLENGE',
                           score: myTotalScore,
                           maxScore: myMaxScore,
+                          playerName: profile.displayName,
+                          comparison:
+                            isIncomingChallenge && typeof hostScore === 'number'
+                              ? {
+                                  playerName: profile.displayName,
+                                  playerScore: myTotalScore,
+                                  opponentName: hostName,
+                                  opponentScore: hostScore,
+                                }
+                              : undefined,
                           rows: playedRounds.map((r, idx) => {
                             const meta = GAMES_CATALOG.find((g) => g.id === r.gameId);
-                            return `R${idx + 1} · ${meta ? getGameName(meta, lang) : r.gameId}: ${r.score} ${lang === 'nl' ? 'pt' : 'pts'}`;
+                            const pctR = r.maxScore > 0 ? r.score / r.maxScore : 0;
+                            const tile = pctR >= 0.8 ? '🟩' : pctR >= 0.45 ? '🟨' : '⬜';
+                            return `${tile} R${idx + 1} · ${meta ? getGameName(meta, lang) : r.gameId}: ${r.score} ${lang === 'nl' ? 'pt' : 'pts'}`;
                           }),
                           accentColor: '#FFC917',
                           lang,
@@ -493,11 +661,22 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                         `dailyglobe-${isPlaylist ? 'playlist' : 'challenge'}-${seed}.png`
                       );
                     }}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-4 text-xs font-semibold text-[#003082] hover:bg-[#F8FAFC] dark:border-[#334155] dark:bg-[#111B2E] dark:text-[#93C5FD]"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-4 text-xs font-semibold text-[#003082] hover:bg-[#F8FAFC] dark:border-[#334155] dark:bg-[#111B2E] dark:text-[#93C5FD]"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>{lang === 'nl' ? 'Deel als PNG' : 'Save PNG'}</span>
                   </button>
+                  {onStartRematch && (
+                    <button
+                      type="button"
+                      data-testid="challenge-rematch-btn"
+                      onClick={onStartRematch}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#FFC917] px-4 text-xs font-bold text-[#0F1B2D] hover:bg-[#eab60e]"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>{lang === 'nl' ? 'Wraakwedstrijd' : 'Rematch (New Seed)'}</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -654,7 +833,19 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
           </div>
         }
       >
-        {renderRoundGame()}
+        <GameSessionProvider
+          value={{
+            gameId: activeRound.gameId,
+            seed: activeRound.seed,
+            region: roundRegion,
+            playerName: profile.displayName,
+            avatarColor: profile.avatarColor,
+            streak: 0,
+            isFriendChallenge: true,
+          }}
+        >
+          {renderRoundGame()}
+        </GameSessionProvider>
       </Suspense>
     </div>
   );

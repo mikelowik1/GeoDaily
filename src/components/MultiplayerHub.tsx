@@ -243,6 +243,32 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
     );
   };
 
+  const handleRematch = () => {
+    const freshSeed = `${activePlaylist ? 'pl' : 'dg'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    if (activePlaylist) {
+      setActivePlaylist({
+        ...activePlaylist,
+        seed: freshSeed,
+        hostName: profile.displayName,
+        hostColor: profile.avatarColor,
+        hostScore: undefined,
+        hostMaxScore: undefined,
+        hostRoundScores: undefined,
+      });
+    } else if (activeStaticChallenge) {
+      setActiveStaticChallenge({
+        ...activeStaticChallenge,
+        seed: freshSeed,
+        exactSeed: false,
+        hostName: profile.displayName,
+        hostColor: profile.avatarColor,
+        hostScore: undefined,
+        hostMaxScore: undefined,
+        hostRoundScores: undefined,
+      });
+    }
+  };
+
   if (activePlaylist || activeStaticChallenge) {
     return (
       <StaticFriendChallengeRunner
@@ -252,6 +278,8 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
         colorblind={colorblind}
         soundEnabled={soundEnabled}
         profile={profile}
+        onUpdateProfile={onUpdateProfile}
+        onStartRematch={handleRematch}
         onPlaylistCompleted={onPlaylistCompleted}
         onExit={() => {
           setActiveStaticChallenge(null);
@@ -354,7 +382,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                     : 'Build a Shareable Multi-Game Playlist'}
                 </span>
               </h2>
-              <span className="rounded-md bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold text-[#047857] dark:bg-[#0D2A29] dark:text-[#5EEAD4]">
+              <span className="text-xs font-medium text-[#047857] dark:text-[#5EEAD4]">
                 {lang === 'nl' ? 'Ideaal voor vrienden & klaslokaal' : 'Great for friends & classrooms'}
               </span>
             </div>
@@ -504,26 +532,26 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                               disabled={idx === 0}
                               onClick={() => handleMovePlaylistItem(idx, -1)}
                               aria-label="Move up"
-                              className="flex h-7 w-7 items-center justify-center rounded border border-[#E2E7EE] text-[#526075] hover:bg-[#F1F4F8] disabled:opacity-35 dark:border-[#243248] dark:text-[#94A3B8]"
+                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2E7EE] text-[#526075] hover:bg-[#F1F4F8] disabled:opacity-35 sm:h-8 sm:w-8 dark:border-[#243248] dark:text-[#94A3B8]"
                             >
-                              <ChevronUp className="h-3.5 w-3.5" />
+                              <ChevronUp className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                             </button>
                             <button
                               type="button"
                               disabled={idx === playlistGames.length - 1}
                               onClick={() => handleMovePlaylistItem(idx, 1)}
                               aria-label="Move down"
-                              className="flex h-7 w-7 items-center justify-center rounded border border-[#E2E7EE] text-[#526075] hover:bg-[#F1F4F8] disabled:opacity-35 dark:border-[#243248] dark:text-[#94A3B8]"
+                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2E7EE] text-[#526075] hover:bg-[#F1F4F8] disabled:opacity-35 sm:h-8 sm:w-8 dark:border-[#243248] dark:text-[#94A3B8]"
                             >
-                              <ChevronDown className="h-3.5 w-3.5" />
+                              <ChevronDown className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleRemovePlaylistIndex(idx)}
                               aria-label="Remove game"
-                              className="flex h-7 w-7 items-center justify-center rounded border border-[#FECACA] text-[#B91C1C] hover:bg-[#FEF2F2] dark:border-[#7F1D1D] dark:text-[#FCA5A5]"
+                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#FECACA] text-[#B91C1C] hover:bg-[#FEF2F2] sm:h-8 sm:w-8 dark:border-[#7F1D1D] dark:text-[#FCA5A5]"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                             </button>
                           </div>
                         </li>
@@ -617,7 +645,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                     : `Challenge Friends — All ${totalGames} Games`}
                 </span>
               </h2>
-              <span className="rounded-md bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold text-[#047857] dark:bg-[#0D2A29] dark:text-[#5EEAD4]">
+              <span className="text-xs font-medium text-[#047857] dark:text-[#5EEAD4]">
                 {lang === 'nl' ? 'Zonder account of server' : 'No account or server required'}
               </span>
             </div>

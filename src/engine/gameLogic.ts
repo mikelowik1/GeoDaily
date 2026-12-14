@@ -279,6 +279,7 @@ export function generateGeoGridPuzzle(seed: string, lang: 'nl' | 'en' = 'en'): G
   const colPool = GEOGRID_CRITERIA.filter((c) => c.axis === 'col' || c.axis === 'both');
 
   for (let attempt = 0; attempt < 600; attempt++) {
+    const minPerCell = attempt < 420 ? 3 : 2;
     const rPick = shuffleSeeded(rowPool, rng).slice(0, 3);
     const usedIds = new Set(rPick.map((r) => r.id));
     const cPick = shuffleSeeded(
@@ -299,7 +300,7 @@ export function generateGeoGridPuzzle(seed: string, lang: 'nl' | 'en' = 'en'): G
         const matchesEn = getValidCountriesForCell(rPick[r], cPick[c], 'en');
         const matchesNl = getValidCountriesForCell(rPick[r], cPick[c], 'nl');
         const matches = lang === 'nl' ? matchesNl : matchesEn;
-        if (matchesEn.length < 2 || matchesNl.length < 2) {
+        if (matchesEn.length < minPerCell || matchesNl.length < minPerCell) {
           allValid = false;
           break;
         }
@@ -580,8 +581,8 @@ export function generateHigherLowerRounds(
       const rv = metric === 'population' ? candidate.populationM : getCountryAreaKm2(candidate.iso2);
       if (lv === rv) continue;
       const ratio = Math.max(lv, rv) / Math.max(0.0001, Math.min(lv, rv));
-      // Prefer intriguing pairs (ratio between 1.08x and 18x) when possible
-      if (ratio >= 1.08 && ratio <= 18) {
+      // Prefer intriguing yet fair pairs (ratio between 1.10x and 16x) when possible
+      if (ratio >= 1.1 && ratio <= 16) {
         right = candidate;
         cursor += tries + 1;
         break;
@@ -608,6 +609,7 @@ export function generateHigherLowerRounds(
 export interface NeighborRushPuzzle {
   target: CountryData;
   neighbors: string[]; // Valid ISO2 neighbor codes that exist in COUNTRY_BY_ISO2
+  microstateNeighborCount: number; // Bordering microstates (< 1,000 km²) surfaced as a fair hint cue
   maxMistakes: number;
 }
 
@@ -622,14 +624,20 @@ export function generateNeighborRushPuzzle(
     return validNeighbors.length >= 3 && validNeighbors.length <= 8;
   });
 
-  const target = pickSeeded(pool.length > 0 ? pool : [COUNTRY_BY_ISO2.get('FR')!], rng);
+  const target = pickWeightedSeeded(
+    pool.length > 0 ? pool : [COUNTRY_BY_ISO2.get('FR')!],
+    getCountrySelectionWeight,
+    rng
+  );
   const neighbors = Array.from(
     new Set(target.borders.filter((iso) => COUNTRY_BY_ISO2.has(iso)))
   );
+  const microstateNeighborCount = neighbors.filter((iso) => getCountryAreaKm2(iso) < 1000).length;
 
   return {
     target,
     neighbors,
+    microstateNeighborCount,
     maxMistakes: 3,
   };
 }
@@ -692,8 +700,8 @@ export function generateDistanceDuelRounds(
         closer: dA < dB ? 'A' : 'B',
       };
       bestRound = candidate;
-      // Sweet spot: close enough to be a genuinely interesting spatial intuition test
-      if (diffRatio >= 0.06 && diffRatio <= 0.45) {
+      // Sweet spot: close enough to be interesting yet distinct enough to avoid coin-flip ties
+      if (diffRatio >= 0.08 && diffRatio <= 0.45) {
         break;
       }
     }

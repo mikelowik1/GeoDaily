@@ -32,11 +32,13 @@ interface HeatMapGameProps {
   lang: Lang;
   colorblind: boolean;
   soundEnabled: boolean;
+  hardMode?: boolean;
+  onToggleHardMode?: () => void;
   onBack: () => void;
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
 }
 
@@ -47,6 +49,8 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
   lang,
   colorblind,
   soundEnabled,
+  hardMode = false,
+  onToggleHardMode,
   onBack,
   onComplete,
   onPlayNewSeed,
@@ -218,7 +222,7 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
             : `Capital: ${target.capitalEn} · Continent: ${target.continent}`,
         emojiPreviewRows: shareRows,
         shareText: buildEmojiShareCard({
-          gameName: lang === 'nl' ? 'Warmtekaart' : 'Heat Map',
+          gameName: `${lang === 'nl' ? 'Warmtekaart' : 'Heat Map'}${hardMode ? ' 🔥 Hard' : ''}`,
           dateLabel: modeLabel,
           score,
           maxScore: 1000,
@@ -239,6 +243,9 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
       onNextGauntlet={onNextGauntlet}
       gauntletProgress={gauntletProgress}
       statsSummary={statsSummary}
+      hardMode={hardMode}
+      hardModeLocked={guesses.length > 0}
+      onToggleHardMode={onToggleHardMode}
     >
       <div className="space-y-5">
         {/* Interactive Vector World Heat Map */}
@@ -291,8 +298,10 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                           !fb && !isRevealedTarget ? 'fill-white dark:fill-[#1A2940]' : ''
                         } ${country && !done ? 'cursor-pointer transition-opacity hover:opacity-80' : ''}`}
                         onMouseEnter={() => {
-                          if (country) {
+                          if (country && (!hardMode || done || Boolean(fb))) {
                             setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+                          } else {
+                            setHoveredName(null);
                           }
                         }}
                         onMouseLeave={() => setHoveredName(null)}
@@ -326,9 +335,13 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                         className={`stroke-[#0F1B2D] dark:stroke-[#E2E8F0] ${
                           !fb && !isRevealedTarget ? 'fill-white dark:fill-[#2B3E5A]' : ''
                         } ${!done ? 'cursor-pointer transition-opacity hover:opacity-85' : ''}`}
-                        onMouseEnter={() =>
-                          setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn)
-                        }
+                        onMouseEnter={() => {
+                          if (!hardMode || done || Boolean(fb)) {
+                            setHoveredName(lang === 'nl' ? country.nameNl : country.nameEn);
+                          } else {
+                            setHoveredName(null);
+                          }
+                        }}
                         onMouseLeave={() => setHoveredName(null)}
                         onClick={() => {
                           if (shouldSuppressClick()) return;
@@ -416,9 +429,13 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
             <span className="font-medium text-[#003082] dark:text-[#93C5FD]">
               {hoveredName
                 ? `${lang === 'nl' ? 'Klik om te raden' : 'Click to guess'}: ${hoveredName}`
-                : lang === 'nl'
-                  ? 'Scroll om te zoomen · klik een land of typ'
-                  : 'Scroll to zoom · click a country or type'}
+                : hardMode && !done
+                  ? lang === 'nl'
+                    ? 'Hard Mode · namen verborgen · klik of typ'
+                    : 'Hard Mode · names hidden · click or type'
+                  : lang === 'nl'
+                    ? 'Scroll om te zoomen · klik een land of typ'
+                    : 'Scroll to zoom · click a country or type'}
             </span>
           </div>
         </div>
@@ -426,10 +443,15 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
         {/* Search + Closest Guesses Ranked List */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div className="rounded-2xl border border-[#D4DCE6] bg-white p-5 dark:border-[#243247] dark:bg-[#111B2E] lg:col-span-5">
-            <div className="mb-3 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
-              {lang === 'nl' ? 'Aantal gokken' : 'Guesses made'}:{' '}
-              <span className="font-mono font-semibold text-[#0F1B2D] tabular-nums dark:text-white">
-                {guesses.length}
+            <div className="mb-3 flex items-center justify-between gap-2 text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
+              <span>
+                {lang === 'nl' ? 'Aantal gokken' : 'Guesses made'}:{' '}
+                <span className="font-mono font-semibold text-[#0F1B2D] tabular-nums dark:text-white">
+                  {guesses.length}
+                </span>
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                {lang === 'nl' ? 'Par: 6 gokken' : 'Par: 6 guesses'}
               </span>
             </div>
             <FuzzySearchInput
