@@ -10,7 +10,7 @@ import {
   getGameFormat,
   getGameName,
 } from '../data/i18n';
-import { generateMiniDailyGames } from '../engine/hubHelpers';
+import { generateMiniDailyGames, normalizeStoredGameScore } from '../engine/hubHelpers';
 import { getTodayDateString } from '../engine/geoMath';
 import { DailyProgressMap } from '../utils/storage';
 
@@ -424,7 +424,8 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 </span>
                 {completed ? (
                   <span className="mt-1 inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold text-[#0D9488] tabular-nums dark:text-[#2DD4BF]">
-                    <Check className="h-3 w-3" /> {record.score}
+                    <Check className="h-3 w-3" />{' '}
+                    {normalizeStoredGameScore(selectedMode, record.score, record.maxScore).score}
                   </span>
                 ) : entry.available ? (
                   <span className="mt-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">

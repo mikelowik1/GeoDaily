@@ -813,10 +813,10 @@ export function scoreLandmarkDistance(
   const scaleKm = region === 'Europe' ? 480 : 1950;
   let raw: number;
   if (distanceKm <= perfectRadius) {
-    raw = 1000;
+    raw = 200;
   } else {
-    raw = Math.round(1000 * Math.exp(-(distanceKm - perfectRadius) / scaleKm));
+    raw = Math.round(200 * Math.exp(-(distanceKm - perfectRadius) / scaleKm));
   }
-  const adjusted = hintUsed ? Math.max(0, raw - 150) : raw;
-  return Math.max(0, Math.min(1000, adjusted));
+  const adjusted = hintUsed ? Math.max(0, raw - 30) : raw;
+  return Math.max(0, Math.min(200, adjusted));
 }

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { COUNTRIES, CountryData, formatPopulation } from '../../data/countries';
-import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
+import { GAMES_CATALOG, Lang, UI_TEXT, formatContinent } from '../../data/i18n';
 import {
   CapitalDeductionFeedback,
   RegionFilter,
@@ -31,19 +31,6 @@ interface CapitalDeductionGameProps {
 }
 
 const MAX_GUESSES = 7;
-
-const CONTINENT_NL: Record<string, string> = {
-  Europe: 'Europa',
-  Asia: 'Azië',
-  Africa: 'Afrika',
-  'North America': 'Noord-Amerika',
-  'South America': 'Zuid-Amerika',
-  Oceania: 'Oceanië',
-};
-
-function formatContinent(continent: string, lang: Lang): string {
-  return lang === 'nl' ? CONTINENT_NL[continent] ?? continent : continent;
-}
 
 export const CapitalDeductionGame: React.FC<CapitalDeductionGameProps> = ({
   seed,

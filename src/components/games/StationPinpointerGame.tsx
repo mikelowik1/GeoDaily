@@ -77,7 +77,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
     const roundScore = scoreDutchStationDistance(distanceKm, hardMode ? false : hintUsed);
 
     if (distanceKm <= 10) playBullseye(soundEnabled);
-    else if (roundScore >= 700) playSuccess(soundEnabled);
+    else if (roundScore >= 140) playSuccess(soundEnabled);
     else playMiss(soundEnabled);
 
     setRevealed(true);
@@ -98,9 +98,9 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
       setFinished(true);
       setReviewIdx(roundIdx);
       const total = nextResults.reduce((s, r) => s + r.score, 0);
-      const max = stations.length * 1000;
+      const max = stations.length * 200;
       const rows = nextResults.map((r, i) => {
-        const icon = getRoundScoreEmoji(r.score, colorblind);
+        const icon = getRoundScoreEmoji(r.score, colorblind, 200);
         return `R${i + 1} ${icon} ${r.distanceKm} km (${r.score})`;
       });
       onComplete?.(total, max, rows);
@@ -143,7 +143,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
         : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
-  const maxScore = stations.length * 1000;
+  const maxScore = stations.length * 200;
   const avgDistance =
     results.length > 0
       ? Math.round(results.reduce((s, r) => s + r.distanceKm, 0) / results.length)
@@ -153,7 +153,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
   const userPinColor = colorblind ? '#D55E00' : '#DC2626';
 
   const spoilerFreeRows = results.map((r, i) => {
-    const icon = getRoundScoreEmoji(r.score, colorblind);
+    const icon = getRoundScoreEmoji(r.score, colorblind, 200);
     return `R${i + 1} ${icon} ${r.distanceKm} km (${r.score})`;
   });
 
@@ -162,7 +162,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
         score: totalScore,
         maxScore,
         headline:
-          totalScore >= 3800
+          totalScore >= 760
             ? lang === 'nl'
               ? 'NS Spoorwegkaart-Meester!'
               : 'Dutch Rail Cartographer!'
@@ -270,8 +270,8 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
                 <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>
                   {lang === 'nl'
-                    ? 'Toon provinciehint (-100 pt)'
-                    : 'Show province hint (-100 pts)'}
+                    ? 'Toon provinciehint (-20 pt)'
+                    : 'Show province hint (-20 pts)'}
                 </span>
               </button>
             )}

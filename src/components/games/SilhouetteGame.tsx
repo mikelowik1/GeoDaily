@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { geoAzimuthalEqualArea, geoPath } from 'd3-geo';
 import { Compass, Map as MapIcon, RotateCcw, RotateCw } from 'lucide-react';
 import { COUNTRIES, CountryData } from '../../data/countries';
-import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
+import { GAMES_CATALOG, Lang, UI_TEXT, formatContinent } from '../../data/i18n';
 import {
   CountryGuessFeedback,
   RegionFilter,
@@ -160,7 +160,7 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
       COUNTRIES.map((c) => ({
         id: c.iso2,
         label: lang === 'nl' ? c.nameNl : c.nameEn,
-        secondary: c.continent,
+        secondary: formatContinent(c.continent, lang),
         searchTerms: [c.nameEn, c.nameNl, c.iso2, ...c.aliases],
         value: c,
       })),
@@ -168,6 +168,20 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
   );
 
   const guessedIds = useMemo(() => new Set(guesses.map((g) => g.guess.iso2)), [guesses]);
+
+  const buildGuessRows = (items: CountryGuessFeedback[]) =>
+    items.map((g) => {
+      const blocks = Math.round(g.proximity / 20);
+      const fill = colorblind ? '🟦' : '🟩';
+      const indicator = g.isCorrect
+        ? '🎯'
+        : hardMode
+          ? '•'
+          : g.isNeighbor
+            ? '🔥'
+            : g.bearing.arrow;
+      return `${fill.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${indicator}`;
+    });
 
   const handleGuess = (opt: FuzzyOption<CountryData>) => {
     if (done) return;
@@ -185,11 +199,10 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
     const isFinishedNow = fb.isCorrect || next.length >= MAX_GUESSES;
     if (isFinishedNow) {
       const score = fb.isCorrect ? Math.max(300, 1000 - (next.length - 1) * 140) : 0;
-      const emojiRows = next.map((g) => {
-        const blocks = Math.round(g.proximity / 20);
-        const fill = colorblind ? '🟦' : '🟩';
-        return `${fill.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.bearing.arrow}`;
-      });
+      const emojiRows = [
+        `${fb.isCorrect ? next.length : 'X'}/${MAX_GUESSES}`,
+        ...buildGuessRows(next),
+      ];
       if (singleRoundMode && onMultiplayerSubmit) {
         onMultiplayerSubmit({ guessesCount: next.length, solved: fb.isCorrect, score });
       } else {
@@ -201,11 +214,7 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
   const finalScore = solved ? Math.max(300, 1000 - (guesses.length - 1) * 140) : 0;
   const targetName = lang === 'nl' ? target.nameNl : target.nameEn;
 
-  const shareRows = guesses.map((g) => {
-    const blocks = Math.round(g.proximity / 20);
-    const fill = colorblind ? '🟦' : '🟩';
-    return `${fill.repeat(blocks)}${'⬜'.repeat(5 - blocks)} ${g.isCorrect ? '🎯' : g.isNeighbor && !hardMode ? '🔥' : g.bearing.arrow}`;
-  });
+  const shareRows = buildGuessRows(guesses);
 
   const summary: GameResultSummary | null =
     done && !singleRoundMode
@@ -222,8 +231,8 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
               ? `Geraden in ${guesses.length} van ${MAX_GUESSES} pogingen.`
               : `Identified in ${guesses.length} of ${MAX_GUESSES} guesses.`
             : lang === 'nl'
-              ? `Hoofdstad: ${target.capitalNl} · Continent: ${target.continent}`
-              : `Capital: ${target.capitalEn} · Continent: ${target.continent}`,
+              ? `Hoofdstad: ${target.capitalNl} · Continent: ${formatContinent(target.continent, lang)}`
+              : `Capital: ${target.capitalEn} · Continent: ${formatContinent(target.continent, lang)}`,
           emojiPreviewRows: shareRows,
           shareText: buildEmojiShareCard({
             gameName: `${lang === 'nl' ? 'Omtrek-Raadspel' : 'Silhouette Guesser'}${hardMode ? ' 🔥 Hard' : ''}`,

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { geoNaturalEarth1, geoPath } from 'd3-geo';
 import { Flag } from 'lucide-react';
 import { COUNTRIES, COUNTRY_BY_NUMERIC, CountryData, getCountryAreaKm2 } from '../../data/countries';
-import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
+import { GAMES_CATALOG, Lang, UI_TEXT, formatContinent } from '../../data/i18n';
 import {
   CountryGuessFeedback,
   RegionFilter,
@@ -135,7 +135,7 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
       COUNTRIES.map((c) => ({
         id: c.iso2,
         label: lang === 'nl' ? c.nameNl : c.nameEn,
-        secondary: c.continent,
+        secondary: formatContinent(c.continent, lang),
         searchTerms: [c.nameEn, c.nameNl, c.iso2, ...c.aliases],
         value: c,
       })),
@@ -218,8 +218,8 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
             ? `Gevonden op de warmtekaart in ${guesses.length} gokken.`
             : `Located on the heat map in ${guesses.length} guesses.`
           : lang === 'nl'
-            ? `Hoofdstad: ${target.capitalNl} · Continent: ${target.continent}`
-            : `Capital: ${target.capitalEn} · Continent: ${target.continent}`,
+            ? `Hoofdstad: ${target.capitalNl} · Continent: ${formatContinent(target.continent, lang)}`
+            : `Capital: ${target.capitalEn} · Continent: ${formatContinent(target.continent, lang)}`,
         emojiPreviewRows: shareRows,
         shareText: buildEmojiShareCard({
           gameName: `${lang === 'nl' ? 'Warmtekaart' : 'Heat Map'}${hardMode ? ' 🔥 Hard' : ''}`,

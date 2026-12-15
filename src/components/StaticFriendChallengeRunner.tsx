@@ -17,7 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import { GAMES_CATALOG, GameId, Lang, getGameName } from '../data/i18n';
-import { RegionFilter } from '../engine/hubHelpers';
+import { DAILY_GAME_MAX_SCORE, RegionFilter, normalizeDailyScore } from '../engine/hubHelpers';
 import {
   ChallengeParticipantEntry,
   CustomPlaylistChallenge,
@@ -226,15 +226,27 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
       ? getChallengeDisplayTitle(challenge.gameSelection, lang)
       : '';
 
+  const effectivePlayerName = useMemo(() => {
+    const base = profile.displayName.trim() || 'Explorer';
+    if (!isIncomingChallenge) return base;
+    const existing = new Set(incomingEntries.map((e) => e.name.trim().toLowerCase()));
+    if (!existing.has(base.toLowerCase())) return base;
+    let suffix = 2;
+    while (existing.has(`${base} (${suffix})`.toLowerCase())) {
+      suffix += 1;
+    }
+    return `${base} (${suffix})`;
+  }, [profile.displayName, isIncomingChallenge, incomingEntries]);
+
   const myEntry = useMemo<ChallengeParticipantEntry>(
     () => ({
-      name: profile.displayName,
+      name: effectivePlayerName,
       color: profile.avatarColor,
       score: myTotalScore,
       maxScore: Math.max(1, myMaxScore),
       roundScores: playedRounds.map((r) => r.score),
     }),
-    [profile.displayName, profile.avatarColor, myTotalScore, myMaxScore, playedRounds]
+    [effectivePlayerName, profile.avatarColor, myTotalScore, myMaxScore, playedRounds]
   );
 
   // Full ranked group leaderboard (appends player to incoming entries, sorted descending, <= 8)
@@ -294,10 +306,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
     if (!finished || recordedHistoryRef.current || playedRounds.length === 0) return;
     recordedHistoryRef.current = true;
 
-    const myNameLower = profile.displayName.trim().toLowerCase();
-    const otherOpponents = incomingEntries.filter(
-      (e) => e.name.trim().toLowerCase() !== myNameLower
-    );
+    const otherOpponents = incomingEntries;
 
     let outcome: ChallengeOutcome = 'host';
     if (otherOpponents.length > 0) {
@@ -348,10 +357,15 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
     onHistoryRecorded,
   ]);
 
+  const shouldNormalizeTo1000 =
+    isPlaylist || challenge?.gameSelection === 'party_mix' || rounds.length > 1;
+
   const handleRoundComplete = (score: number, maxScore: number) => {
+    const storedScore = shouldNormalizeTo1000 ? normalizeDailyScore(score, maxScore) : score;
+    const storedMax = shouldNormalizeTo1000 ? DAILY_GAME_MAX_SCORE : maxScore;
     setPlayedRounds((prev) => {
       if (prev.length > roundIdx) return prev;
-      return [...prev, { gameId: activeRound.gameId, score, maxScore }];
+      return [...prev, { gameId: activeRound.gameId, score: storedScore, maxScore: storedMax }];
     });
     setRoundCompleted(true);
     if (roundIdx + 1 >= rounds.length && isPlaylist && !recordedPlaylistRef.current) {
@@ -413,7 +427,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
       lang,
       hardMode,
       groupCount: mode === 'group' ? groupLeaderboard.length : undefined,
-      scoreLabel: `${profile.displayName}: ${myTotalScore.toLocaleString(locale)} / ${myMaxScore.toLocaleString(locale)} ${lang === 'nl' ? 'pt' : 'pts'}`,
+      scoreLabel: `${effectivePlayerName}: ${myTotalScore.toLocaleString(locale)} / ${myMaxScore.toLocaleString(locale)} ${lang === 'nl' ? 'pt' : 'pts'}`,
       defaultClassroomMode,
     });
   };
@@ -609,7 +623,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
   if (finished) {
     const locale = lang === 'nl' ? 'nl-NL' : 'en-US';
     const myRankIndex = groupLeaderboard.findIndex(
-      (e) => e.name.trim().toLowerCase() === profile.displayName.trim().toLowerCase()
+      (e) => e.name.trim().toLowerCase() === effectivePlayerName.trim().toLowerCase()
     );
     const won = typeof hostScore === 'number' ? myTotalScore > hostScore : null;
     const tied = typeof hostScore === 'number' ? myTotalScore === hostScore : false;
@@ -711,7 +725,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                 </div>
                 {groupLeaderboard.map((entry, idx) => {
                   const isMe =
-                    entry.name.trim().toLowerCase() === profile.displayName.trim().toLowerCase();
+                    entry.name.trim().toLowerCase() === effectivePlayerName.trim().toLowerCase();
                   return (
                     <div
                       key={`${entry.name}-${idx}`}
@@ -758,7 +772,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {[
                     {
-                      name: profile.displayName,
+                      name: effectivePlayerName,
                       color: profile.avatarColor,
                       score: myTotalScore,
                       isMe: true,
@@ -835,7 +849,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                     </span>
                     <div className="flex flex-wrap items-center gap-3 font-mono text-xs tabular-nums">
                       <span className="font-bold text-[#003082] dark:text-[#93C5FD]">
-                        {profile.displayName}: {r.score.toLocaleString(locale)} / {r.maxScore}
+                        {effectivePlayerName}: {r.score.toLocaleString(locale)} / {r.maxScore}
                       </span>
                       {typeof hostR === 'number' && (
                         <span className="text-[#526075] dark:text-[#94A3B8]">
@@ -990,11 +1004,11 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                               : 'CHALLENGE',
                         score: myTotalScore,
                         maxScore: myMaxScore,
-                        playerName: profile.displayName,
+                        playerName: effectivePlayerName,
                         comparison:
                           isIncomingChallenge && typeof hostScore === 'number'
                             ? {
-                                playerName: profile.displayName,
+                                playerName: effectivePlayerName,
                                 playerScore: myTotalScore,
                                 opponentName: hostName,
                                 opponentScore: hostScore,
@@ -1097,8 +1111,9 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
           <SpoordleGame
             key={key}
             {...commonProps}
-            playerName={profile.displayName}
+            playerName={effectivePlayerName}
             autoStartPlay
+            isFriendChallenge
           />
         );
       case 'silhouette':
@@ -1219,7 +1234,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
             gameId: activeRound.gameId,
             seed: activeRound.seed,
             region: roundRegion,
-            playerName: profile.displayName,
+            playerName: effectivePlayerName,
             avatarColor: profile.avatarColor,
             streak: 0,
             isFriendChallenge: true,

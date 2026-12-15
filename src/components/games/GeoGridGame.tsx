@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { COUNTRIES, CountryData } from '../../data/countries';
-import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
+import { GAMES_CATALOG, Lang, UI_TEXT, formatContinent } from '../../data/i18n';
 import {
   buildEmojiShareCard,
   generateGeoGridPuzzle,
   getValidCountriesForCell,
+  scoreGeoGrid,
 } from '../../engine/gameLogic';
 import { FuzzyOption, FuzzySearchInput } from '../FuzzySearchInput';
 import { GameResultSummary, GameShell } from '../GameShell';
@@ -25,7 +26,7 @@ interface GeoGridGameProps {
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
 }
 
@@ -71,7 +72,7 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
       COUNTRIES.map((c) => ({
         id: c.iso2,
         label: lang === 'nl' ? c.nameNl : c.nameEn,
-        secondary: c.continent,
+        secondary: formatContinent(c.continent, lang),
         searchTerms: [c.nameEn, c.nameNl, c.iso2, ...c.aliases],
         value: c,
       })),
@@ -104,9 +105,9 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
     setFinished(true);
     setSelectedCell(null);
     const count = grid.flat().filter(Boolean).length;
-    const score = count * 100;
+    const score = scoreGeoGrid(count);
     const emojiRows = grid.map((r) => r.map((c) => (c ? hitEmoji : '⬜')).join(''));
-    onComplete?.(score, 900, emojiRows);
+    onComplete?.(score, 1000, emojiRows);
   };
 
   const handleSelectCountry = (opt: FuzzyOption<CountryData>) => {
@@ -167,13 +168,13 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
     }
   };
 
-  const score = filledCount * 100;
+  const score = scoreGeoGrid(filledCount);
   const gridEmojiRows = cells.map((r) => r.map((c) => (c ? hitEmoji : '⬜')).join(''));
 
   const summary: GameResultSummary | null = finished
     ? {
         score,
-        maxScore: 900,
+        maxScore: 1000,
         headline:
           filledCount === 9
             ? lang === 'nl'
@@ -182,14 +183,14 @@ export const GeoGridGame: React.FC<GeoGridGameProps> = ({
             : `${filledCount} / 9 ${lang === 'nl' ? 'vakjes gevuld' : 'cells filled'}`,
         subline:
           lang === 'nl'
-            ? `Je behaalde ${score} van de 900 punten.`
-            : `You scored ${score} out of 900 points.`,
+            ? `Je behaalde ${score} van de 1.000 punten.`
+            : `You scored ${score} out of 1,000 points.`,
         emojiPreviewRows: gridEmojiRows,
         shareText: buildEmojiShareCard({
           gameName: 'GeoGrid 3×3',
           dateLabel: modeLabel,
           score,
-          maxScore: 900,
+          maxScore: 1000,
           rows: gridEmojiRows,
           url: getGameShareUrl('geogrid'),
         }),

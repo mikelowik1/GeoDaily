@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  DAILY_GAME_MAX_SCORE,
   buildDailyBundle,
   buildEmojiShareCard,
   buildGauntletShareCard,
@@ -23,15 +24,20 @@ import {
   getHeatMapColor,
   getValidCountriesForCell,
   isBorderRouteComplete,
+  normalizeDailyScore,
+  normalizeStoredGameScore,
   pickCountryForGame,
   scoreCapitalSprint,
   scoreDutchStationDistance,
+  scoreGeoGrid,
   scoreNeighborRush,
   scoreNlProvinceRound,
   scoreNlWaterDistance,
+  scorePinpointDistance,
   scoreSpoordleTime,
   scoreSpoordleTransfer,
 } from './gameLogic';
+import { scoreAntipodeDistance, scorePhysicalFeatureDistance } from './realGeoLogic';
 import { NL_PROVINCES, NL_PROVINCE_CITIES } from '../data/nlProvincesData';
 import {
   WORLD_LANDMARKS,
@@ -53,7 +59,7 @@ import {
 } from '../data/countries';
 import { WORLD_QUIZ_COUNTRIES } from '../data/worldQuizData';
 import { FLAG_COUNTRY_ISO2S, FLAG_SPECS } from '../data/flags';
-import { GAMES_CATALOG, GameCategory } from '../data/i18n';
+import { GAMES_CATALOG, GameCategory, formatContinent } from '../data/i18n';
 import {
   CURATED_PLAYLIST_PRESETS,
   LIVE_SINGLE_ROUND_GAME_IDS,
@@ -221,14 +227,14 @@ test('Capital Sprint builds 4 unique capital options per question and caps score
   assert.equal(scoreCapitalSprint(25, 20), 1000);
 });
 
-test('NS Station Pinpointer picks 5 unique stations and scores Netherlands-scale distances', () => {
+test('NS Station Pinpointer picks 5 unique stations and scores Netherlands-scale distances (200 pts/round)', () => {
   const stations = generateDutchStationRounds('2026-12-07', 5);
   assert.equal(stations.length, 5);
   assert.equal(new Set(stations.map((s) => s.id)).size, 5);
-  assert.equal(scoreDutchStationDistance(2, false), 1000);
-  assert.equal(scoreDutchStationDistance(2, true), 900);
-  assert.ok(scoreDutchStationDistance(20, false) > 650 && scoreDutchStationDistance(20, false) < 850);
-  assert.ok(scoreDutchStationDistance(120, false) < 150);
+  assert.equal(scoreDutchStationDistance(2, false), 200);
+  assert.equal(scoreDutchStationDistance(2, true), 180);
+  assert.ok(scoreDutchStationDistance(20, false) > 130 && scoreDutchStationDistance(20, false) < 170);
+  assert.ok(scoreDutchStationDistance(120, false) < 35);
 });
 
 test('Mini Daily 5 selects 5 unique deterministic games that rotate across days and build a 5-row share card', () => {
@@ -274,17 +280,17 @@ test('Mini Daily 5 selects 5 unique deterministic games that rotate across days 
   assert.ok(singleCard.startsWith('dailyglobe.nl — Spoor-dle'));
 });
 
-test('NL Wateren & Landschap generates 5 unique Dutch features and scores accurately', () => {
+test('NL Wateren & Landschap generates 5 unique Dutch features and scores accurately (200 pts/round)', () => {
   const roundsA = generateNlWaterRounds('2026-12-08', 5);
   const roundsB = generateNlWaterRounds('2026-12-08', 5);
   assert.equal(roundsA.length, 5);
   assert.deepEqual(roundsA, roundsB);
   assert.equal(new Set(roundsA.map((f) => f.id)).size, 5);
   assert.ok(roundsA.every((f) => f.factNl.length > 30 && f.factEn.length > 30));
-  assert.equal(scoreNlWaterDistance(5, false), 1000);
-  assert.equal(scoreNlWaterDistance(5, true), 900);
-  assert.ok(scoreNlWaterDistance(35, false) > 500 && scoreNlWaterDistance(35, false) < 850);
-  assert.ok(scoreNlWaterDistance(160, false) < 120);
+  assert.equal(scoreNlWaterDistance(5, false), 200);
+  assert.equal(scoreNlWaterDistance(5, true), 180);
+  assert.ok(scoreNlWaterDistance(35, false) > 100 && scoreNlWaterDistance(35, false) < 170);
+  assert.ok(scoreNlWaterDistance(160, false) < 35);
 });
 
 test('NL Provincies & Steden covers all 12 provinces & 48 cities, generates 5 distinct-province rounds, and scores province + pin', () => {
@@ -304,16 +310,16 @@ test('NL Provincies & Steden covers all 12 provinces & 48 cities, generates 5 di
   assert.ok(roundsA.every((c) => c.factNl.length > 25 && c.factEn.length > 25));
 
   const perfect = scoreNlProvinceRound(true, 2, false);
-  assert.equal(perfect.provinceScore, 250);
-  assert.equal(perfect.pinScore, 750);
-  assert.equal(perfect.totalScore, 1000);
+  assert.equal(perfect.provinceScore, 50);
+  assert.equal(perfect.pinScore, 150);
+  assert.equal(perfect.totalScore, 200);
 
   const withHint = scoreNlProvinceRound(true, 2, true);
-  assert.equal(withHint.totalScore, 900);
+  assert.equal(withHint.totalScore, 180);
 
   const wrongProvince = scoreNlProvinceRound(false, 25, false);
   assert.equal(wrongProvince.provinceScore, 0);
-  assert.ok(wrongProvince.pinScore > 300 && wrongProvince.pinScore < 650);
+  assert.ok(wrongProvince.pinScore > 60 && wrongProvince.pinScore < 130);
   assert.equal(wrongProvince.totalScore, wrongProvince.pinScore);
 
   const bundle = buildDailyBundle('2026-12-09');
@@ -340,10 +346,10 @@ test('World Landmarks & Wonders covers 48 curated UNESCO sites, generates determ
   assert.equal(new Set(roundsA.map((l) => l.id)).size, 5);
   assert.ok(roundsA.every((l) => l.factNl.length > 25 && l.factEn.length > 25 && l.countryIso2.length === 2));
 
-  assert.equal(scoreLandmarkDistance(15, 'World', false), 1000);
-  assert.equal(scoreLandmarkDistance(15, 'World', true), 850);
-  assert.ok(scoreLandmarkDistance(300, 'World', false) > 650 && scoreLandmarkDistance(300, 'World', false) < 950);
-  assert.ok(scoreLandmarkDistance(6000, 'World', false) < 120);
+  assert.equal(scoreLandmarkDistance(15, 'World', false), 200);
+  assert.equal(scoreLandmarkDistance(15, 'World', true), 170);
+  assert.ok(scoreLandmarkDistance(300, 'World', false) > 130 && scoreLandmarkDistance(300, 'World', false) < 190);
+  assert.ok(scoreLandmarkDistance(6000, 'World', false) < 30);
 
   const bundle = buildDailyBundle('2026-12-10');
   assert.equal(bundle.landmarksIds.length, 5);
@@ -941,6 +947,89 @@ test('Rival summary aggregator computes accurate W-T-L records and average point
   assert.equal(rivals[0].avgMargin, 0);
   assert.equal(rivals[0].lastRecord.title, 'Flag Reveal');
 });
+
+test('Unified 1,000-point daily scoring balances all 20 games while preserving Spoor-dle NS scoring and legacy records', () => {
+  assert.equal(DAILY_GAME_MAX_SCORE, 1000);
+
+  // All 19 non-Spoor-dle games have maxScore === 1000
+  for (const g of GAMES_CATALOG) {
+    if (g.id === 'spoordle') {
+      assert.equal(g.maxScore, 6000);
+    } else {
+      assert.equal(g.maxScore, 1000, `Expected ${g.id} to have maxScore 1000, got ${g.maxScore}`);
+    }
+  }
+
+  // Rebalanced 200-pt per round scoring formulas
+  assert.equal(scorePinpointDistance(10, 'World'), 200);
+  assert.ok(scorePinpointDistance(500, 'World') > 120 && scorePinpointDistance(500, 'World') < 185);
+  assert.equal(scorePhysicalFeatureDistance(20, 'World', false), 200);
+  assert.equal(scorePhysicalFeatureDistance(20, 'World', true), 180);
+  assert.equal(scoreAntipodeDistance(50), 200);
+
+  // GeoGrid awards 110 per cell and full 1000 for 9/9
+  assert.equal(scoreGeoGrid(0), 0);
+  assert.equal(scoreGeoGrid(5), 550);
+  assert.equal(scoreGeoGrid(8), 880);
+  assert.equal(scoreGeoGrid(9), 1000);
+
+  // Daily score normalization equalizes Spoor-dle and legacy records onto 0..1000
+  assert.equal(normalizeDailyScore(4800, 6000), 800);
+  assert.equal(normalizeDailyScore(4500, 5000), 900);
+  assert.equal(normalizeDailyScore(900, 900), 1000);
+  assert.equal(normalizeDailyScore(850, 1000), 850);
+
+  // Stored game normalization migrates legacy non-Spoor-dle records but preserves authentic Spoor-dle NS points
+  assert.deepEqual(normalizeStoredGameScore('pinpointer', 4500, 5000), { score: 900, maxScore: 1000 });
+  assert.deepEqual(normalizeStoredGameScore('geogrid', 900, 900), { score: 1000, maxScore: 1000 });
+  assert.deepEqual(normalizeStoredGameScore('spoordle', 4800, 5750), { score: 4800, maxScore: 5750 });
+
+  // Gauntlet / Mini Daily 5 share card equalizes mixed game scales to 1,000 pts per game
+  const card = buildGauntletShareCard(
+    '2026-12-15',
+    [
+      { gameId: 'spoordle', name: 'Spoor-dle', score: 4800, maxScore: 6000 },
+      { gameId: 'pinpointer', name: 'Map Pinpointer', score: 4500, maxScore: 5000 },
+      { gameId: 'geogrid', name: 'GeoGrid', score: 900, maxScore: 900 },
+      { gameId: 'heatmap', name: 'Heat Map', score: 850, maxScore: 1000 },
+      { gameId: 'flagreveal', name: 'Flag Reveal', score: 700, maxScore: 1000 },
+    ],
+    'Mini Daily 5'
+  );
+  const lines = card.split('\n');
+  assert.equal(lines[1], 'Total: 4250 / 5000');
+  assert.ok(lines[2].endsWith('Spoor-dle: 800'));
+  assert.ok(lines[3].endsWith('Map Pinpointer: 900'));
+  assert.ok(lines[4].endsWith('GeoGrid: 1000'));
+
+  // computeGlobalStats normalizes legacy pinpointer scores to /1000 while preserving Spoor-dle NS bests
+  const legacyStats = computeGlobalStats(
+    {
+      '2026-12-10': {
+        spoordle: { gameId: 'spoordle', date: '2026-12-10', status: 'completed', score: 4800, maxScore: 5500 },
+        pinpointer: { gameId: 'pinpointer', date: '2026-12-10', status: 'completed', score: 4500, maxScore: 5000 },
+      },
+    },
+    '2026-12-10'
+  );
+  const spRow = legacyStats.perGame.find((r) => r.gameId === 'spoordle')!;
+  const ppRow = legacyStats.perGame.find((r) => r.gameId === 'pinpointer')!;
+  assert.equal(spRow.bestScore, 4800);
+  assert.equal(ppRow.bestScore, 900);
+  assert.equal(ppRow.maxScore, 1000);
+
+  // Round score emoji works on both 1000-pt and 200-pt rounds
+  assert.equal(getRoundScoreEmoji(185, false, 200), '🎯');
+  assert.equal(getRoundScoreEmoji(140, false, 200), '🟩');
+  assert.equal(getRoundScoreEmoji(140, true, 200), '🟦');
+  assert.equal(getRoundScoreEmoji(40, false, 200), '🟥');
+
+  // Bilingual continent helper translates Dutch & English cleanly
+  assert.equal(formatContinent('Europe', 'nl'), 'Europa');
+  assert.equal(formatContinent('North America', 'nl'), 'Noord-Amerika');
+  assert.equal(formatContinent('Asia', 'en'), 'Asia');
+});
+
 
 
 

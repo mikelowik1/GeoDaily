@@ -88,10 +88,11 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
     if (!pinCoords || revealed || !activeCity) return;
     const [pinLon, pinLat] = pinCoords;
     const distanceKm = haversineKm(pinLat, pinLon, activeCity.lat, activeCity.lon);
-    const score = scorePinpointDistance(distanceKm, region);
+    const rawScore = scorePinpointDistance(distanceKm, region);
+    const score = singleRoundMode ? rawScore * 5 : rawScore;
 
     if (distanceKm <= 50) playBullseye(soundEnabled);
-    else if (score >= 650) playSuccess(soundEnabled);
+    else if (rawScore >= 130) playSuccess(soundEnabled);
     else playMiss(soundEnabled);
 
     setRevealed(true);
@@ -115,9 +116,9 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
       setFinished(true);
       setReviewIdx(roundIdx);
       const total = next.reduce((s, r) => s + r.score, 0);
-      const max = cities.length * 1000;
+      const max = cities.length * 200;
       const emojiRows = next.map((r, i) => {
-        const icon = getRoundScoreEmoji(r.score, colorblind);
+        const icon = getRoundScoreEmoji(r.score, colorblind, 200);
         return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
       });
       onComplete?.(total, max, emojiRows);
@@ -152,18 +153,18 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
     finished && results[displayIdx]
       ? results[displayIdx].score
       : pinCoords
-        ? scorePinpointDistance(currentDistance, region)
+        ? scorePinpointDistance(currentDistance, region) * (singleRoundMode ? 5 : 1)
         : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
-  const maxScore = cities.length * 1000;
+  const maxScore = cities.length * 200;
   const avgDistance =
     results.length > 0
       ? Math.round(results.reduce((s, r) => s + r.distanceKm, 0) / results.length)
       : 0;
 
   const shareRows = results.map((r, i) => {
-    const icon = getRoundScoreEmoji(r.score, colorblind);
+    const icon = getRoundScoreEmoji(r.score, colorblind, 200);
     return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
   });
 
@@ -173,7 +174,7 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
           score: totalScore,
           maxScore,
           headline:
-            totalScore >= 3800
+            totalScore >= 760
               ? lang === 'nl'
                 ? 'Scherpe Cartograaf!'
                 : 'Pinpoint Cartographer!'

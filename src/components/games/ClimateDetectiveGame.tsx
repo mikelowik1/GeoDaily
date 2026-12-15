@@ -20,7 +20,7 @@ interface ClimateDetectiveGameProps {
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
   singleRoundMode?: boolean;
   onMultiplayerSubmit?: (payload: {

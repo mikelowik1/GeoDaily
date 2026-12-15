@@ -60,6 +60,7 @@ interface NlProvinceRoundResult {
   provinceScore: number;
   pinScore: number;
   score: number;
+  hintUsed: boolean;
 }
 
 export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
@@ -108,10 +109,12 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
     const [pinLon, pinLat] = pinCoords;
     const distanceKm = haversineKm(pinLat, pinLon, activeCity.lat, activeCity.lon);
     const provinceCorrect = selectedProvince === activeCity.provinceId;
-    const breakdown = scoreNlProvinceRound(provinceCorrect, distanceKm, hardMode ? false : hintUsed);
+    const effectiveHint = hardMode ? false : hintUsed;
+    const breakdown = scoreNlProvinceRound(provinceCorrect, distanceKm, effectiveHint);
+    const roundScore = singleRoundMode ? breakdown.totalScore * 5 : breakdown.totalScore;
 
     if (provinceCorrect && distanceKm <= 10) playBullseye(soundEnabled);
-    else if (breakdown.totalScore >= 700) playSuccess(soundEnabled);
+    else if (breakdown.totalScore >= 140) playSuccess(soundEnabled);
     else playMiss(soundEnabled);
 
     setRevealed(true);
@@ -133,16 +136,17 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
         pinLon,
         pinLat,
         distanceKm,
-        provinceScore: breakdown.provinceScore,
-        pinScore: breakdown.pinScore,
-        score: breakdown.totalScore,
+        provinceScore: singleRoundMode ? breakdown.provinceScore * 5 : breakdown.provinceScore,
+        pinScore: singleRoundMode ? breakdown.pinScore * 5 : breakdown.pinScore,
+        score: roundScore,
+        hintUsed: effectiveHint,
       },
     ];
     setResults(nextResults);
 
     if (singleRoundMode) {
       onMultiplayerSubmit?.(
-        breakdown.totalScore,
+        roundScore,
         `${cityLabel} (${provLabel}): ${distanceKm} km`
       );
       return;
@@ -152,9 +156,9 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
       setFinished(true);
       setReviewIdx(roundIdx);
       const total = nextResults.reduce((s, r) => s + r.score, 0);
-      const max = cities.length * 1000;
+      const max = cities.length * 200;
       const rows = nextResults.map((r, i) => {
-        const icon = getRoundScoreEmoji(r.score, colorblind);
+        const icon = getRoundScoreEmoji(r.score, colorblind, 200);
         const provMark = r.provinceCorrect ? '✓' : '✗';
         return `R${i + 1} ${icon} ${provMark} · ${r.distanceKm} km (${r.score})`;
       });
@@ -189,7 +193,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
     finished && results[displayIdx] ? results[displayIdx].selectedProvinceId : selectedProvince;
   const lastResult = finished ? (results[displayIdx] ?? null) : revealed ? results[results.length - 1] : null;
   const totalScore = results.reduce((s, r) => s + r.score, 0);
-  const maxScore = cities.length * 1000;
+  const maxScore = cities.length * 200;
   const provHits = results.filter((r) => r.provinceCorrect).length;
   const avgDistance =
     results.length > 0
@@ -200,7 +204,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
   const userPinColor = colorblind ? '#D55E00' : '#DC2626';
 
   const spoilerFreeRows = results.map((r, i) => {
-    const icon = getRoundScoreEmoji(r.score, colorblind);
+    const icon = getRoundScoreEmoji(r.score, colorblind, 200);
     const provMark = r.provinceCorrect ? '✓' : '✗';
     return `R${i + 1} ${icon} ${provMark} · ${r.distanceKm} km (${r.score})`;
   });
@@ -211,7 +215,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
           score: totalScore,
           maxScore,
           headline:
-            totalScore >= 4000
+            totalScore >= 800
               ? lang === 'nl'
                 ? 'Nederland-Topografie Meester!'
                 : 'Dutch Provinces Master!'
@@ -340,7 +344,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
             >
               <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
-                {lang === 'nl' ? 'Toon regiohint (-100 pt)' : 'Show regional hint (-100 pts)'}
+                {lang === 'nl' ? 'Toon regiohint (-20 pt)' : 'Show regional hint (-20 pts)'}
               </span>
             </button>
           )}
@@ -349,7 +353,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
           <div className="mt-4">
             <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#334155] dark:text-[#CBD5E1]">
               <span>
-                {lang === 'nl' ? '1. Kies de provincie (+250 pt)' : '1. Choose Province (+250 pts)'}
+                {lang === 'nl' ? '1. Kies de provincie (+50 pt)' : '1. Choose Province (+50 pts)'}
               </span>
               <span className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
                 {pinCoords
@@ -445,10 +449,10 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
                   <span>
                     {lang === 'nl' ? 'Pin' : 'Pin'}: {lastResult.distanceKm} km (+{lastResult.pinScore})
                   </span>
-                  {hintUsed && (
+                  {lastResult.hintUsed && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>Hint: -100</span>
+                      <span>Hint: -{singleRoundMode ? 100 : 20}</span>
                     </>
                   )}
                 </div>

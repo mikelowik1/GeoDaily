@@ -161,9 +161,9 @@ export function scorePhysicalFeatureDistance(
   const scale = region === 'Europe' ? 500 : 1800;
   const raw =
     distanceKm <= 35
-      ? 1000
-      : Math.max(0, Math.round(1000 * Math.exp(-(distanceKm - 35) / scale)));
-  return hintUsed ? Math.max(0, raw - 100) : raw;
+      ? 200
+      : Math.max(0, Math.round(200 * Math.exp(-(distanceKm - 35) / scale)));
+  return hintUsed ? Math.max(0, raw - 20) : raw;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,6 +202,6 @@ export function generateAntipodeRounds(seed: string, count = 5): AntipodeRound[]
 }
 
 export function scoreAntipodeDistance(distanceKm: number): number {
-  if (distanceKm <= 60) return 1000;
-  return Math.max(0, Math.round(1000 * Math.exp(-(distanceKm - 60) / 2200)));
+  if (distanceKm <= 60) return 200;
+  return Math.max(0, Math.round(200 * Math.exp(-(distanceKm - 60) / 2200)));
 }

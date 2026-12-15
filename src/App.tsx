@@ -55,11 +55,14 @@ import {
   getGameName,
 } from './data/i18n';
 import {
+  DAILY_GAME_MAX_SCORE,
   RegionFilter,
   buildGauntletShareCard,
   generateMiniDailyGames,
   getSpoordleDayNumber,
   isDutchGame,
+  normalizeDailyScore,
+  normalizeStoredGameScore,
 } from './engine/hubHelpers';
 import { getTodayDateString } from './engine/geoMath';
 import {
@@ -399,7 +402,11 @@ export default function App() {
   useEffect(() => {
     const id = window.setInterval(() => {
       const current = getTodayDateString();
-      setToday((prev) => (prev === current ? prev : current));
+      setToday((prev) => {
+        if (prev === current) return prev;
+        setGauntletDate((gd) => (gd === prev ? current : gd));
+        return current;
+      });
     }, 30_000);
     return () => window.clearInterval(id);
   }, []);
@@ -732,22 +739,18 @@ export default function App() {
   const miniCompletionPct = Math.round(
     (miniCompletedCount / Math.max(1, todayMiniDailyGames.length)) * 100
   );
-  const miniEarnedScore = todayMiniDailyGames.reduce(
-    (sum, g) => sum + (todayMap[g.id]?.status === 'completed' ? todayMap[g.id]!.score : 0),
-    0
-  );
-  const miniTotalMaxScore = todayMiniDailyGames.reduce(
-    (sum, g) => sum + (todayMap[g.id]?.maxScore ?? g.maxScore),
-    0
-  );
-  const fullEarnedScore = GAMES_CATALOG.reduce(
-    (sum, g) => sum + (todayMap[g.id]?.status === 'completed' ? todayMap[g.id]!.score : 0),
-    0
-  );
-  const fullTotalMaxScore = GAMES_CATALOG.reduce(
-    (sum, g) => sum + (todayMap[g.id]?.maxScore ?? g.maxScore),
-    0
-  );
+  const miniEarnedScore = todayMiniDailyGames.reduce((sum, g) => {
+    const rec = todayMap[g.id];
+    if (rec?.status !== 'completed') return sum;
+    return sum + normalizeDailyScore(rec.score, rec.maxScore || g.maxScore);
+  }, 0);
+  const miniTotalMaxScore = todayMiniDailyGames.length * DAILY_GAME_MAX_SCORE;
+  const fullEarnedScore = GAMES_CATALOG.reduce((sum, g) => {
+    const rec = todayMap[g.id];
+    if (rec?.status !== 'completed') return sum;
+    return sum + normalizeDailyScore(rec.score, rec.maxScore || g.maxScore);
+  }, 0);
+  const fullTotalMaxScore = GAMES_CATALOG.length * DAILY_GAME_MAX_SCORE;
 
   const launchDailyGame = (gameId: GameId) => {
     setShowPassport(false);
@@ -933,7 +936,9 @@ export default function App() {
     const scores: number[] = [];
     Object.values(dailyProgress).forEach((day) => {
       const entry = day[gameId];
-      if (entry && entry.status === 'completed') scores.push(entry.score);
+      if (entry && entry.status === 'completed') {
+        scores.push(normalizeStoredGameScore(gameId, entry.score, entry.maxScore).score);
+      }
     });
     if (scores.length === 0) return { played: 0, avgScore: 0, bestScore: 0 };
     return {
@@ -974,9 +979,14 @@ export default function App() {
     const ids = generateMiniDailyGames(dateStr);
     const dayMap = dailyProgress[dateStr] ?? {};
     const games = ids.map((id) => GAMES_CATALOG.find((g) => g.id === id)!).filter(Boolean);
-    const roundScores = games.map((g) => dayMap[g.id]?.score ?? 0);
+    const roundScores = games.map((g) => {
+      const rec = dayMap[g.id];
+      return rec?.status === 'completed'
+        ? normalizeDailyScore(rec.score, rec.maxScore || g.maxScore)
+        : 0;
+    });
     const totalScore = roundScores.reduce((a, b) => a + b, 0);
-    const maxScore = games.reduce((sum, g) => sum + (dayMap[g.id]?.maxScore ?? g.maxScore), 0);
+    const maxScore = games.length * DAILY_GAME_MAX_SCORE;
     const hasAllCompleted = games.every((g) => dayMap[g.id]?.status === 'completed');
     const title = prefs.lang === 'nl' ? `Kleine Daily 5 · ${dateStr}` : `Mini Daily 5 · ${dateStr}`;
     const origin =
@@ -1160,7 +1170,8 @@ export default function App() {
       Object.entries(day).forEach(([gid, entry]) => {
         if (entry?.status === 'completed') {
           const id = gid as GameId;
-          map[id] = Math.max(map[id] ?? 0, entry.score);
+          const normalized = normalizeStoredGameScore(id, entry.score, entry.maxScore).score;
+          map[id] = Math.max(map[id] ?? 0, normalized);
         }
       });
     });
@@ -1422,6 +1433,12 @@ export default function App() {
               setInitialStaticChallenge(null);
               setInitialCustomPlaylist(null);
               setOpenPlaylistBuilder(false);
+              if (
+                typeof window !== 'undefined' &&
+                /[?&](c|p|challenge|playlist)=/.test(window.location.search)
+              ) {
+                pushRoutePath(getSectionPath('friends'), true);
+              }
             }}
             onPlaylistCompleted={() => evaluateAndCelebrateMilestones(dailyProgress)}
           />
@@ -1524,7 +1541,7 @@ export default function App() {
                       </p>
                       <span className="font-mono font-semibold text-[#526075] tabular-nums dark:text-[#94A3B8]">
                         {miniCompletedCount}/{todayMiniDailyGames.length} ·{' '}
-                        {miniEarnedScore.toLocaleString('nl-NL')} {ptsUnit}
+                        {miniEarnedScore.toLocaleString('nl-NL')} / {miniTotalMaxScore.toLocaleString('nl-NL')} {ptsUnit}
                       </span>
                     </div>
 
@@ -1545,6 +1562,10 @@ export default function App() {
                       {todayMiniDailyGames.map((game, idx) => {
                         const progress = todayMap[game.id];
                         const isDone = progress?.status === 'completed';
+                        const chipScore =
+                          isDone && progress
+                            ? normalizeDailyScore(progress.score, progress.maxScore || game.maxScore)
+                            : 0;
                         return (
                           <button
                             key={game.id}
@@ -1580,7 +1601,7 @@ export default function App() {
                                 <span
                                   className={`hidden font-mono text-[10px] font-bold tabular-nums sm:inline ${doneTextClass}`}
                                 >
-                                  {progress.score.toLocaleString('nl-NL')}
+                                  {chipScore.toLocaleString('nl-NL')}
                                 </span>
                               )}
                             </span>
@@ -1591,7 +1612,7 @@ export default function App() {
                               <span
                                 className={`font-mono text-[11px] font-bold tabular-nums sm:hidden ${doneTextClass}`}
                               >
-                                {progress.score.toLocaleString('nl-NL')} {ptsUnit}
+                                {chipScore.toLocaleString('nl-NL')} {ptsUnit}
                               </span>
                             )}
                           </button>
@@ -1674,6 +1695,7 @@ export default function App() {
                     <button
                       type="button"
                       data-testid="full-gauntlet-card"
+                      title={`${fullEarnedScore.toLocaleString('nl-NL')} / ${fullTotalMaxScore.toLocaleString('nl-NL')} ${ptsUnit}`}
                       onClick={
                         completedTodayCount === GAMES_CATALOG.length
                           ? () => {
@@ -1697,13 +1719,17 @@ export default function App() {
                       const Icon = GAME_ICONS[gid];
                       const prog = todayMap[gid];
                       const isDone = prog?.status === 'completed';
+                      const normProg =
+                        isDone && prog
+                          ? normalizeStoredGameScore(gid, prog.score, prog.maxScore || game.maxScore)
+                          : null;
                       const subMeta =
                         gid === 'spoordle'
-                          ? isDone && prog
-                            ? `${prefs.lang === 'nl' ? 'Dag' : 'Day'} #${todaySpoordleDayNum} · ${prog.score.toLocaleString('nl-NL')} ${ptsUnit} (${spoordlePct}%)`
+                          ? isDone && normProg
+                            ? `${prefs.lang === 'nl' ? 'Dag' : 'Day'} #${todaySpoordleDayNum} · ${normProg.score.toLocaleString('nl-NL')} ${ptsUnit} (${spoordlePct}%)`
                             : `${prefs.lang === 'nl' ? 'Dag' : 'Day'} #${todaySpoordleDayNum} · ${prefs.lang === 'nl' ? '5 NS-treintrajecten' : '5 Dutch NS routes'}`
-                          : isDone && prog
-                            ? `${prefs.lang === 'nl' ? 'Voltooid' : 'Done'} · ${prog.score.toLocaleString('nl-NL')} / ${prog.maxScore.toLocaleString('nl-NL')} ${ptsUnit}`
+                          : isDone && normProg
+                            ? `${prefs.lang === 'nl' ? 'Voltooid' : 'Done'} · ${normProg.score.toLocaleString('nl-NL')} / ${normProg.maxScore.toLocaleString('nl-NL')} ${ptsUnit}`
                             : prefs.lang === 'nl'
                               ? game.subtitleNl
                               : game.subtitleEn;
@@ -2030,10 +2056,15 @@ export default function App() {
                     {completedGlobalGames.map((game) => {
                       const Icon = GAME_ICONS[game.id];
                       const progress = todayMap[game.id]!;
-                      const maxPts = progress.maxScore || game.maxScore;
+                      const normalized = normalizeStoredGameScore(
+                        game.id,
+                        progress.score,
+                        progress.maxScore || game.maxScore
+                      );
+                      const maxPts = normalized.maxScore;
                       const pct =
                         maxPts > 0
-                          ? Math.min(100, Math.round((progress.score / maxPts) * 100))
+                          ? Math.min(100, Math.round((normalized.score / maxPts) * 100))
                           : 100;
 
                       return (
@@ -2071,7 +2102,7 @@ export default function App() {
                             <div className="mt-4">
                               <div className="flex items-center justify-between font-mono text-xs font-semibold tabular-nums">
                                 <span className={doneTextClass}>
-                                  {progress.score.toLocaleString('nl-NL')} / {maxPts.toLocaleString('nl-NL')} {ptsUnit}
+                                  {normalized.score.toLocaleString('nl-NL')} / {maxPts.toLocaleString('nl-NL')} {ptsUnit}
                                 </span>
                                 <span className="text-[#526075] dark:text-[#94A3B8]">{pct}%</span>
                               </div>
@@ -2361,15 +2392,24 @@ export default function App() {
                   const games = ids
                     .map((id) => GAMES_CATALOG.find((g) => g.id === id)!)
                     .filter(Boolean);
-                  const total = games.reduce((s, g) => s + (summaryDayMap[g.id]?.score ?? 0), 0);
-                  const max = games.reduce(
-                    (s, g) => s + (summaryDayMap[g.id]?.maxScore ?? g.maxScore),
-                    0
-                  );
+                  const total = games.reduce((s, g) => {
+                    const rec = summaryDayMap[g.id];
+                    if (rec?.status !== 'completed') return s;
+                    return s + normalizeDailyScore(rec.score, rec.maxScore || g.maxScore);
+                  }, 0);
+                  const max = games.length * DAILY_GAME_MAX_SCORE;
                   const rows = games.slice(0, 8).map((g) => {
-                    const sc = summaryDayMap[g.id]?.score ?? 0;
-                    const mx = summaryDayMap[g.id]?.maxScore ?? g.maxScore;
-                    const icon = sc >= mx * 0.8 ? '🟩' : sc >= mx * 0.4 ? '🟨' : '⬜';
+                    const rec = summaryDayMap[g.id];
+                    const sc =
+                      rec?.status === 'completed'
+                        ? normalizeDailyScore(rec.score, rec.maxScore || g.maxScore)
+                        : 0;
+                    const icon =
+                      sc >= DAILY_GAME_MAX_SCORE * 0.8
+                        ? '🟩'
+                        : sc >= DAILY_GAME_MAX_SCORE * 0.4
+                          ? '🟨'
+                          : '⬜';
                     return `${icon} ${getGameName(g, prefs.lang)}: ${sc.toLocaleString('nl-NL')}`;
                   });
                   void downloadOrShareScoreCardPng(
@@ -2441,15 +2481,21 @@ export default function App() {
         const reviewGame = GAMES_CATALOG.find((g) => g.id === reviewCompletedGameId);
         const reviewProgress = todayMap[reviewCompletedGameId];
         if (!reviewGame || !reviewProgress) return null;
-        const maxPts = reviewProgress.maxScore || reviewGame.maxScore;
-        const pct = maxPts > 0 ? Math.min(100, Math.round((reviewProgress.score / maxPts) * 100)) : 100;
+        const normalizedReview = normalizeStoredGameScore(
+          reviewGame.id,
+          reviewProgress.score,
+          reviewProgress.maxScore || reviewGame.maxScore
+        );
+        const displayScore = normalizedReview.score;
+        const maxPts = normalizedReview.maxScore;
+        const pct = maxPts > 0 ? Math.min(100, Math.round((displayScore / maxPts) * 100)) : 100;
         const emojiRows = reviewProgress.emojiRows?.length
           ? reviewProgress.emojiRows
-          : [`${pct >= 80 ? '🟩' : pct >= 40 ? '🟨' : '⬜'} ${reviewProgress.score.toLocaleString('nl-NL')} / ${maxPts.toLocaleString('nl-NL')} ${ptsUnit}`];
+          : [`${pct >= 80 ? '🟩' : pct >= 40 ? '🟨' : '⬜'} ${displayScore.toLocaleString('nl-NL')} / ${maxPts.toLocaleString('nl-NL')} ${ptsUnit}`];
         const gameUrl = getGameShareUrl(reviewGame.id);
         const shareBlock = [
           `dailyglobe.nl — ${getGameName(reviewGame, prefs.lang)} (${today})`,
-          `Score: ${reviewProgress.score.toLocaleString('nl-NL')} / ${maxPts.toLocaleString('nl-NL')} (${pct}%)${reviewProgress.hardMode ? ' · HARD MODE' : ''}`,
+          `Score: ${displayScore.toLocaleString('nl-NL')} / ${maxPts.toLocaleString('nl-NL')} (${pct}%)${reviewProgress.hardMode ? ' · HARD MODE' : ''}`,
           ...emojiRows,
           gameUrl,
         ].join('\n');
@@ -2504,7 +2550,7 @@ export default function App() {
                     {prefs.lang === 'nl' ? 'Dagscore vandaag' : 'Today’s score'}
                   </span>
                   <span className="font-mono text-2xl font-bold text-[#003082] tabular-nums dark:text-[#FFC917]">
-                    {reviewProgress.score.toLocaleString('nl-NL')}
+                    {displayScore.toLocaleString('nl-NL')}
                   </span>
                   <span className="ml-1 font-mono text-xs text-[#64748B] tabular-nums dark:text-[#94A3B8]">
                     / {maxPts.toLocaleString('nl-NL')} {ptsUnit}
@@ -2554,9 +2600,9 @@ export default function App() {
                         exactSeed: true,
                         hostName: profile.displayName,
                         hostColor: profile.avatarColor,
-                        hostScore: reviewProgress.score,
+                        hostScore: displayScore,
                         hostMaxScore: maxPts,
-                        hostRoundScores: [reviewProgress.score],
+                        hostRoundScores: [displayScore],
                       },
                       origin
                     );
@@ -2566,7 +2612,7 @@ export default function App() {
                       title: gameTitle,
                       shareUrl: url,
                       lang: prefs.lang,
-                      score: reviewProgress.score,
+                      score: displayScore,
                       maxScore: maxPts,
                       hardMode: Boolean(reviewProgress.hardMode),
                     });
@@ -2578,7 +2624,7 @@ export default function App() {
                       inviteMessage,
                       lang: prefs.lang,
                       hardMode: Boolean(reviewProgress.hardMode),
-                      scoreLabel: `${profile.displayName}: ${reviewProgress.score.toLocaleString(locale)} / ${maxPts.toLocaleString(locale)} ${ptsUnit}`,
+                      scoreLabel: `${profile.displayName}: ${displayScore.toLocaleString(locale)} / ${maxPts.toLocaleString(locale)} ${ptsUnit}`,
                     });
                   }}
                   className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#003082] bg-[#EEF3FA] px-3.5 text-xs font-semibold text-[#003082] hover:bg-[#DCE7F7] whitespace-nowrap dark:border-[#60A5FA]/60 dark:bg-[#1E3A5F]/50 dark:text-[#93C5FD]"
@@ -2609,7 +2655,7 @@ export default function App() {
                         title: getGameName(reviewGame, prefs.lang),
                         subtitle: today,
                         badge: reviewProgress.hardMode ? 'HARD MODE' : pct === 100 ? 'PERFECT 100%' : 'DAILY',
-                        score: reviewProgress.score,
+                        score: displayScore,
                         maxScore: maxPts,
                         rows: emojiRows,
                         playerName: profile.displayName,

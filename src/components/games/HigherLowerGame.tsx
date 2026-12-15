@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Flame, XCircle } from 'lucide-react';
 import { formatAreaKm2, formatPopulation } from '../../data/countries';
-import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
+import { GAMES_CATALOG, Lang, UI_TEXT, formatContinent } from '../../data/i18n';
 import {
   HigherLowerMetric,
   RegionFilter,
@@ -194,7 +194,11 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
     const larger = Math.max(current.leftValue, current.rightValue);
     const smaller = Math.min(current.leftValue, current.rightValue);
     const ratio = larger / smaller;
-    const formatted = ratio >= 10 ? Math.round(ratio).toLocaleString() : ratio.toFixed(1);
+    const locale = lang === 'nl' ? 'nl-NL' : 'en-US';
+    const formatted =
+      ratio >= 10
+        ? Math.round(ratio).toLocaleString(locale)
+        : ratio.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     if (current.rightValue >= current.leftValue) {
       return lang === 'nl' ? `${formatted}× groter` : `${formatted}× larger`;
     }
@@ -269,7 +273,7 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
             <div>
               <div className="mb-4 flex items-center justify-between text-xs font-semibold text-[#526075] dark:text-[#94A3B8]">
                 <span>{lang === 'nl' ? 'Referentieland' : 'Reference Nation'}</span>
-                <span>{current.left.continent}</span>
+                <span>{formatContinent(current.left.continent, lang)}</span>
               </div>
               <div className="flex items-center gap-4">
                 <div className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-[#DCE3EC] dark:border-[#243247]">
@@ -306,7 +310,7 @@ export const HigherLowerGame: React.FC<HigherLowerGameProps> = ({
             <div>
               <div className="mb-4 flex items-center justify-between text-xs font-semibold text-[#526075] dark:text-[#94A3B8]">
                 <span>{lang === 'nl' ? 'Uitdager' : 'Challenger'}</span>
-                <span>{current.right.continent}</span>
+                <span>{formatContinent(current.right.continent, lang)}</span>
               </div>
               <div className="flex items-center gap-4">
                 <div className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-[#DCE3EC] dark:border-[#243247]">

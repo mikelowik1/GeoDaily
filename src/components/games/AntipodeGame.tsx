@@ -88,10 +88,11 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
     if (!pinCoords || revealed || !activeRound) return;
     const [pinLon, pinLat] = pinCoords;
     const distanceKm = haversineKm(pinLat, pinLon, activeRound.antipodeLat, activeRound.antipodeLon);
-    const score = scoreAntipodeDistance(distanceKm);
+    const rawScore = scoreAntipodeDistance(distanceKm);
+    const score = singleRoundMode ? rawScore * 5 : rawScore;
 
     if (distanceKm <= 100) playBullseye(soundEnabled);
-    else if (score >= 650) playSuccess(soundEnabled);
+    else if (rawScore >= 130) playSuccess(soundEnabled);
     else playMiss(soundEnabled);
 
     setRevealed(true);
@@ -120,9 +121,9 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
       setFinished(true);
       setReviewIdx(roundIdx);
       const total = next.reduce((s, r) => s + r.score, 0);
-      const max = rounds.length * 1000;
+      const max = rounds.length * 200;
       const emojiRows = next.map((r, i) => {
-        const icon = getRoundScoreEmoji(r.score, colorblind);
+        const icon = getRoundScoreEmoji(r.score, colorblind, 200);
         return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
       });
       onComplete?.(total, max, emojiRows);
@@ -160,18 +161,18 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
     finished && results[displayIdx]
       ? results[displayIdx].score
       : pinCoords
-        ? scoreAntipodeDistance(currentDistance)
+        ? scoreAntipodeDistance(currentDistance) * (singleRoundMode ? 5 : 1)
         : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
-  const maxScore = rounds.length * 1000;
+  const maxScore = rounds.length * 200;
   const avgDistance =
     results.length > 0
       ? Math.round(results.reduce((s, r) => s + r.distanceKm, 0) / results.length)
       : 0;
 
   const shareRows = results.map((r, i) => {
-    const icon = getRoundScoreEmoji(r.score, colorblind);
+    const icon = getRoundScoreEmoji(r.score, colorblind, 200);
     return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
   });
 
@@ -180,7 +181,7 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
         score: totalScore,
         maxScore,
         headline:
-          totalScore >= 3800
+          totalScore >= 760
             ? lang === 'nl'
               ? '3D-Aardbol Meester!'
               : '3D Globe Navigator!'

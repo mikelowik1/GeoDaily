@@ -82,10 +82,11 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
     if (!pinCoords || revealed || !activeFeature) return;
     const [pinLon, pinLat] = pinCoords;
     const distanceKm = haversineKm(pinLat, pinLon, activeFeature.lat, activeFeature.lon);
-    const roundScore = scoreNlWaterDistance(distanceKm, hardMode ? false : hintUsed);
+    const rawScore = scoreNlWaterDistance(distanceKm, hardMode ? false : hintUsed);
+    const roundScore = singleRoundMode ? rawScore * 5 : rawScore;
 
     if (distanceKm <= 10) playBullseye(soundEnabled);
-    else if (roundScore >= 700) playSuccess(soundEnabled);
+    else if (rawScore >= 140) playSuccess(soundEnabled);
     else playMiss(soundEnabled);
 
     setRevealed(true);
@@ -114,9 +115,9 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
       setFinished(true);
       setReviewIdx(roundIdx);
       const total = nextResults.reduce((s, r) => s + r.score, 0);
-      const max = features.length * 1000;
+      const max = features.length * 200;
       const rows = nextResults.map((r, i) => {
-        const icon = getRoundScoreEmoji(r.score, colorblind);
+        const icon = getRoundScoreEmoji(r.score, colorblind, 200);
         return `R${i + 1} ${icon} ${r.distanceKm} km (${r.score})`;
       });
       onComplete?.(total, max, rows);
@@ -155,11 +156,12 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
     finished && results[displayIdx]
       ? results[displayIdx].score
       : pinCoords
-        ? scoreNlWaterDistance(currentDistance, hardMode ? false : hintUsed)
+        ? scoreNlWaterDistance(currentDistance, hardMode ? false : hintUsed) *
+          (singleRoundMode ? 5 : 1)
         : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
-  const maxScore = features.length * 1000;
+  const maxScore = features.length * 200;
   const avgDistance =
     results.length > 0
       ? Math.round(results.reduce((s, r) => s + r.distanceKm, 0) / results.length)
@@ -169,7 +171,7 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
   const userPinColor = colorblind ? '#D55E00' : '#DC2626';
 
   const spoilerFreeRows = results.map((r, i) => {
-    const icon = getRoundScoreEmoji(r.score, colorblind);
+    const icon = getRoundScoreEmoji(r.score, colorblind, 200);
     return `R${i + 1} ${icon} ${r.distanceKm} km (${r.score})`;
   });
 
@@ -179,7 +181,7 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
           score: totalScore,
           maxScore,
           headline:
-            totalScore >= 3900
+            totalScore >= 780
               ? lang === 'nl'
                 ? 'Nederlands Waterbeheer-Expert!'
                 : 'Dutch Delta Cartographer!'
@@ -287,8 +289,8 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
               <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
                 {lang === 'nl'
-                  ? 'Toon provinciehint (-100 pt)'
-                  : 'Show province hint (-100 pts)'}
+                  ? 'Toon provinciehint (-20 pt)'
+                  : 'Show province hint (-20 pts)'}
               </span>
             </button>
           )}

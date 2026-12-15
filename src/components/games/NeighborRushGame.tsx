@@ -8,7 +8,7 @@ import {
   CountryData,
   getCountryAreaKm2,
 } from '../../data/countries';
-import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
+import { GAMES_CATALOG, Lang, UI_TEXT, formatContinent } from '../../data/i18n';
 import {
   RegionFilter,
   buildEmojiShareCard,
@@ -41,7 +41,7 @@ interface NeighborRushGameProps {
   onComplete?: (score: number, maxScore: number, emojiRows: string[]) => void;
   onPlayNewSeed?: () => void;
   onNextGauntlet?: () => void;
-  gauntletProgress?: { current: number; total: number } | null;
+  gauntletProgress?: { current: number; total: number; label?: string; nextLabel?: string } | null;
   statsSummary?: { played: number; avgScore: number; bestScore: number };
 }
 
@@ -185,7 +185,7 @@ export const NeighborRushGame: React.FC<NeighborRushGameProps> = ({
       COUNTRIES.filter((c) => c.iso2 !== puzzle.target.iso2).map((c) => ({
         id: c.iso2,
         label: lang === 'nl' ? c.nameNl : c.nameEn,
-        secondary: c.continent,
+        secondary: formatContinent(c.continent, lang),
         searchTerms: [c.nameEn, c.nameNl, c.iso2, ...c.aliases],
         value: c,
       })),

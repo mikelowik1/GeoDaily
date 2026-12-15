@@ -36,13 +36,22 @@ import {
   generatePhysicalAtlasRounds,
 } from './realGeoLogic';
 import {
+  DAILY_GAME_MAX_SCORE,
   RegionFilter,
   buildGauntletShareCard,
   generateMiniDailyGames,
+  normalizeDailyScore,
+  normalizeStoredGameScore,
 } from './hubHelpers';
 
 export type { RegionFilter };
-export { buildGauntletShareCard, generateMiniDailyGames };
+export {
+  DAILY_GAME_MAX_SCORE,
+  buildGauntletShareCard,
+  generateMiniDailyGames,
+  normalizeDailyScore,
+  normalizeStoredGameScore,
+};
 
 // ---------------------------------------------------------------------------
 // 1. SPOOR-DLE ENGINE (AUTHENTIC ORIGINAL SPOOR-DLE RULES & 2,500 NS ROUTES)
@@ -340,6 +349,11 @@ export function generateGeoGridPuzzle(seed: string, lang: 'nl' | 'en' = 'en'): G
   };
 }
 
+export function scoreGeoGrid(filledCount: number): number {
+  const clamped = Math.max(0, Math.min(9, Math.round(filledCount)));
+  return clamped === 9 ? 1000 : clamped * 110;
+}
+
 // ---------------------------------------------------------------------------
 // 4. SILHOUETTE, HEAT MAP, FLAG REVEAL, PINPOINTER, CAPITAL DEDUCTION
 // ---------------------------------------------------------------------------
@@ -403,8 +417,8 @@ export function generatePinpointerCities(
 
 export function scorePinpointDistance(distanceKm: number, region: RegionFilter = 'World'): number {
   const scale = region === 'Europe' ? 650 : 2200;
-  if (distanceKm <= 25) return 1000;
-  return Math.max(0, Math.round(1000 * Math.exp(-(distanceKm - 25) / scale)));
+  if (distanceKm <= 25) return 200;
+  return Math.max(0, Math.round(200 * Math.exp(-(distanceKm - 25) / scale)));
 }
 
 export interface CountryGuessFeedback {
@@ -787,11 +801,11 @@ export function generateDutchStationRounds(seed: string, count = 5): DutchStatio
 export function scoreDutchStationDistance(distanceKm: number, hintUsed = false): number {
   let raw: number;
   if (distanceKm <= 4) {
-    raw = 1000;
+    raw = 200;
   } else {
-    raw = Math.max(0, Math.round(1000 * Math.exp(-(distanceKm - 4) / 48)));
+    raw = Math.max(0, Math.round(200 * Math.exp(-(distanceKm - 4) / 48)));
   }
-  return hintUsed ? Math.max(0, raw - 100) : raw;
+  return hintUsed ? Math.max(0, raw - 20) : raw;
 }
 
 export function generateNlWaterRounds(seed: string, count = 5): NlWaterFeature[] {
@@ -802,11 +816,11 @@ export function generateNlWaterRounds(seed: string, count = 5): NlWaterFeature[]
 export function scoreNlWaterDistance(distanceKm: number, hintUsed = false): number {
   let raw: number;
   if (distanceKm <= 8) {
-    raw = 1000;
+    raw = 200;
   } else {
-    raw = Math.max(0, Math.round(1000 * Math.exp(-(distanceKm - 8) / 56)));
+    raw = Math.max(0, Math.round(200 * Math.exp(-(distanceKm - 8) / 56)));
   }
-  return hintUsed ? Math.max(0, raw - 100) : raw;
+  return hintUsed ? Math.max(0, raw - 20) : raw;
 }
 
 export function generateNlProvinceRounds(seed: string, count = 5): DutchCityTarget[] {
@@ -836,15 +850,15 @@ export function scoreNlProvinceRound(
   distanceKm: number,
   hintUsed = false
 ): { provinceScore: number; pinScore: number; totalScore: number } {
-  const provinceScore = provinceCorrect ? 250 : 0;
+  const provinceScore = provinceCorrect ? 50 : 0;
   let pinScore: number;
   if (distanceKm <= 6) {
-    pinScore = 750;
+    pinScore = 150;
   } else {
-    pinScore = Math.max(0, Math.round(750 * Math.exp(-(distanceKm - 6) / 48)));
+    pinScore = Math.max(0, Math.round(150 * Math.exp(-(distanceKm - 6) / 48)));
   }
   const rawTotal = provinceScore + pinScore;
-  const totalScore = hintUsed ? Math.max(0, rawTotal - 100) : rawTotal;
+  const totalScore = hintUsed ? Math.max(0, rawTotal - 20) : rawTotal;
   return { provinceScore, pinScore, totalScore };
 }
 

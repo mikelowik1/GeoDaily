@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { COUNTRIES, CountryData } from '../../data/countries';
-import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
+import { GAMES_CATALOG, Lang, UI_TEXT, formatContinent } from '../../data/i18n';
 import {
   CountryGuessFeedback,
   RegionFilter,
@@ -80,16 +80,7 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
   const done = solved || failed;
   const hardModeLocked = attempts.length > 0 || continentHintUsed;
 
-  const CONTINENT_NL: Record<string, string> = {
-    Europe: 'Europa',
-    Asia: 'Azië',
-    Africa: 'Afrika',
-    'North America': 'Noord-Amerika',
-    'South America': 'Zuid-Amerika',
-    Oceania: 'Oceanië',
-  };
-  const targetContinentLabel =
-    lang === 'nl' ? CONTINENT_NL[target.continent] ?? target.continent : target.continent;
+  const targetContinentLabel = formatContinent(target.continent, lang);
 
   // Start with 1 tile revealed; each wrong guess or skip reveals 1 more tile; done reveals all 6
   const revealedTileSet = useMemo(() => {
@@ -103,7 +94,7 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
       COUNTRIES.map((c) => ({
         id: c.iso2,
         label: lang === 'nl' ? c.nameNl : c.nameEn,
-        secondary: c.continent,
+        secondary: formatContinent(c.continent, lang),
         searchTerms: [c.nameEn, c.nameNl, c.iso2, ...c.aliases],
         value: c,
       })),
@@ -182,7 +173,7 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
             ? lang === 'nl'
               ? `Herkenning na ${attempts.length} van ${MAX_GUESSES} onthulde tegels.`
               : `Identified with ${attempts.length} of ${MAX_GUESSES} tiles revealed.`
-            : `${target.continent} · ${lang === 'nl' ? target.capitalNl : target.capitalEn}`,
+            : `${targetContinentLabel} · ${lang === 'nl' ? target.capitalNl : target.capitalEn}`,
           emojiPreviewRows: [emojiRow],
           shareText: buildEmojiShareCard({
             gameName: `${lang === 'nl' ? 'Vlag Onthullen' : 'Flag Reveal'}${hardMode ? ' 🔥 Hard' : ''}`,

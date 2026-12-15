@@ -37,6 +37,7 @@ import {
   evaluateProgression,
   loadMilestoneMeta,
 } from '../engine/progressionLogic';
+import { copyTextToClipboard } from '../utils/shareUtils';
 
 interface GlobalStatsModalProps {
   lang: Lang;
@@ -138,9 +139,8 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
 
   const handleCopyRecovery = async () => {
     const code = exportRecoveryCode();
-    try {
-      await navigator.clipboard.writeText(code);
-    } catch {
+    const ok = await copyTextToClipboard(code);
+    if (!ok) {
       setImportInput(code);
     }
     setCopiedCode(true);

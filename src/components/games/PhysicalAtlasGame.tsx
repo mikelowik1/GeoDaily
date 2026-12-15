@@ -102,10 +102,11 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
     const [pinLon, pinLat] = pinCoords;
     const distanceKm = haversineKm(pinLat, pinLon, activeFeature.lat, activeFeature.lon);
     const effectiveHint = hardMode ? false : hintUsed;
-    const score = scorePhysicalFeatureDistance(distanceKm, region, effectiveHint);
+    const rawScore = scorePhysicalFeatureDistance(distanceKm, region, effectiveHint);
+    const score = singleRoundMode ? rawScore * 5 : rawScore;
 
     if (distanceKm <= 60) playBullseye(soundEnabled);
-    else if (score >= 650) playSuccess(soundEnabled);
+    else if (rawScore >= 130) playSuccess(soundEnabled);
     else playMiss(soundEnabled);
 
     setRevealed(true);
@@ -134,9 +135,9 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
       setFinished(true);
       setReviewIdx(roundIdx);
       const total = next.reduce((s, r) => s + r.score, 0);
-      const max = features.length * 1000;
+      const max = features.length * 200;
       const emojiRows = next.map((r, i) => {
-        const icon = getRoundScoreEmoji(r.score, colorblind);
+        const icon = getRoundScoreEmoji(r.score, colorblind, 200);
         return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
       });
       onComplete?.(total, max, emojiRows);
@@ -176,18 +177,19 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
     finished && results[displayIdx]
       ? results[displayIdx].score
       : pinCoords
-        ? scorePhysicalFeatureDistance(currentDistance, region, hardMode ? false : hintUsed)
+        ? scorePhysicalFeatureDistance(currentDistance, region, hardMode ? false : hintUsed) *
+          (singleRoundMode ? 5 : 1)
         : 0;
 
   const totalScore = results.reduce((s, r) => s + r.score, 0);
-  const maxScore = features.length * 1000;
+  const maxScore = features.length * 200;
   const avgDistance =
     results.length > 0
       ? Math.round(results.reduce((s, r) => s + r.distanceKm, 0) / results.length)
       : 0;
 
   const shareRows = results.map((r, i) => {
-    const icon = getRoundScoreEmoji(r.score, colorblind);
+    const icon = getRoundScoreEmoji(r.score, colorblind, 200);
     return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
   });
 
@@ -196,7 +198,7 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
         score: totalScore,
         maxScore,
         headline:
-          totalScore >= 3800
+          totalScore >= 760
             ? lang === 'nl'
               ? 'Fysisch Geograaf!'
               : 'Physical Geography Ace!'
@@ -261,8 +263,8 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
                 <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>
                   {lang === 'nl'
-                    ? 'Toon fysische hint (-100 pt)'
-                    : 'Show physical clue (-100 pts)'}
+                    ? 'Toon fysische hint (-20 pt)'
+                    : 'Show physical clue (-20 pts)'}
                 </span>
               </button>
             ) : revealed || (hintUsed && !hardMode) ? (

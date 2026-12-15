@@ -67,6 +67,7 @@ import {
   updateSpoordleSurvivalBest,
 } from '../../utils/spoordleStorage';
 import { playMiss, playSuccess, playTick } from '../../utils/sound';
+import { copyTextToClipboard } from '../../utils/shareUtils';
 import { RouteMap } from './spoordle/RouteMap';
 import { SpoordleArchiveView, SpoordleHomeView, SpoordleStatsView } from './spoordle/SpoordleViews';
 import { TimeInput } from './spoordle/TimeInput';
@@ -99,6 +100,7 @@ interface SpoordleGameProps {
   isPracticeMode?: boolean;
   autoStartPlay?: boolean;
   initialChallenge?: SpoordleFriendChallenge | null;
+  isFriendChallenge?: boolean;
   singleRoundMode?: boolean;
   onMultiplayerSubmit?: (payload: {
     guessedMinutes: number;
@@ -163,6 +165,7 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
   isPracticeMode = false,
   autoStartPlay = false,
   initialChallenge = null,
+  isFriendChallenge = false,
   singleRoundMode = false,
   onMultiplayerSubmit,
 }) => {
@@ -171,7 +174,9 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
   const allStations = useMemo(() => getAllStations(SPOORDLE_ROUTES), []);
 
   const isIsoDateSeed = /^\d{4}-\d{2}-\d{2}$/.test(seed);
-  const isSeededChallengeRun = Boolean(gauntletProgress && !isIsoDateSeed && !singleRoundMode);
+  const isSeededChallengeRun = Boolean(
+    isFriendChallenge || (gauntletProgress && !isIsoDateSeed && !singleRoundMode)
+  );
   const todayDayNum = useMemo(() => getDayNumber(new Date()), []);
   const seedDayNum = useMemo(
     () => (isIsoDateSeed ? getDayNumber(seed) : todayDayNum),
@@ -395,7 +400,16 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
 
   // If opened directly into a daily/archive day (e.g., via Archive calendar), hydrate completed or saved progress
   useEffect(() => {
-    if (!directPlay || singleRoundMode || isPracticeMode || initialChallenge || gauntletProgress) return;
+    if (
+      !directPlay ||
+      singleRoundMode ||
+      isPracticeMode ||
+      initialChallenge ||
+      isFriendChallenge ||
+      gauntletProgress
+    ) {
+      return;
+    }
     const completed = history[seedDayNum];
     if (completed && completed.scores.length > 0 && scores.length === 0) {
       setScores(completed.scores);
@@ -869,24 +883,20 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
     });
 
     const handleCopy = async () => {
-      try {
-        await navigator.clipboard.writeText(shareText);
-      } catch {
-        // ignore
+      const ok = await copyTextToClipboard(shareText);
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2400);
       }
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2400);
     };
 
     const handleCopyChallengeUrl = async () => {
       if (!challengeShareUrl) return;
-      try {
-        await navigator.clipboard.writeText(challengeShareUrl);
-      } catch {
-        // ignore
+      const ok = await copyTextToClipboard(challengeShareUrl);
+      if (ok) {
+        setCopiedChallengeLink(true);
+        setTimeout(() => setCopiedChallengeLink(false), 2400);
       }
-      setCopiedChallengeLink(true);
-      setTimeout(() => setCopiedChallengeLink(false), 2400);
     };
 
     const friendTarget = activeChallenge?.targetScore;

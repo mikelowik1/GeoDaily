@@ -77,12 +77,17 @@ export async function shareTextNatively(payload: {
 }
 
 /**
- * Colorblind-aware accuracy icon for 0..1000 scored pinpointer rounds.
+ * Colorblind-aware accuracy icon for scored rounds (defaults to 0..1000, supports 0..200 etc.).
  */
-export function getRoundScoreEmoji(score: number, colorblind: boolean): string {
-  if (score >= 850) return '🎯';
-  if (score >= 600) return colorblind ? '🟦' : '🟩';
-  if (score >= 300) return '🟨';
+export function getRoundScoreEmoji(
+  score: number,
+  colorblind: boolean,
+  maxRoundScore = 1000
+): string {
+  const ratio = maxRoundScore > 0 ? score / maxRoundScore : 0;
+  if (ratio >= 0.85) return '🎯';
+  if (ratio >= 0.6) return colorblind ? '🟦' : '🟩';
+  if (ratio >= 0.3) return '🟨';
   return colorblind ? '🟧' : '🟥';
 }
 

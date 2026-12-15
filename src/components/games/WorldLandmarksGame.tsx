@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, Compass, HelpCircle, Landmark, MapPin } from 'lucide-react';
-import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
+import { GAMES_CATALOG, Lang, UI_TEXT, formatContinent } from '../../data/i18n';
 import {
   LandmarkCategory,
   generateLandmarkRounds,
@@ -101,13 +101,14 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
     const [pinLon, pinLat] = pinCoords;
     const distanceKm = haversineKm(pinLat, pinLon, activeLandmark.lat, activeLandmark.lon);
     const effectiveHint = hardMode ? false : hintUsed;
-    const score = scoreLandmarkDistance(distanceKm, region, effectiveHint);
+    const rawScore = scoreLandmarkDistance(distanceKm, region, effectiveHint);
+    const score = singleRoundMode ? rawScore * 5 : rawScore;
 
     if (distanceKm <= 50) playBullseye(soundEnabled);
-    else if (score >= 650) playSuccess(soundEnabled);
+    else if (rawScore >= 130) playSuccess(soundEnabled);
     else playMiss(soundEnabled);
 
-    if (score >= 650) {
+    if (rawScore >= 130) {
       recordCountryMastery(activeLandmark.countryIso2, 'landmarks');
     }
 
@@ -138,9 +139,9 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
       setFinished(true);
       setReviewIdx(roundIdx);
       const total = next.reduce((s, r) => s + r.score, 0);
-      const max = landmarks.length * 1000;
+      const max = landmarks.length * 200;
       const emojiRows = next.map((r, i) => {
-        const icon = getRoundScoreEmoji(r.score, colorblind);
+        const icon = getRoundScoreEmoji(r.score, colorblind, 200);
         return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
       });
       onComplete?.(total, max, emojiRows);
@@ -180,7 +181,7 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
   const targetPinColor = colorblind ? '#0072B2' : '#0D9488';
 
   const shareRows = results.map((r, i) => {
-    const icon = getRoundScoreEmoji(r.score, colorblind);
+    const icon = getRoundScoreEmoji(r.score, colorblind, 200);
     return `R${i + 1} ${icon} ${r.distanceKm.toLocaleString()} km (${r.score})`;
   });
 
@@ -188,9 +189,9 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
     finished && !singleRoundMode
       ? {
           score: totalScore,
-          maxScore: landmarks.length * 1000,
+          maxScore: landmarks.length * 200,
           headline:
-            totalScore >= 4000
+            totalScore >= 800
               ? lang === 'nl'
                 ? 'Werelderfgoed-expert!'
                 : 'World Heritage Master!'
@@ -213,7 +214,7 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
             gameName: `${lang === 'nl' ? 'Wereldwonderen' : 'World Landmarks'}${hardMode ? ' 🔥 Hard' : ''}`,
             dateLabel: modeLabel,
             score: totalScore,
-            maxScore: landmarks.length * 1000,
+            maxScore: landmarks.length * 200,
             rows: shareRows,
             url: getGameShareUrl('landmarks'),
           }),
@@ -260,7 +261,7 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
               className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#334155] transition-colors hover:bg-[#EEF3FA] dark:border-[#334155] dark:bg-[#162238] dark:text-[#CBD5E1] dark:hover:bg-[#1E2E4A]"
             >
               <HelpCircle className="h-4 w-4 text-[#003082] dark:text-[#FFC917]" aria-hidden="true" />
-              <span>{lang === 'nl' ? 'Landhint (-150 pnt)' : 'Country Hint (-150 pts)'}</span>
+              <span>{lang === 'nl' ? 'Landhint (-30 pt)' : 'Country Hint (-30 pts)'}</span>
             </button>
           )}
 
@@ -295,8 +296,8 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
           <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
             {lang === 'nl'
-              ? `Hint: Gelegen in ${targetCountry} (${current.continent}).`
-              : `Hint: Located in ${targetCountry} (${current.continent}).`}
+              ? `Hint: Gelegen in ${targetCountry} (${formatContinent(current.continent, lang)}).`
+              : `Hint: Located in ${targetCountry} (${formatContinent(current.continent, lang)}).`}
           </span>
         </div>
       )}

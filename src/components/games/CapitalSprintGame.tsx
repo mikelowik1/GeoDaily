@@ -95,7 +95,7 @@ export const CapitalSprintGame: React.FC<CapitalSprintGameProps> = ({
       const finalScore = scoreCapitalSprint(finalCorrect, finalBestStreak);
       const accuracy = finalAnswered > 0 ? Math.round((finalCorrect / finalAnswered) * 100) : 0;
       onCompleteRef.current?.(finalScore, 1000, [
-        `⚡ ${finalCorrect}/${finalAnswered} (${accuracy}%) · Streak ${finalBestStreak}`,
+        `⚡ ${finalCorrect}/${finalAnswered} (${accuracy}%) · 🔥 ${finalBestStreak}`,
       ]);
     },
     []

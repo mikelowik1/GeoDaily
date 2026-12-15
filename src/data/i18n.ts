@@ -64,9 +64,9 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     formatEn: '5 routes · ~2 min',
     formatNl: '5 ritten · ~2 min',
     rulesEn:
-      'Estimate the fastest standard NS train travel time across 5 Dutch station pairs from 2,500 real routes. Guessing within ±5 minutes awards 1,000 points (short trips softened with a 45m base). Name a transfer station for +250 bonus points, or use an optional train-type hint (-100 pts).',
+      'Estimate the fastest standard NS train travel time across 5 Dutch station pairs from 2,500 real routes. Guessing within ±5 minutes awards 1,000 points (short trips softened with a 45m base). Name a transfer station for +250 bonus points, or use an optional train-type hint (-100 pts). Daily totals normalize Spoor-dle to 1,000 pts so every game carries equal weight.',
     rulesNl:
-      'Schat de snelste reguliere NS-treinreistijd voor 5 Nederlandse trajecten uit 2.500 echte ritten. Binnen ±5 minuten levert 1.000 punten op (korte ritten met min. 45m basis). Raad het overstapstation voor +250 bonuspunten of gebruik optioneel een hint (-100 pt).',
+      'Schat de snelste reguliere NS-treinreistijd voor 5 Nederlandse trajecten uit 2.500 echte ritten. Binnen ±5 minuten levert 1.000 punten op (korte ritten met min. 45m basis). Raad het overstapstation voor +250 bonuspunten of gebruik optioneel een hint (-100 pt). Voor dagtotalen wordt Spoor-dle omgerekend naar 1.000 pt zodat elk spel even zwaar telt.',
     maxScore: 6000,
     featured: true,
   },
@@ -144,10 +144,10 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     formatNl: '5 steden · ~2 min',
     supportsHardMode: true,
     rulesEn:
-      'Click on the label-free world map to place your pin as close as possible to 5 cities. Each round awards up to 1,000 points and draws the geodesic arc to the true location.',
+      'Click on the label-free world map to place your pin as close as possible to 5 cities. Each round awards up to 200 points (1,000 max) and draws the geodesic arc to the true location.',
     rulesNl:
-      'Klik op de blinde wereldkaart om je pin zo dicht mogelijk bij 5 steden te plaatsen. Elke ronde levert tot 1.000 punten op en toont de grootcirkelboog naar de echte locatie.',
-    maxScore: 5000,
+      'Klik op de blinde wereldkaart om je pin zo dicht mogelijk bij 5 steden te plaatsen. Elke ronde levert tot 200 punten op (max. 1.000) en toont de grootcirkelboog naar de echte locatie.',
+    maxScore: 1000,
   },
   {
     id: 'geogrid',
@@ -159,10 +159,10 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     formatEn: '3×3 grid · ~3 min',
     formatNl: '3×3 raster · ~3 min',
     rulesEn:
-      'Fill all 9 cells with unique countries that satisfy BOTH the row and column criteria. Every cell is guaranteed to have valid answers. You have 12 attempts.',
+      'Fill all 9 cells with unique countries that satisfy BOTH the row and column criteria. Every cell is guaranteed to have valid answers. You have 12 attempts (110 pts per cell; 1,000 pts for a full board).',
     rulesNl:
-      'Vul alle 9 vakjes met unieke landen die aan ZOWEL het rij- als het kolomcriterium voldoen. Elk vak heeft gegarandeerd geldige antwoorden. Je hebt 12 pogingen.',
-    maxScore: 900,
+      'Vul alle 9 vakjes met unieke landen die aan ZOWEL het rij- als het kolomcriterium voldoen. Elk vak heeft gegarandeerd geldige antwoorden. Je hebt 12 pogingen (110 pt per vak; 1.000 pt bij een vol bord).',
+    maxScore: 1000,
   },
   {
     id: 'capitaldeduction',
@@ -250,10 +250,10 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     formatNl: '5 stations · ~2 min',
     supportsHardMode: true,
     rulesEn:
-      'Zoom and click on the label-free Netherlands rail map to pinpoint 5 Dutch NS stations. Within 4 km awards 1,000 points per station; optional province hints cost 100 points.',
+      'Zoom and click on the label-free Netherlands rail map to pinpoint 5 Dutch NS stations. Within 4 km awards 200 points per station (1,000 max); optional province hints cost 20 points.',
     rulesNl:
-      'Zoom in en klik op de blinde spoorkaart van Nederland om 5 NS-stations aan te wijzen. Binnen 4 km levert 1.000 punten op; een optionele provinciehint kost 100 punten.',
-    maxScore: 5000,
+      'Zoom in en klik op de blinde spoorkaart van Nederland om 5 NS-stations aan te wijzen. Binnen 4 km levert 200 punten op (max. 1.000); een optionele provinciehint kost 20 punten.',
+    maxScore: 1000,
   },
   {
     id: 'coordduel',
@@ -296,10 +296,10 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     formatNl: '5 locaties · ~2 min',
     supportsHardMode: true,
     rulesEn:
-      'Drop pins on a label-free world map to locate 5 iconic physical geography landforms — from the Strait of Malacca to the Atacama Desert and Mariana Trench. Optional physical clues cost 100 points.',
+      'Drop pins on a label-free world map to locate 5 iconic physical geography landforms — from the Strait of Malacca to the Atacama Desert and Mariana Trench. Up to 200 points per round (1,000 max); optional physical clues cost 20 points.',
     rulesNl:
-      'Plaats pinnen op een blinde wereldkaart bij 5 beroemde fysisch-geografische verschijnselen — van Straat Malakka tot de Atacamawoestijn en Marianentrog. Een optionele hint kost 100 punten.',
-    maxScore: 5000,
+      'Plaats pinnen op een blinde wereldkaart bij 5 beroemde fysisch-geografische verschijnselen — van Straat Malakka tot de Atacamawoestijn en Marianentrog. Tot 200 punten per ronde (max. 1.000); een optionele hint kost 20 punten.',
+    maxScore: 1000,
   },
   {
     id: 'antipode',
@@ -312,10 +312,10 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     formatNl: '5 steden · ~2 min',
     supportsHardMode: true,
     rulesEn:
-      'Given an origin city pinned on the globe, click where you would emerge if you tunneled straight through Earth’s center (-latitude, longitude ±180°). Up to 1,000 points per round across 5 cities.',
+      'Given an origin city pinned on the globe, click where you would emerge if you tunneled straight through Earth’s center (-latitude, longitude ±180°). Up to 200 points per round across 5 cities (1,000 max).',
     rulesNl:
-      'Vanaf een startstad op de wereldkaart prik je de plek aan de exact andere kant van de aarde (-breedtegraad, lengtegraad ±180°). Tot 1.000 punten per ronde over 5 steden.',
-    maxScore: 5000,
+      'Vanaf een startstad op de wereldkaart prik je de plek aan de exact andere kant van de aarde (-breedtegraad, lengtegraad ±180°). Tot 200 punten per ronde over 5 steden (max. 1.000).',
+    maxScore: 1000,
   },
   {
     id: 'nlwater',
@@ -328,10 +328,10 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     formatNl: '5 locaties · ~2 min',
     supportsHardMode: true,
     rulesEn:
-      'Zoom and drop pins on a label-free physical map of the Netherlands across 5 iconic rivers, lakes, estuaries, islands, and landscapes. Within 8 km awards 1,000 points; optional province hints cost 100 points. Learn a short geography fact after every round.',
+      'Zoom and drop pins on a label-free physical map of the Netherlands across 5 iconic rivers, lakes, estuaries, islands, and landscapes. Within 8 km awards 200 points (1,000 max); optional province hints cost 20 points. Learn a short geography fact after every round.',
     rulesNl:
-      'Zoom in en plaats pinnen op een blinde fysische kaart van Nederland bij 5 bekende rivieren, meren, Deltawerken, Waddeneilanden en stuwwallen. Binnen 8 km levert 1.000 punten op; een optionele provinciehint kost 100 punten. Na elke ronde krijg je een korte aardrijkskunde-uitleg.',
-    maxScore: 5000,
+      'Zoom in en plaats pinnen op een blinde fysische kaart van Nederland bij 5 bekende rivieren, meren, Deltawerken, Waddeneilanden en stuwwallen. Binnen 8 km levert 200 punten op (max. 1.000); een optionele provinciehint kost 20 punten. Na elke ronde krijg je een korte aardrijkskunde-uitleg.',
+    maxScore: 1000,
   },
   {
     id: 'nlprovinces',
@@ -344,10 +344,10 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     formatNl: '5 steden · ~2 min',
     supportsHardMode: true,
     rulesEn:
-      'Across 5 daily rounds featuring Dutch provincial capitals and major cities, first select the right province (+250 pts) and then drop your pin on the label-free Netherlands map (+750 pts for precision within 6 km). Optional regional hints cost 100 points.',
+      'Across 5 daily rounds featuring Dutch provincial capitals and major cities, first select the right province (+50 pts) and then drop your pin on the label-free Netherlands map (+150 pts within 6 km; 1,000 max). Optional regional hints cost 20 points.',
     rulesNl:
-      'Kies in 5 dagelijkse rondes eerst de juiste Nederlandse provincie (+250 pt) bij een provinciehoofdstad of regionale stad en plaats daarna je pin op de blinde kaart van Nederland (+750 pt binnen 6 km). Een optionele regiohint kost 100 punten.',
-    maxScore: 5000,
+      'Kies in 5 dagelijkse rondes eerst de juiste Nederlandse provincie (+50 pt) bij een provinciehoofdstad of regionale stad en plaats daarna je pin op de blinde kaart van Nederland (+150 pt binnen 6 km; max. 1.000). Een optionele regiohint kost 20 punten.',
+    maxScore: 1000,
   },
   {
     id: 'landmarks',
@@ -360,10 +360,10 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
     formatNl: '5 wonderen · ~2 min',
     supportsHardMode: true,
     rulesEn:
-      'Zoom and drop pins on a label-free world map to pinpoint 5 famous monuments, ancient sites, and natural wonders across the globe. Within 45 km awards 1,000 points; optional country hints cost 150 points.',
+      'Zoom and drop pins on a label-free world map to pinpoint 5 famous monuments, ancient sites, and natural wonders across the globe. Within 45 km awards 200 points (1,000 max); optional country hints cost 30 points.',
     rulesNl:
-      'Zoom in en plaats pinnen op een blinde wereldkaart bij 5 beroemde monumenten, erfgoedlocaties en natuurwonderen. Binnen 45 km levert 1.000 punten op; een optionele landhint kost 150 punten.',
-    maxScore: 5000,
+      'Zoom in en plaats pinnen op een blinde wereldkaart bij 5 beroemde monumenten, erfgoedlocaties en natuurwonderen. Binnen 45 km levert 200 punten op (max. 1.000); een optionele landhint kost 30 punten.',
+    maxScore: 1000,
   },
 ];
 
@@ -373,6 +373,23 @@ export function getGameName(meta: GameMeta, lang: Lang): string {
 
 export function getGameFormat(meta: GameMeta, lang: Lang): string {
   return lang === 'nl' ? meta.formatNl : meta.formatEn;
+}
+
+const CONTINENT_NL_MAP: Record<string, string> = {
+  Europe: 'Europa',
+  Asia: 'Azië',
+  Africa: 'Afrika',
+  'North America': 'Noord-Amerika',
+  'South America': 'Zuid-Amerika',
+  Oceania: 'Oceanië',
+  Antarctica: 'Antarctica',
+};
+
+export function formatContinent(continent: string, lang: Lang): string {
+  if (lang === 'nl') {
+    return CONTINENT_NL_MAP[continent] ?? continent;
+  }
+  return continent;
 }
 
 export const UI_TEXT = {

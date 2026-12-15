@@ -8,7 +8,7 @@ import {
   CountryData,
   getCountryAreaKm2,
 } from '../../data/countries';
-import { GAMES_CATALOG, Lang, UI_TEXT } from '../../data/i18n';
+import { GAMES_CATALOG, Lang, UI_TEXT, formatContinent } from '../../data/i18n';
 import {
   RegionFilter,
   buildEmojiShareCard,
@@ -202,7 +202,7 @@ export const BorderRouteGame: React.FC<BorderRouteGameProps> = ({
         (c) => ({
           id: c.iso2,
           label: lang === 'nl' ? c.nameNl : c.nameEn,
-          secondary: c.continent,
+          secondary: formatContinent(c.continent, lang),
           searchTerms: [c.nameEn, c.nameNl, c.iso2, ...c.aliases],
           value: c,
         })

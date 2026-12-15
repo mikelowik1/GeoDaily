@@ -1,6 +1,7 @@
 import { GAMES_CATALOG, GameCategory, GameId, Lang } from '../data/i18n';
 import type { DailyBundlePayload } from '../engine/gameLogic';
 import { addDaysToDateString, getTodayDateString } from '../engine/geoMath';
+import { normalizeStoredGameScore } from '../engine/hubHelpers';
 import {
   AtlasPassportMap,
   loadAtlasPassport,
@@ -335,8 +336,9 @@ export function computeGlobalStats(
     for (const r of completed) {
       const meta = GAMES_CATALOG.find((g) => g.id === r.gameId);
       if (!meta) continue;
-      const denom = Math.max(1, r.maxScore || meta.maxScore);
-      const pct = Math.min(100, Math.round((r.score / denom) * 100));
+      const normalized = normalizeStoredGameScore(meta.id, r.score, r.maxScore || meta.maxScore);
+      const denom = Math.max(1, normalized.maxScore);
+      const pct = Math.min(100, Math.round((normalized.score / denom) * 100));
       totalCompleted += 1;
       totalPctSum += pct;
 
@@ -347,8 +349,8 @@ export function computeGlobalStats(
         pctSum: 0,
       };
       prev.played += 1;
-      prev.bestScore = Math.max(prev.bestScore, r.score);
-      prev.maxScore = Math.max(prev.maxScore, r.maxScore || meta.maxScore);
+      prev.bestScore = Math.max(prev.bestScore, normalized.score);
+      prev.maxScore = Math.max(prev.maxScore, normalized.maxScore);
       prev.pctSum += pct;
       perGameMap.set(meta.id, prev);
 
@@ -486,7 +488,19 @@ export function importRecoveryCode(rawCode: string): {
       merged[date] = { ...(merged[date] ?? {}) };
       for (const [gid, res] of Object.entries(dayMap)) {
         const existing = merged[date][gid];
-        if (!existing || (res.score ?? 0) >= (existing.score ?? 0)) {
+        const nextNorm = normalizeStoredGameScore(
+          gid as GameId,
+          res.score ?? 0,
+          res.maxScore ?? 1000
+        );
+        const existingNorm = existing
+          ? normalizeStoredGameScore(
+              gid as GameId,
+              existing.score ?? 0,
+              existing.maxScore ?? 1000
+            )
+          : null;
+        if (!existingNorm || nextNorm.score >= existingNorm.score) {
           merged[date][gid] = res;
         }
       }
