@@ -62,7 +62,7 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://dailyglobe.nl/vlaggen</loc>
+    <loc>https://dailyglobe.nl/vlag-onthullen</loc>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
@@ -97,7 +97,7 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://dailyglobe.nl/breedtegraad</loc>
+    <loc>https://dailyglobe.nl/breedte-lengtegraad</loc>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>

@@ -25,12 +25,16 @@ export const GAME_SLUGS: Record<GameId, string> = {
   landmarks: 'wereldwonderen',
 };
 
-const SLUG_TO_GAME: Record<string, GameId> = Object.fromEntries(
-  (Object.entries(GAME_SLUGS) as Array<[GameId, string]>).flatMap(([id, slug]) => [
-    [slug, id],
-    [id, id],
-  ])
-);
+const SLUG_TO_GAME: Record<string, GameId> = {
+  ...Object.fromEntries(
+    (Object.entries(GAME_SLUGS) as Array<[GameId, string]>).flatMap(([id, slug]) => [
+      [slug, id],
+      [id, id],
+    ])
+  ),
+  vlaggen: 'flagreveal',
+  breedtegraad: 'coordduel',
+};
 
 export const SECTION_SLUGS: Record<TopSection, string> = {
   hub: '',

@@ -22,8 +22,11 @@ export type GameId =
   | 'nlprovinces'
   | 'landmarks';
 
-export type GameCategory = 'maps' | 'countries' | 'science' | 'rail';
+export type GameCategory = 'netherlands' | 'maps' | 'countries' | 'science';
 export type GameCategoryFilter = 'all' | GameCategory;
+
+export type GameDifficulty = 'easy' | 'medium' | 'challenging';
+export type GameDifficultyFilter = 'all' | GameDifficulty;
 
 export const GAME_CATEGORIES: readonly {
   id: GameCategoryFilter;
@@ -31,15 +34,33 @@ export const GAME_CATEGORIES: readonly {
   labelNl: string;
 }[] = [
   { id: 'all', labelEn: 'All', labelNl: 'Alle' },
+  { id: 'netherlands', labelEn: 'Netherlands', labelNl: 'Nederland' },
   { id: 'maps', labelEn: 'Maps & Pinpointing', labelNl: 'Kaarten & Prikken' },
   { id: 'countries', labelEn: 'Countries & Borders', labelNl: 'Landen & Grenzen' },
   { id: 'science', labelEn: 'Climate & Coordinates', labelNl: 'Klimaat & Coördinaten' },
-  { id: 'rail', labelEn: 'NL Rail', labelNl: 'NL Spoor' },
 ];
+
+export const GAME_DIFFICULTIES: readonly {
+  id: GameDifficultyFilter;
+  labelEn: string;
+  labelNl: string;
+}[] = [
+  { id: 'all', labelEn: 'All levels', labelNl: 'Alle niveaus' },
+  { id: 'easy', labelEn: 'Easy', labelNl: 'Makkelijk' },
+  { id: 'medium', labelEn: 'Medium', labelNl: 'Gemiddeld' },
+  { id: 'challenging', labelEn: 'Challenging', labelNl: 'Uitdagend' },
+];
+
+export function getDifficultyLabel(difficulty: GameDifficulty, lang: Lang): string {
+  const found = GAME_DIFFICULTIES.find((d) => d.id === difficulty);
+  if (!found) return difficulty;
+  return lang === 'nl' ? found.labelNl : found.labelEn;
+}
 
 export interface GameMeta {
   id: GameId;
   category: GameCategory;
+  difficulty: GameDifficulty;
   nameEn: string;
   nameNl: string;
   subtitleEn: string;
@@ -56,7 +77,8 @@ export interface GameMeta {
 export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'spoordle',
-    category: 'rail',
+    category: 'netherlands',
+    difficulty: 'medium',
     nameEn: 'Spoor-dle',
     nameNl: 'Spoor-dle',
     subtitleEn: 'Dutch NS rail travel times & transfer stations',
@@ -73,6 +95,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'silhouette',
     category: 'countries',
+    difficulty: 'medium',
     nameEn: 'Silhouette Guesser',
     nameNl: 'Omtrek-Raadspel',
     subtitleEn: 'Identify the mystery country from its outline',
@@ -89,6 +112,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'heatmap',
     category: 'maps',
+    difficulty: 'medium',
     nameEn: 'Heat Map',
     nameNl: 'Warmtekaart',
     subtitleEn: 'Shade countries warmer or colder to find the target',
@@ -105,6 +129,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'borderroute',
     category: 'countries',
+    difficulty: 'medium',
     nameEn: 'Border Route',
     nameNl: 'Grensroute',
     subtitleEn: 'Connect Country A to Country B via bordering nations',
@@ -120,6 +145,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'flagreveal',
     category: 'countries',
+    difficulty: 'easy',
     nameEn: 'Flag Reveal',
     nameNl: 'Vlag Onthullen',
     subtitleEn: 'Uncover 6 hidden flag tiles with distance clues',
@@ -136,6 +162,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'pinpointer',
     category: 'maps',
+    difficulty: 'medium',
     nameEn: 'Map Pinpointer',
     nameNl: 'Kaartprikker',
     subtitleEn: 'Drop pins on 5 world cities on a label-free map',
@@ -152,6 +179,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'geogrid',
     category: 'countries',
+    difficulty: 'challenging',
     nameEn: 'GeoGrid 3×3',
     nameNl: 'GeoGrid 3×3',
     subtitleEn: 'Match row and column geography constraints',
@@ -167,6 +195,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'capitaldeduction',
     category: 'countries',
+    difficulty: 'challenging',
     nameEn: 'Capital & Stats',
     nameNl: 'Hoofdstad & Feiten',
     subtitleEn: 'Deduce a nation from currency, language & population',
@@ -182,6 +211,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'higherlower',
     category: 'countries',
+    difficulty: 'easy',
     nameEn: 'Higher or Lower',
     nameNl: 'Hoger of Lager',
     subtitleEn: 'Compare population and land area across 10 nation duels',
@@ -197,6 +227,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'neighborrush',
     category: 'countries',
+    difficulty: 'medium',
     nameEn: 'Neighbor Rush',
     nameNl: 'Buurlanden Race',
     subtitleEn: 'Name every bordering country of the highlighted nation',
@@ -212,6 +243,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'distanceduel',
     category: 'maps',
+    difficulty: 'easy',
     nameEn: 'Distance Duel',
     nameNl: 'Afstandsduel',
     subtitleEn: 'Decide which of two world cities is closer to the target',
@@ -227,6 +259,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'capitalsprint',
     category: 'countries',
+    difficulty: 'easy',
     nameEn: 'Capital Sprint',
     nameNl: 'Hoofdsteden Sprint',
     subtitleEn: '60-second rapid-fire world capitals quiz with streak bonuses',
@@ -241,7 +274,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'stationpinpointer',
-    category: 'rail',
+    category: 'netherlands',
+    difficulty: 'medium',
     nameEn: 'NS Station Pinpointer',
     nameNl: 'NS Station Prikker',
     subtitleEn: 'Locate 5 Dutch NS railway stations on a label-free NL map',
@@ -258,6 +292,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'coordduel',
     category: 'science',
+    difficulty: 'challenging',
     nameEn: 'Latitude & Meridian Showdown',
     nameNl: 'Breedte- & Lengtegraad Duel',
     subtitleEn: 'Which city is further north or east? Beat cartographic illusions',
@@ -273,6 +308,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'climatedetective',
     category: 'science',
+    difficulty: 'challenging',
     nameEn: 'Climate Detective',
     nameNl: 'Klimaatdetective',
     subtitleEn: 'Identify world cities from Walter-Lieth climographs & Köppen clues',
@@ -288,6 +324,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'physicalatlas',
     category: 'science',
+    difficulty: 'challenging',
     nameEn: 'Physical Atlas',
     nameNl: 'Fysische Atlas',
     subtitleEn: 'Pinpoint iconic straits, mountain ranges, deserts, deltas & trenches',
@@ -304,6 +341,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'antipode',
     category: 'maps',
+    difficulty: 'challenging',
     nameEn: 'Antipode Hunter',
     nameNl: 'Tegenvoeter Jager',
     subtitleEn: 'Tunnel through Earth’s center to pinpoint the opposite side of the globe',
@@ -319,7 +357,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'nlwater',
-    category: 'maps',
+    category: 'netherlands',
+    difficulty: 'medium',
     nameEn: 'Dutch Waters & Landscapes',
     nameNl: 'NL Wateren & Landschap',
     subtitleEn: 'Pinpoint Dutch rivers, lakes, estuaries, Delta Works & glacial ridges',
@@ -335,7 +374,8 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   },
   {
     id: 'nlprovinces',
-    category: 'maps',
+    category: 'netherlands',
+    difficulty: 'easy',
     nameEn: 'Dutch Provinces & Cities',
     nameNl: 'NL Provincies & Steden',
     subtitleEn: 'Pick the Dutch province and pinpoint 5 cities across the Netherlands',
@@ -352,6 +392,7 @@ export const GAMES_CATALOG: readonly GameMeta[] = [
   {
     id: 'landmarks',
     category: 'maps',
+    difficulty: 'easy',
     nameEn: 'World Landmarks',
     nameNl: 'Wereldwonderen',
     subtitleEn: 'Pinpoint 5 iconic UNESCO sites, monuments & natural wonders',

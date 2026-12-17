@@ -1,12 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Clock, Flag, Flame, Globe2, Landmark, Search, Shuffle, Trophy, X } from 'lucide-react';
+import { ArrowRight, Clock, Flag, Globe2, Landmark, Search, Shuffle, Trophy, X } from 'lucide-react';
 import {
   GAMES_CATALOG,
   GAME_CATEGORIES,
+  GAME_DIFFICULTIES,
   GameCategoryFilter,
+  GameDifficulty,
+  GameDifficultyFilter,
   GameId,
   Lang,
   UI_TEXT,
+  getDifficultyLabel,
   getGameFormat,
   getGameName,
 } from '../data/i18n';
@@ -35,22 +39,41 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   const t = UI_TEXT[lang];
   const [region, setRegion] = useState<RegionFilter>('World');
   const [category, setCategory] = useState<GameCategoryFilter>('all');
+  const [difficulty, setDifficulty] = useState<GameDifficultyFilter>('all');
   const [search, setSearch] = useState('');
   const typingBests = useMemo(() => loadTypingBests(), []);
 
+  const categoryPool = useMemo(() => {
+    return category === 'all'
+      ? GAMES_CATALOG
+      : GAMES_CATALOG.filter((g) => g.category === category);
+  }, [category]);
+
   const filteredGames = useMemo(() => {
-    const byCat =
-      category === 'all'
-        ? GAMES_CATALOG
-        : GAMES_CATALOG.filter((g) => g.category === category);
+    const byDiff =
+      difficulty === 'all'
+        ? categoryPool
+        : categoryPool.filter((g) => g.difficulty === difficulty);
     const q = search.trim().toLowerCase();
-    if (!q) return byCat;
-    return byCat.filter((g) =>
+    if (!q) return byDiff;
+    return byDiff.filter((g) =>
       `${g.nameNl} ${g.nameEn} ${g.subtitleNl} ${g.subtitleEn} ${g.formatNl} ${g.formatEn}`
         .toLowerCase()
         .includes(q)
     );
-  }, [category, search]);
+  }, [categoryPool, difficulty, search]);
+
+  const getDifficultyClasses = (level: GameDifficulty) => {
+    switch (level) {
+      case 'easy':
+        return 'bg-[#ECFDF5] text-[#047857] dark:bg-[#0D2A29] dark:text-[#6EE7B7]';
+      case 'challenging':
+        return 'bg-[#FEF3C7] text-[#B45309] dark:bg-[#2D2006] dark:text-[#FCD34D]';
+      case 'medium':
+      default:
+        return 'bg-[#EEF3FA] text-[#003082] dark:bg-[#162238] dark:text-[#93C5FD]';
+    }
+  };
 
   const launchSurprisePractice = () => {
     const pool = filteredGames.length > 0 ? filteredGames : GAMES_CATALOG;
@@ -349,22 +372,61 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
 
       <div
         data-testid="practice-category-filters"
-        className="mb-6 flex flex-wrap items-center gap-2"
+        className="mb-2.5 flex flex-wrap items-center gap-2"
       >
         {GAME_CATEGORIES.map((cat) => {
           const active = category === cat.id;
+          const count =
+            cat.id === 'all'
+              ? GAMES_CATALOG.length
+              : GAMES_CATALOG.filter((g) => g.category === cat.id).length;
           return (
             <button
               key={cat.id}
               type="button"
               onClick={() => setCategory(cat.id)}
-              className={`h-9 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                 active
                   ? 'bg-[#003082] text-white dark:bg-[#FFC917] dark:text-[#0F1B2D]'
                   : 'border border-[#D4DCE6] bg-white text-[#334155] hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#111B2E] dark:text-[#CBD5E1] dark:hover:bg-[#162238]'
               }`}
             >
-              {lang === 'nl' ? cat.labelNl : cat.labelEn}
+              <span>{lang === 'nl' ? cat.labelNl : cat.labelEn}</span>
+              <span className={`font-mono text-[11px] tabular-nums ${active ? 'opacity-80' : 'text-[#64748B] dark:text-[#94A3B8]'}`}>
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        data-testid="practice-difficulty-filters"
+        className="mb-6 flex flex-wrap items-center gap-1.5"
+      >
+        <span className="mr-1 text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+          {lang === 'nl' ? 'Niveau:' : 'Level:'}
+        </span>
+        {GAME_DIFFICULTIES.map((diff) => {
+          const active = difficulty === diff.id;
+          const count =
+            diff.id === 'all'
+              ? categoryPool.length
+              : categoryPool.filter((g) => g.difficulty === diff.id).length;
+          return (
+            <button
+              key={diff.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setDifficulty(diff.id)}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                active
+                  ? 'border-[#0F1B2D] bg-[#0F1B2D] text-white dark:border-[#E2E8F0] dark:bg-[#E2E8F0] dark:text-[#0F1B2D]'
+                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#526075] hover:border-[#003082] hover:text-[#003082] dark:border-[#1E293B] dark:bg-[#0D1627] dark:text-[#94A3B8]'
+              }`}
+            >
+              <span>{lang === 'nl' ? diff.labelNl : diff.labelEn}</span>
+              <span className="font-mono text-[10px] tabular-nums opacity-75">{count}</span>
             </button>
           );
         })}
@@ -373,15 +435,20 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       {filteredGames.length === 0 ? (
         <div className="rounded-2xl border border-[#D4DCE6] bg-white p-8 text-center dark:border-[#243248] dark:bg-[#111B2E]">
           <p className="font-display text-base font-bold text-[#0F1B2D] dark:text-white">
-            {lang === 'nl'
-              ? `Geen spellen gevonden voor "${search}"`
-              : `No games found for "${search}"`}
+            {search
+              ? lang === 'nl'
+                ? `Geen spellen gevonden voor "${search}"`
+                : `No games found for "${search}"`
+              : lang === 'nl'
+                ? 'Geen spellen in deze combinatie van categorie en niveau'
+                : 'No games match this category and level filter'}
           </p>
           <button
             type="button"
             onClick={() => {
               setSearch('');
               setCategory('all');
+              setDifficulty('all');
             }}
             className="mt-3 inline-flex h-9 items-center rounded-lg bg-[#003082] px-4 text-xs font-semibold text-white hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
           >
@@ -414,12 +481,11 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                     <p className="font-mono text-[11px] font-medium text-[#64748B] tabular-nums dark:text-[#94A3B8]">
                       {getGameFormat(g, lang)}
                     </p>
-                    {g.supportsHardMode && (
-                      <span className="inline-flex items-center gap-0.5 rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[10px] font-bold text-[#B91C1C] dark:bg-[#2A150E] dark:text-[#FDBA74]">
-                        <Flame className="h-3 w-3" aria-hidden="true" />
-                        {lang === 'nl' ? 'Moeilijk' : 'Hard'}
-                      </span>
-                    )}
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${getDifficultyClasses(g.difficulty)}`}
+                    >
+                      {getDifficultyLabel(g.difficulty, lang)}
+                    </span>
                   </div>
                   <h2 className="mt-1.5 font-display text-lg font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
                     {getGameName(g, lang)}

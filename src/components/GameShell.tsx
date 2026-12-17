@@ -10,6 +10,7 @@ import {
   Flame,
   Image as ImageIcon,
   Lightbulb,
+  MessageCircle,
   QrCode,
   RefreshCw,
   Share2,
@@ -31,12 +32,14 @@ import {
 } from '../utils/scoreCardPng';
 import {
   appendShareUrlIfMissing,
+  buildWhatsAppShareUrl,
   canNativeShareText,
   copyTextToClipboard,
   getGameShareUrl,
   shareTextNatively,
 } from '../utils/shareUtils';
 import { ChallengeShareModal, ChallengeShareModalPayload } from './ChallengeShareModal';
+import { GameLandingGuide } from './GameLandingGuide';
 import { useGameSessionContext } from './GameSessionContext';
 
 export interface GameResultSummary {
@@ -143,7 +146,7 @@ export const GameShell: React.FC<GameShellProps> = ({
       score: result.score,
       maxScore: result.maxScore,
       rows: result.emojiPreviewRows,
-      accentColor: hardMode ? '#F97316' : meta.category === 'rail' ? '#FFC917' : '#0D9488',
+      accentColor: hardMode ? '#F97316' : meta.category === 'netherlands' ? '#FFC917' : '#0D9488',
       footerUrl: getGameShareUrl(meta.id),
       playerName: sessionCtx?.playerName,
       streak: sessionCtx?.streak,
@@ -378,11 +381,14 @@ export const GameShell: React.FC<GameShellProps> = ({
             {/* Spoiler-free Emoji Grid Preview */}
             <div className="rounded-xl border border-[#E2E7EE] bg-[#F7F8FA] px-5 py-4 font-mono text-sm leading-relaxed text-[#0F1B2D] dark:border-[#243248] dark:bg-[#0D1627] dark:text-[#E2E8F0]">
               <div className="mb-1.5 text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">
-                {lang === 'nl' ? 'Deelbare uitslag' : 'Shareable Grid'}
+                {lang === 'nl' ? 'Deelbare WhatsApp-scorekaart' : 'WhatsApp-ready score card'}
               </div>
               {result.emojiPreviewRows.map((row, idx) => (
                 <div key={idx}>{row}</div>
               ))}
+              <div className="mt-1.5 truncate text-[11px] text-[#003082] dark:text-[#93C5FD]">
+                {getGameShareUrl(meta.id)}
+              </div>
             </div>
           </div>
 
@@ -414,6 +420,17 @@ export const GameShell: React.FC<GameShellProps> = ({
               )}
               <span className="whitespace-nowrap">{copied ? t.copied : t.shareResult}</span>
             </button>
+
+            <a
+              href={buildWhatsAppShareUrl(fullShareText)}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="whatsapp-share-btn"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#15803D] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#166534] dark:bg-[#16A34A] dark:hover:bg-[#15803D]"
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              <span className="whitespace-nowrap">WhatsApp</span>
+            </a>
 
             {canCreateInlineChallenge && (
               <>
@@ -545,6 +562,15 @@ export const GameShell: React.FC<GameShellProps> = ({
             </button>
           </div>
         </section>
+      )}
+
+      {/* Indexable Editorial Game Guide (Rules, Worked Example & FAQs) */}
+      {!sessionCtx?.isFriendChallenge && (
+        <GameLandingGuide
+          gameId={meta.id}
+          lang={lang}
+          onSelectGame={sessionCtx?.onSelectGame}
+        />
       )}
 
       {/* Rules Modal */}

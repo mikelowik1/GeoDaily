@@ -9,7 +9,6 @@ interface SiteFooterProps {
   onLaunchSpoordle: () => void;
   onOpenStats: () => void;
   onOpenShortcuts: () => void;
-  onToggleLang: (next: Lang) => void;
 }
 
 export const SiteFooter: React.FC<SiteFooterProps> = ({
@@ -19,7 +18,6 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({
   onLaunchSpoordle,
   onOpenStats,
   onOpenShortcuts,
-  onToggleLang,
 }) => {
   const t = UI_TEXT[lang];
 
@@ -134,30 +132,6 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({
                 <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{lang === 'nl' ? 'Sneltoetsen (?)' : 'Keyboard Shortcuts (?)'}</span>
               </button>
-              <div className="mt-1 inline-flex rounded-lg bg-[#E8EEF5] p-0.5 dark:bg-[#1E293B]">
-                <button
-                  type="button"
-                  onClick={() => onToggleLang('nl')}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    lang === 'nl'
-                      ? 'bg-white text-[#003082] shadow-xs dark:bg-[#0F172A] dark:text-[#93C5FD]'
-                      : 'text-[#526075] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-white'
-                  }`}
-                >
-                  NL
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onToggleLang('en')}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    lang === 'en'
-                      ? 'bg-white text-[#003082] shadow-xs dark:bg-[#0F172A] dark:text-[#93C5FD]'
-                      : 'text-[#526075] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-white'
-                  }`}
-                >
-                  EN
-                </button>
-              </div>
             </div>
           </div>
         </div>

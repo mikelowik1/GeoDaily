@@ -366,12 +366,19 @@ test('World Landmarks & Wonders covers 48 curated UNESCO sites, generates determ
   assert.equal(bundle.landmarksIds.length, 5);
 });
 
-test('All 20 games define valid categories, Friends supports all 20 games, and Custom Playlists roundtrip safely', () => {
-  const validCategories = new Set<GameCategory>(['maps', 'countries', 'science', 'rail']);
+test('All 20 games define valid categories, Netherlands bundles all 4 Dutch games, 3-level difficulties are balanced, and Friends supports all 20 games', () => {
+  const validCategories = new Set<GameCategory>(['netherlands', 'maps', 'countries', 'science']);
+  const validDifficulties = new Set(['easy', 'medium', 'challenging']);
   assert.equal(GAMES_CATALOG.length, 20);
   for (const g of GAMES_CATALOG) {
     assert.ok(validCategories.has(g.category), `Invalid category on ${g.id}: ${g.category}`);
+    assert.ok(validDifficulties.has(g.difficulty), `Invalid difficulty on ${g.id}: ${g.difficulty}`);
   }
+  const nlGames = GAMES_CATALOG.filter((g) => g.category === 'netherlands').map((g) => g.id).sort();
+  assert.deepEqual(nlGames, ['nlprovinces', 'nlwater', 'spoordle', 'stationpinpointer']);
+  assert.ok(GAMES_CATALOG.filter((g) => g.difficulty === 'easy').length >= 5);
+  assert.ok(GAMES_CATALOG.filter((g) => g.difficulty === 'medium').length >= 5);
+  assert.ok(GAMES_CATALOG.filter((g) => g.difficulty === 'challenging').length >= 5);
 
   assert.equal(MULTIPLAYER_GAME_IDS.length, 20);
   assert.equal(LIVE_SINGLE_ROUND_GAME_IDS.length, 11);

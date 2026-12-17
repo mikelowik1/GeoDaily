@@ -557,9 +557,13 @@ export function buildSpoordleShareText(params: {
   lang?: Lang;
   dayNum?: number;
   challengeUrl?: string;
+  shareUrl?: string;
 }): string {
   const lang = params.lang ?? 'nl';
   const total = params.scores.reduce((s, r) => s + r.timeScore + r.bonusScore, 0);
+  const pct =
+    params.maxScore > 0 ? Math.min(100, Math.round((total / params.maxScore) * 100)) : 0;
+  const emojiStrip = params.scores.map((r) => getScoreTier(r.timeScore, lang).emoji).join('');
   const rows = params.scores.map((r, i) => {
     const tier = getScoreTier(r.timeScore, lang);
     const diff = Math.abs(r.guess - r.realTime);
@@ -570,9 +574,10 @@ export function buildSpoordleShareText(params: {
   const header = params.dayNum
     ? `🚆 Spoor-dle #${params.dayNum} (${params.modeLabel}) — dailyglobe.nl`
     : `🚆 Spoor-dle (${params.modeLabel}) — dailyglobe.nl`;
+  const unit = lang === 'nl' ? 'pt' : 'pts';
   const lines = [
     header,
-    `Score: ${total.toLocaleString('nl-NL')} / ${params.maxScore.toLocaleString('nl-NL')} pt`,
+    `${emojiStrip} ${total.toLocaleString('nl-NL')} / ${params.maxScore.toLocaleString('nl-NL')} ${unit} (${pct}%)`,
     ...rows,
   ];
   if (params.challengeUrl) {
@@ -581,6 +586,8 @@ export function buildSpoordleShareText(params: {
         ? `Versla mijn score op dezelfde 5 ritten: ${params.challengeUrl}`
         : `Beat my score on the same 5 routes: ${params.challengeUrl}`
     );
+  } else {
+    lines.push(params.shareUrl ?? 'https://dailyglobe.nl/spoor-dle');
   }
   return lines.join('\n');
 }

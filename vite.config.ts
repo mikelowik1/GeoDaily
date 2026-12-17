@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { getPrerenderRoutes, prerenderRouteHtml } from './src/utils/prerenderHtml';
 
 export default defineConfig(() => {
   return {
@@ -175,7 +176,18 @@ export default defineConfig(() => {
           const distIndex = path.join(distDir, 'index.html');
           const dist404 = path.join(distDir, '404.html');
           if (fs.existsSync(distIndex)) {
+            const templateHtml = fs.readFileSync(distIndex, 'utf-8');
             fs.copyFileSync(distIndex, dist404);
+
+            // Generate static pre-rendered HTML pages for every game & flagship route
+            for (const routePath of getPrerenderRoutes()) {
+              const slug = routePath.replace(/^\/+|\/+$/g, '');
+              if (!slug) continue;
+              const routeDir = path.join(distDir, slug);
+              fs.mkdirSync(routeDir, { recursive: true });
+              const rendered = prerenderRouteHtml(templateHtml, routePath, 'nl');
+              fs.writeFileSync(path.join(routeDir, 'index.html'), rendered, 'utf-8');
+            }
           }
         },
       },

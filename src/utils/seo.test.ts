@@ -4,7 +4,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildPageSeoMeta } from './seo';
 import { getGamePath, getSectionPath, parseRouteFromLocation } from './router';
-import { computeStreakInfo, buildDailyReminderIcs, DailyProgressMap } from './storage';
+import {
+  DailyProgressMap,
+  buildDailyReminderIcs,
+  computeStreakInfo,
+  detectBrowserLang,
+} from './storage';
+import { GAMES_CATALOG } from '../data/i18n';
+import { getGameLandingGuide } from '../data/gameGuides';
+import { getPrerenderRoutes, prerenderRouteHtml } from './prerenderHtml';
+import { buildWhatsAppShareUrl, getMiniDailyShareUrl } from './shareUtils';
+import { buildGauntletShareCard } from '../engine/hubHelpers';
+import { buildSpoordleShareText } from '../engine/spoordleLogic';
 
 const ROOT = process.cwd();
 
@@ -28,6 +39,10 @@ test('buildPageSeoMeta generates properly sized titles, descriptions & clean pat
     { section: 'hub', gameId: 'landmarks', lang: 'en' },
     { section: 'hub', gameId: 'climatedetective', lang: 'nl' },
     { section: 'hub', gameId: 'antipode', lang: 'en' },
+    { section: 'practice', typingQuizMode: 'flags', lang: 'nl' },
+    { section: 'practice', typingQuizMode: 'flags', lang: 'en' },
+    { section: 'practice', typingQuizMode: 'countries', lang: 'nl' },
+    { section: 'practice', typingQuizMode: 'capitals', lang: 'en' },
   ];
 
   for (const input of cases) {
@@ -134,7 +149,11 @@ test('index.html has valid Schema.org JSON-LD (20 games), OpenGraph, Twitter, ca
   const jsonLdMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   assert.ok(jsonLdMatch, 'Missing JSON-LD script block');
   const parsed = JSON.parse(jsonLdMatch[1]) as {
-    '@graph': Array<{ '@type': string; numberOfItems?: number }>;
+    '@graph': Array<{
+      '@type': string;
+      numberOfItems?: number;
+      itemListElement?: Array<{ name: string }>;
+    }>;
   };
   assert.ok(Array.isArray(parsed['@graph']), 'JSON-LD @graph must be an array');
   const types = new Set(parsed['@graph'].map((n) => n['@type']));
@@ -144,6 +163,26 @@ test('index.html has valid Schema.org JSON-LD (20 games), OpenGraph, Twitter, ca
   assert.ok(types.has('FAQPage'));
   const itemList = parsed['@graph'].find((n) => n['@type'] === 'ItemList');
   assert.equal(itemList?.numberOfItems, 20);
+
+  // Verify index.html (<html lang="nl">) is 100% consistent Dutch without mixed English game names
+  assert.ok(!html.includes('World Landmarks'), 'Unexpected mixed English "World Landmarks" in Dutch index.html');
+  assert.ok(!html.includes('20 Daily Geography Games'), 'Unexpected English title in Dutch index.html');
+  assert.deepEqual(
+    itemList?.itemListElement?.map((i) => i.name),
+    GAMES_CATALOG.map((g) => g.nameNl)
+  );
+});
+
+test('detectBrowserLang routes Dutch visitors to NL and international visitors to EN', () => {
+  assert.equal(detectBrowserLang({ languages: ['nl-NL', 'en-US'], language: 'nl-NL' }), 'nl');
+  assert.equal(detectBrowserLang({ languages: ['nl-BE'], language: 'nl-BE' }), 'nl');
+  assert.equal(detectBrowserLang({ languages: ['fy-NL'], language: 'fy-NL' }), 'nl');
+  assert.equal(detectBrowserLang({ languages: ['en-US', 'nl-NL'], language: 'en-US' }), 'en');
+  assert.equal(detectBrowserLang({ languages: ['de-DE', 'fr-FR'], language: 'de-DE' }), 'en');
+  assert.equal(detectBrowserLang({ language: 'nl' }), 'nl');
+  assert.equal(detectBrowserLang({ language: 'en-GB' }), 'en');
+  assert.equal(detectBrowserLang(null), 'nl');
+  assert.equal(detectBrowserLang({}), 'nl');
 });
 
 test('AI agent rules, robots.txt, llms.txt, llms-full.txt, _redirects, and sitemap.xml are complete and valid', () => {
@@ -214,4 +253,99 @@ test('PWA manifest meets <=12 char short_name, icon resolutions, and SW denylist
   ]) {
     assert.ok(fs.existsSync(path.join(ROOT, icon)), `Missing required asset: ${icon}`);
   }
+});
+
+test('WhatsApp emoji share cards include visual emojis and direct daily puzzle links for Spoor-dle, Mini Daily 5, and Daily Gauntlet', () => {
+  const spoordleCard = buildSpoordleShareText({
+    modeLabel: 'Dagelijkse Uitdaging',
+    dayNum: 117,
+    maxScore: 6000,
+    lang: 'nl',
+    scores: [
+      {
+        timeScore: 1000,
+        bonusScore: 0,
+        guess: 55,
+        realTime: 55,
+        vertrek: 'Haarlem',
+        aankomst: 'Rotterdam Centraal',
+        hadTransfer: false,
+        transferCorrect: false,
+        hintUsed: false,
+      },
+      {
+        timeScore: 840,
+        bonusScore: 250,
+        guess: 100,
+        realTime: 108,
+        vertrek: 'Utrecht Centraal',
+        aankomst: 'Groningen',
+        hadTransfer: true,
+        transferCorrect: true,
+        hintUsed: false,
+      },
+    ],
+  });
+  assert.ok(spoordleCard.includes('Spoor-dle #117'));
+  assert.ok(spoordleCard.endsWith('https://dailyglobe.nl/spoor-dle'));
+
+  const waUrl = buildWhatsAppShareUrl(spoordleCard);
+  assert.ok(waUrl.startsWith('https://wa.me/?text='));
+  assert.ok(decodeURIComponent(waUrl.replace('https://wa.me/?text=', '')).includes('https://dailyglobe.nl/spoor-dle'));
+
+  const miniCard = buildGauntletShareCard(
+    '2026-12-17',
+    [
+      { gameId: 'spoordle', name: 'Spoor-dle', score: 5400, maxScore: 6000 },
+      { gameId: 'nlprovinces', name: 'NL Provincies & Steden', score: 900, maxScore: 1000 },
+      { gameId: 'pinpointer', name: 'Kaartprikker', score: 750, maxScore: 1000 },
+      { gameId: 'flagreveal', name: 'Vlag Onthullen', score: 600, maxScore: 1000 },
+      { gameId: 'landmarks', name: 'Wereldwonderen', score: 950, maxScore: 1000 },
+    ],
+    'Mini Daily 5',
+    { shareUrl: getMiniDailyShareUrl(), lang: 'nl' }
+  );
+  assert.ok(miniCard.includes('Mini Daily 5'));
+  assert.ok(miniCard.endsWith('https://dailyglobe.nl/kleine-daily'));
+
+  const gauntletCard = buildGauntletShareCard(
+    '2026-12-17',
+    GAMES_CATALOG.map((g) => ({ gameId: g.id, name: g.nameNl, score: 800, maxScore: 1000 })),
+    'Dagmarathon',
+    { shareUrl: 'https://dailyglobe.nl/', lang: 'nl', compactGrid: true }
+  );
+  assert.ok(gauntletCard.split('\n').length <= 8, 'Compact 20-game WhatsApp grid should stay concise');
+  assert.ok(gauntletCard.endsWith('https://dailyglobe.nl/'));
+});
+
+test('Flagship game guides and pre-rendered HTML routes provide indexable rules, worked examples, and JSON-LD', () => {
+  for (const game of GAMES_CATALOG) {
+    const guide = getGameLandingGuide(game.id);
+    assert.ok(guide.rulesStepsNl.length >= 2, `Missing Dutch rules for ${game.id}`);
+    assert.ok(guide.exampleRows.length >= 2, `Missing worked example for ${game.id}`);
+  }
+
+  const routes = getPrerenderRoutes();
+  assert.ok(routes.includes('/spoor-dle'));
+  assert.ok(routes.includes('/nl-provincies'));
+  assert.ok(routes.includes('/nl-wateren'));
+  assert.ok(routes.includes('/kleine-daily'));
+
+  const templateHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf-8');
+
+  const spoordleHtml = prerenderRouteHtml(templateHtml, '/spoor-dle', 'nl');
+  assert.ok(spoordleHtml.includes('NS Trein Spel'), 'Spoor-dle pre-rendered HTML should target NS trein spel');
+  assert.ok(spoordleHtml.includes('<link rel="canonical" href="https://dailyglobe.nl/spoor-dle" />'));
+  assert.ok(spoordleHtml.includes('Haarlem → Rotterdam Centraal'));
+  assert.ok(spoordleHtml.includes('"@type": "HowTo"'));
+  assert.ok(spoordleHtml.includes('"@type": "FAQPage"'));
+
+  const provincesHtml = prerenderRouteHtml(templateHtml, '/nl-provincies', 'nl');
+  assert.ok(provincesHtml.includes('Nederlandse steden quiz'), 'NL Provincies HTML should target Nederlandse steden quiz');
+  assert.ok(provincesHtml.includes('<link rel="canonical" href="https://dailyglobe.nl/nl-provincies" />'));
+  assert.ok(provincesHtml.includes('Zwolle'));
+
+  // Legacy route aliases still resolve cleanly
+  assert.equal(parseRouteFromLocation('/vlaggen', '').gameId, 'flagreveal');
+  assert.equal(parseRouteFromLocation('/breedtegraad', '').gameId, 'coordduel');
 });

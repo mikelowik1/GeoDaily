@@ -19,6 +19,7 @@ import {
   PrivateLeague,
   RoundSubmission,
 } from './src/engine/multiplayerTypes';
+import { getPrerenderRoutes, prerenderRouteHtml } from './src/utils/prerenderHtml';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -848,12 +849,45 @@ export function removeStyle(id) {
 `);
       });
     }
+    const prerenderRouteSet = new Set(getPrerenderRoutes());
+    app.get('*', async (req, res, next) => {
+      const cleanPath = req.path.replace(/\/+$/, '') || '/';
+      if (
+        !prerenderRouteSet.has(cleanPath) ||
+        req.headers.accept?.includes('text/html') === false
+      ) {
+        next();
+        return;
+      }
+      try {
+        const rawHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf-8');
+        const lang = req.query.lang === 'en' ? 'en' : 'nl';
+        const prerendered = prerenderRouteHtml(rawHtml, cleanPath, lang);
+        const transformed = await vite.transformIndexHtml(req.originalUrl, prerendered);
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
     app.use(vite.middlewares);
   } else {
     const distDir = path.join(__dirname, 'dist');
+    const distIndexPath = path.join(distDir, 'index.html');
+    const distIndexTemplate = fs.existsSync(distIndexPath)
+      ? fs.readFileSync(distIndexPath, 'utf-8')
+      : '';
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.get('*', (req, res) => {
+      const cleanPath = req.path.replace(/\/+$/, '') || '/';
+      const lang = req.query.lang === 'en' ? 'en' : 'nl';
+      if (distIndexTemplate && cleanPath !== '/') {
+        const rendered = prerenderRouteHtml(distIndexTemplate, cleanPath, lang);
+        if (rendered !== distIndexTemplate) {
+          res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(rendered);
+          return;
+        }
+      }
+      res.sendFile(distIndexPath);
     });
   }
 

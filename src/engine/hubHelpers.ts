@@ -90,7 +90,12 @@ export function normalizeStoredGameScore(
 export function buildGauntletShareCard(
   dateLabel: string,
   results: Array<{ gameId: GameId; name: string; score: number; maxScore: number }>,
-  title = 'Daily Gauntlet'
+  title = 'Daily Gauntlet',
+  options?: {
+    shareUrl?: string;
+    lang?: 'nl' | 'en';
+    compactGrid?: boolean;
+  }
 ): string {
   const normalizedRows = results.map((r) => ({
     ...r,
@@ -98,15 +103,70 @@ export function buildGauntletShareCard(
   }));
   const total = normalizedRows.reduce((s, r) => s + r.normalizedScore, 0);
   const max = normalizedRows.length * DAILY_GAME_MAX_SCORE;
-  const lines = normalizedRows.map((r) => {
-    const ratio = r.normalizedScore / DAILY_GAME_MAX_SCORE;
-    const blocks = Math.max(0, Math.min(5, Math.round(ratio * 5)));
-    const bar = '🟩'.repeat(blocks) + '⬜'.repeat(5 - blocks);
-    return `${bar} ${r.name}: ${r.normalizedScore}`;
-  });
-  return [
-    `dailyglobe.nl — ${title} (${dateLabel})`,
-    `Total: ${total} / ${max}`,
-    ...lines,
-  ].join('\n');
+
+  // Backwards-compatible default format when no options are provided
+  if (!options) {
+    const lines = normalizedRows.map((r) => {
+      const ratio = r.normalizedScore / DAILY_GAME_MAX_SCORE;
+      const blocks = Math.max(0, Math.min(5, Math.round(ratio * 5)));
+      const bar = '🟩'.repeat(blocks) + '⬜'.repeat(5 - blocks);
+      return `${bar} ${r.name}: ${r.normalizedScore}`;
+    });
+    return [
+      `dailyglobe.nl — ${title} (${dateLabel})`,
+      `Total: ${total} / ${max}`,
+      ...lines,
+    ].join('\n');
+  }
+
+  const lang = options.lang ?? 'nl';
+  const locale = lang === 'nl' ? 'nl-NL' : 'en-US';
+  const pct = max > 0 ? Math.min(100, Math.round((total / max) * 100)) : 0;
+  const completedCount = normalizedRows.filter((r) => r.score > 0).length;
+
+  const scoreToEmoji = (score: number): string => {
+    const ratio = score / DAILY_GAME_MAX_SCORE;
+    if (ratio >= 0.85) return '🎯';
+    if (ratio >= 0.65) return '🟩';
+    if (ratio >= 0.35) return '🟨';
+    if (score > 0) return '🟧';
+    return '⬜';
+  };
+
+  if (options.compactGrid && normalizedRows.length > 6) {
+    // Compact 5-column visual emoji grid ideal for 20-game Daily Gauntlet in WhatsApp
+    const gridRows: string[] = [];
+    for (let i = 0; i < normalizedRows.length; i += 5) {
+      gridRows.push(
+        normalizedRows
+          .slice(i, i + 5)
+          .map((r) => scoreToEmoji(r.normalizedScore))
+          .join('')
+      );
+    }
+    const summaryLabel =
+      lang === 'nl'
+        ? `Score: ${total.toLocaleString(locale)} / ${max.toLocaleString(locale)} (${pct}%) · ${completedCount}/${normalizedRows.length}`
+        : `Score: ${total.toLocaleString(locale)} / ${max.toLocaleString(locale)} (${pct}%) · ${completedCount}/${normalizedRows.length}`;
+    const out = [
+      `🌍 ${title} · ${dateLabel}`,
+      summaryLabel,
+      ...gridRows,
+    ];
+    if (options.shareUrl) out.push(options.shareUrl);
+    return out.join('\n');
+  }
+
+  // Concise visual emoji score card for Mini Daily 5 (fits cleanly in a WhatsApp chat bubble)
+  const emojiStrip = normalizedRows.map((r) => scoreToEmoji(r.normalizedScore)).join('');
+  const rows = normalizedRows.map(
+    (r) => `${scoreToEmoji(r.normalizedScore)} ${r.name}: ${r.normalizedScore.toLocaleString(locale)}`
+  );
+  const out = [
+    `🌍 ${title} · ${dateLabel}`,
+    `${emojiStrip}  ${total.toLocaleString(locale)} / ${max.toLocaleString(locale)} (${pct}%)`,
+    ...rows,
+  ];
+  if (options.shareUrl) out.push(options.shareUrl);
+  return out.join('\n');
 }

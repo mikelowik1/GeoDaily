@@ -12,6 +12,7 @@ import {
   Flame,
   Home,
   Keyboard,
+  MessageCircle,
   QrCode,
   RefreshCw,
   Search,
@@ -46,11 +47,15 @@ import {
 } from 'lucide-react';
 import {
   GAME_CATEGORIES,
+  GAME_DIFFICULTIES,
   GAMES_CATALOG,
   GameCategory,
   GameCategoryFilter,
+  GameDifficulty,
+  GameDifficultyFilter,
   GameId,
   UI_TEXT,
+  getDifficultyLabel,
   getGameFormat,
   getGameName,
 } from './data/i18n';
@@ -81,9 +86,11 @@ import {
 } from './utils/storage';
 import { getPassportQuickSummary, loadAtlasPassport } from './utils/passportStorage';
 import {
+  buildWhatsAppShareUrl,
   canNativeShareText,
   copyTextToClipboard,
   getGameShareUrl,
+  getMiniDailyShareUrl,
   shareTextNatively,
 } from './utils/shareUtils';
 import {
@@ -449,6 +456,7 @@ export default function App() {
   const [showPassport, setShowPassport] = useState<boolean>(initialBoot.showPassport);
   const [passportSummary, setPassportSummary] = useState(() => getPassportQuickSummary());
   const [hubCategory, setHubCategory] = useState<GameCategoryFilter>('all');
+  const [hubDifficulty, setHubDifficulty] = useState<GameDifficultyFilter>('all');
   const [hubSearch, setHubSearch] = useState('');
   const [hubUnplayedOnly, setHubUnplayedOnly] = useState(false);
   const [searchHighlighted, setSearchHighlighted] = useState(false);
@@ -634,26 +642,11 @@ export default function App() {
 
   // Sync dynamic SEO title, description, OpenGraph, Twitter & canonical URL on route/language changes
   useEffect(() => {
-    if (activeTypingQuiz) {
-      const m = activeTypingQuiz.mode;
-      document.title =
-        prefs.lang === 'nl'
-          ? m === 'countries'
-            ? 'Alle 197 Landen Typen — Oefenmodus met Timer | dailyglobe.nl'
-            : m === 'capitals'
-              ? 'Alle 197 Hoofdsteden Typen — Oefenmodus met Timer | dailyglobe.nl'
-              : 'Alle 197 Vlaggen Quiz — Oefenmodus met Timer | dailyglobe.nl'
-          : m === 'countries'
-            ? 'Type All 197 World Countries — Timed Practice | dailyglobe.nl'
-            : m === 'capitals'
-              ? 'Type All 197 World Capitals — Timed Practice | dailyglobe.nl'
-              : 'All 197 World Flags Quiz — Timed Practice | dailyglobe.nl';
-      return;
-    }
     applyPageSeoMeta(
       buildPageSeoMeta({
         section: showPassport ? 'passport' : section,
         gameId: activeSession?.gameId ?? null,
+        typingQuizMode: activeTypingQuiz?.mode ?? null,
         lang: prefs.lang,
         origin: 'https://dailyglobe.nl',
       })
@@ -1005,7 +998,10 @@ export default function App() {
         score: summaryDayMap[g.id]?.score ?? 0,
         maxScore: summaryDayMap[g.id]?.maxScore ?? g.maxScore,
       }));
-    return buildGauntletShareCard(summaryDate, items, t.miniDaily);
+    return buildGauntletShareCard(summaryDate, items, t.miniDaily, {
+      shareUrl: getMiniDailyShareUrl(),
+      lang: prefs.lang,
+    });
   }, [summaryDate, summaryDayMap, prefs.lang, t.miniDaily]);
 
   const gauntletShareText = useMemo(() => {
@@ -1015,7 +1011,11 @@ export default function App() {
       score: summaryDayMap[g.id]?.score ?? 0,
       maxScore: summaryDayMap[g.id]?.maxScore ?? g.maxScore,
     }));
-    return buildGauntletShareCard(summaryDate, items, t.dailyGauntlet);
+    return buildGauntletShareCard(summaryDate, items, t.dailyGauntlet, {
+      shareUrl: 'https://dailyglobe.nl/',
+      lang: prefs.lang,
+      compactGrid: true,
+    });
   }, [summaryDayMap, summaryDate, prefs.lang, t.dailyGauntlet]);
 
   const openMiniDailyChallengeModal = (dateStr: string, defaultClassroomMode = false) => {
@@ -1224,18 +1224,24 @@ export default function App() {
   const ptsUnit = prefs.lang === 'nl' ? 'pt' : 'pts';
   const normalizedHubSearch = hubSearch.trim().toLowerCase();
 
-  // Filter by category and live search query (matches NL + EN names and subtitles)
+  // Filter by category, difficulty level, and live search query (matches NL + EN names and subtitles)
+  const categorySuitePool = useMemo(() => {
+    return hubCategory === 'all'
+      ? GAMES_CATALOG
+      : GAMES_CATALOG.filter((g) => g.category === hubCategory);
+  }, [hubCategory]);
+
   const filteredSuitePool = useMemo(() => {
-    const byCategory =
-      hubCategory === 'all'
-        ? GAMES_CATALOG
-        : GAMES_CATALOG.filter((g) => g.category === hubCategory);
-    if (!normalizedHubSearch) return byCategory;
-    return byCategory.filter((g) => {
+    const byDifficulty =
+      hubDifficulty === 'all'
+        ? categorySuitePool
+        : categorySuitePool.filter((g) => g.difficulty === hubDifficulty);
+    if (!normalizedHubSearch) return byDifficulty;
+    return byDifficulty.filter((g) => {
       const hay = `${g.nameNl} ${g.nameEn} ${g.subtitleNl} ${g.subtitleEn} ${g.formatNl} ${g.formatEn}`.toLowerCase();
       return hay.includes(normalizedHubSearch);
     });
-  }, [hubCategory, normalizedHubSearch]);
+  }, [categorySuitePool, hubDifficulty, normalizedHubSearch]);
 
   const unplayedGlobalGames = filteredSuitePool.filter((g) => todayMap[g.id]?.status !== 'completed');
   const completedGlobalGames = filteredSuitePool.filter((g) => todayMap[g.id]?.status === 'completed');
@@ -1252,7 +1258,7 @@ export default function App() {
 
   const getCategoryIconClasses = (category: GameCategory) => {
     switch (category) {
-      case 'rail':
+      case 'netherlands':
         return 'bg-[#003082] text-[#FFC917] group-hover:bg-[#002366] dark:bg-[#1E3A5F] dark:text-[#FFC917]';
       case 'countries':
         return 'bg-[#ECFEFF] text-[#0E7490] group-hover:bg-[#0D9488] group-hover:text-white dark:bg-[#0D2A29] dark:text-[#5EEAD4] dark:group-hover:bg-[#0D9488] dark:group-hover:text-white';
@@ -1261,6 +1267,20 @@ export default function App() {
       case 'maps':
       default:
         return 'bg-[#EEF3FA] text-[#003082] group-hover:bg-[#003082] group-hover:text-white dark:bg-[#1E3A5F] dark:text-[#93C5FD] dark:group-hover:bg-[#2563EB] dark:group-hover:text-white';
+    }
+  };
+
+  const getDifficultyBadgeClasses = (difficulty: GameDifficulty) => {
+    switch (difficulty) {
+      case 'easy':
+        return prefs.colorblind
+          ? 'bg-[#EFF6FF] text-[#0072B2] dark:bg-[#0C2540] dark:text-[#7DD3FC]'
+          : 'bg-[#ECFDF5] text-[#047857] dark:bg-[#0D2A29] dark:text-[#6EE7B7]';
+      case 'challenging':
+        return 'bg-[#FEF3C7] text-[#B45309] dark:bg-[#2D2006] dark:text-[#FCD34D]';
+      case 'medium':
+      default:
+        return 'bg-[#EEF3FA] text-[#003082] dark:bg-[#162238] dark:text-[#93C5FD]';
     }
   };
 
@@ -1292,8 +1312,6 @@ export default function App() {
     : 'text-[#047857] dark:text-[#5EEAD4]';
 
   const showMobileBottomNav = !activeSession && !activeTypingQuiz && !showPassport;
-
-  const topQuickGames: GameId[] = ['spoordle', 'heatmap', 'borderroute'];
 
   return (
     <div
@@ -1353,8 +1371,39 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Theme + Settings + Single Primary CTA */}
+          {/* Zone 3: Language + Theme + Settings + Single Primary CTA */}
           <div className="flex items-center gap-2 shrink-0">
+            <div
+              role="group"
+              data-testid="header-lang-toggle"
+              aria-label={prefs.lang === 'nl' ? 'Kies taal' : 'Choose language'}
+              className="inline-flex h-10 items-center rounded-lg border border-[#D4DCE6] bg-[#F1F4F8] p-0.5 dark:border-[#334155] dark:bg-[#151F32]"
+            >
+              <button
+                type="button"
+                aria-pressed={prefs.lang === 'nl'}
+                onClick={() => updatePrefs({ lang: 'nl' })}
+                className={`h-8 rounded-md px-2 text-xs font-bold transition-colors ${
+                  prefs.lang === 'nl'
+                    ? 'bg-white text-[#003082] shadow-xs dark:bg-[#0F172A] dark:text-[#FFC917]'
+                    : 'text-[#526075] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-white'
+                }`}
+              >
+                NL
+              </button>
+              <button
+                type="button"
+                aria-pressed={prefs.lang === 'en'}
+                onClick={() => updatePrefs({ lang: 'en' })}
+                className={`h-8 rounded-md px-2 text-xs font-bold transition-colors ${
+                  prefs.lang === 'en'
+                    ? 'bg-white text-[#003082] shadow-xs dark:bg-[#0F172A] dark:text-[#FFC917]'
+                    : 'text-[#526075] hover:text-[#0F1B2D] dark:text-[#94A3B8] dark:hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+            </div>
             <button
               type="button"
               data-testid="header-theme-toggle"
@@ -1408,6 +1457,7 @@ export default function App() {
               playerName: profile.displayName,
               avatarColor: profile.avatarColor,
               streak,
+              onSelectGame: (targetId) => launchDailyGame(targetId),
             }}
           >
             {renderActiveGame()}
@@ -1563,132 +1613,131 @@ export default function App() {
               </div>
             </div>
 
-            {/* Clear Entry-Point Hero: Dominant Mini Daily 5 + 2 Quiet Secondary Choices */}
+            {/* Single Unmistakable Primary Route: Mini Daily 5 Hero */}
             <section
               aria-labelledby="daily-challenges-heading"
               data-testid="daily-challenges-section"
-              className="mb-4"
+              className="mb-3"
             >
-              <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
-                {/* Dominant Focal Anchor (8 cols): 5 Minutes — Mini Daily 5 */}
-                <div
-                  data-testid="mini-daily-card"
-                  className={`atlas-graticule-surface flex flex-col justify-between rounded-2xl border p-5 sm:p-6 transition-colors lg:col-span-8 ${
-                    miniDone
-                      ? prefs.colorblind
-                        ? 'border-[#0072B2]/45 bg-[#EFF6FF] dark:border-[#38BDF8]/40 dark:bg-[#0C2540]/70'
-                        : 'border-[#0D9488]/45 bg-[#F2FBF7] dark:border-[#14B8A6]/40 dark:bg-[#0D2A29]/70'
-                      : 'border-[#C8D4E3] bg-white shadow-[0_1px_2px_rgba(15,27,45,0.04)] dark:border-[#243247] dark:bg-[#111B2E]'
-                  }`}
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <p className="font-semibold text-[#003082] dark:text-[#93C5FD]">
-                        {prefs.lang === 'nl'
-                          ? `5 minuten · ${today}`
-                          : `5 minutes · ${today}`}
-                      </p>
-                      <span className="font-mono font-semibold text-[#526075] tabular-nums dark:text-[#94A3B8]">
-                        {miniCompletedCount}/{todayMiniDailyGames.length} ·{' '}
-                        {miniEarnedScore.toLocaleString('nl-NL')} / {miniTotalMaxScore.toLocaleString('nl-NL')} {ptsUnit}
-                      </span>
-                    </div>
-
-                    <h1
-                      id="daily-challenges-heading"
-                      className="mt-2 font-display text-2xl font-bold tracking-tight text-[#0F1B2D] sm:text-3xl dark:text-white"
-                    >
-                      Mini Daily 5
-                    </h1>
-                    <p className="mt-1 text-sm text-[#526075] dark:text-[#94A3B8]">
+              <div
+                data-testid="mini-daily-card"
+                className={`atlas-graticule-surface flex flex-col justify-between rounded-2xl border p-5 sm:p-6 transition-colors ${
+                  miniDone
+                    ? prefs.colorblind
+                      ? 'border-[#0072B2]/45 bg-[#EFF6FF] dark:border-[#38BDF8]/40 dark:bg-[#0C2540]/70'
+                      : 'border-[#0D9488]/45 bg-[#F2FBF7] dark:border-[#14B8A6]/40 dark:bg-[#0D2A29]/70'
+                    : 'border-[#C8D4E3] bg-white shadow-[0_1px_2px_rgba(15,27,45,0.04)] dark:border-[#243247] dark:bg-[#111B2E]'
+                }`}
+              >
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <p className="font-semibold text-[#003082] dark:text-[#93C5FD]">
                       {prefs.lang === 'nl'
-                        ? 'Vijf wisselende aardrijkskunde- en treinpuzzels — elke dag voor iedereen gelijk.'
-                        : 'Five rotating geography and rail puzzles — identical worldwide every day.'}
+                        ? `Aanbevolen start · 5 minuten · ${today}`
+                        : `Recommended start · 5 minutes · ${today}`}
                     </p>
+                    <span className="font-mono font-semibold text-[#526075] tabular-nums dark:text-[#94A3B8]">
+                      {miniCompletedCount}/{todayMiniDailyGames.length} ·{' '}
+                      {miniEarnedScore.toLocaleString('nl-NL')} / {miniTotalMaxScore.toLocaleString('nl-NL')} {ptsUnit}
+                    </span>
+                  </div>
 
-                    {/* Today's 5 Rotating Games — Touch-Safe Inline Strip */}
-                    <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-5">
-                      {todayMiniDailyGames.map((game, idx) => {
-                        const progress = todayMap[game.id];
-                        const isDone = progress?.status === 'completed';
-                        const chipScore =
-                          isDone && progress
-                            ? normalizeDailyScore(progress.score, progress.maxScore || game.maxScore)
-                            : 0;
-                        return (
-                          <button
-                            key={game.id}
-                            type="button"
-                            onClick={() =>
-                              isDone ? setReviewCompletedGameId(game.id) : launchDailyGame(game.id)
-                            }
-                            title={getGameName(game, prefs.lang)}
-                            className={`flex min-h-[44px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors sm:flex-col sm:items-start sm:justify-start sm:gap-1.5 sm:px-2.5 ${
-                              isDone
-                                ? doneSurfaceClass
-                                : 'border-[#E2E7EE] bg-[#F8FAFC] hover:border-[#003082] dark:border-[#1E293B] dark:bg-[#0D1627] dark:hover:border-[#60A5FA]'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2 sm:w-full sm:justify-between">
-                              <span
-                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[10px] font-bold tabular-nums ${
-                                  isDone
-                                    ? doneBadgeClass
-                                    : 'bg-[#E8EEF5] text-[#003082] dark:bg-[#1E293B] dark:text-[#93C5FD]'
-                                }`}
-                              >
-                                {isDone ? (
-                                  <Check className="h-3 w-3" aria-hidden="true" />
-                                ) : (
-                                  idx + 1
-                                )}
-                              </span>
-                              <span className="truncate font-semibold text-[#0F1B2D] sm:hidden dark:text-[#F1F5F9]">
-                                {getGameName(game, prefs.lang)}
-                              </span>
-                              {isDone && progress && (
-                                <span
-                                  className={`hidden font-mono text-[10px] font-bold tabular-nums sm:inline ${doneTextClass}`}
-                                >
-                                  {chipScore.toLocaleString('nl-NL')}
-                                </span>
+                  <h1
+                    id="daily-challenges-heading"
+                    className="mt-2 font-display text-2xl font-bold tracking-tight text-[#0F1B2D] sm:text-3xl dark:text-white"
+                  >
+                    Mini Daily 5
+                  </h1>
+                  <p className="mt-1 max-w-2xl text-sm text-[#526075] dark:text-[#94A3B8]">
+                    {prefs.lang === 'nl'
+                      ? 'Vijf wisselende aardrijkskunde- en treinpuzzels in 5 minuten — elke dag voor iedereen gelijk.'
+                      : 'Five rotating geography and rail puzzles in 5 minutes — identical worldwide every day.'}
+                  </p>
+
+                  {/* Today's 5 Rotating Games — Touch-Safe Inline Strip */}
+                  <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-5">
+                    {todayMiniDailyGames.map((game, idx) => {
+                      const progress = todayMap[game.id];
+                      const isDone = progress?.status === 'completed';
+                      const chipScore =
+                        isDone && progress
+                          ? normalizeDailyScore(progress.score, progress.maxScore || game.maxScore)
+                          : 0;
+                      return (
+                        <button
+                          key={game.id}
+                          type="button"
+                          onClick={() =>
+                            isDone ? setReviewCompletedGameId(game.id) : launchDailyGame(game.id)
+                          }
+                          title={getGameName(game, prefs.lang)}
+                          className={`flex min-h-[44px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors sm:flex-col sm:items-start sm:justify-start sm:gap-1.5 sm:px-2.5 ${
+                            isDone
+                              ? doneSurfaceClass
+                              : 'border-[#E2E7EE] bg-[#F8FAFC] hover:border-[#003082] dark:border-[#1E293B] dark:bg-[#0D1627] dark:hover:border-[#60A5FA]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 sm:w-full sm:justify-between">
+                            <span
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[10px] font-bold tabular-nums ${
+                                isDone
+                                  ? doneBadgeClass
+                                  : 'bg-[#E8EEF5] text-[#003082] dark:bg-[#1E293B] dark:text-[#93C5FD]'
+                              }`}
+                            >
+                              {isDone ? (
+                                <Check className="h-3 w-3" aria-hidden="true" />
+                              ) : (
+                                idx + 1
                               )}
                             </span>
-                            <span className="hidden w-full truncate font-semibold text-[#0F1B2D] sm:block dark:text-[#F1F5F9]">
+                            <span className="truncate font-semibold text-[#0F1B2D] sm:hidden dark:text-[#F1F5F9]">
                               {getGameName(game, prefs.lang)}
                             </span>
                             {isDone && progress && (
                               <span
-                                className={`font-mono text-[11px] font-bold tabular-nums sm:hidden ${doneTextClass}`}
+                                className={`hidden font-mono text-[10px] font-bold tabular-nums sm:inline ${doneTextClass}`}
                               >
-                                {chipScore.toLocaleString('nl-NL')} {ptsUnit}
+                                {chipScore.toLocaleString('nl-NL')}
                               </span>
                             )}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Mini Daily Progress Bar */}
-                    <div
-                      className={`mt-4 h-1.5 w-full overflow-hidden rounded-full ${
-                        miniDone ? doneBarTrackClass : 'bg-[#E2E8F0] dark:bg-[#1E293B]'
-                      }`}
-                    >
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${doneBarFillClass}`}
-                        style={{ width: `${miniCompletionPct}%` }}
-                      />
-                    </div>
+                          </span>
+                          <span className="hidden w-full truncate font-semibold text-[#0F1B2D] sm:block dark:text-[#F1F5F9]">
+                            {getGameName(game, prefs.lang)}
+                          </span>
+                          {isDone && progress && (
+                            <span
+                              className={`font-mono text-[11px] font-bold tabular-nums sm:hidden ${doneTextClass}`}
+                            >
+                              {chipScore.toLocaleString('nl-NL')} {ptsUnit}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  {/* Single Primary Hero CTA */}
-                  <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                  {/* Mini Daily Progress Bar */}
+                  <div
+                    className={`mt-4 h-1.5 w-full overflow-hidden rounded-full ${
+                      miniDone ? doneBarTrackClass : 'bg-[#E2E8F0] dark:bg-[#1E293B]'
+                    }`}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${doneBarFillClass}`}
+                      style={{ width: `${miniCompletionPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Single Primary Hero CTA + Quiet Inline Link to Pick 1 Game */}
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       data-testid="hero-mini-daily-cta"
                       onClick={startMiniDaily}
-                      className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#003082] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#002366] whitespace-nowrap sm:h-11 sm:flex-initial dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
+                      className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#003082] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#002366] whitespace-nowrap sm:h-11 dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
                     >
                       <span>
                         {miniDone
@@ -1716,180 +1765,70 @@ export default function App() {
                       </button>
                     )}
                   </div>
-                </div>
 
-                {/* 2 Compact Quiet Secondary Choices (4 cols desktop / 2-col row tablet) */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-4 lg:grid-cols-1">
-                  {/* Choice 2: Pick 1 Game */}
                   <button
                     type="button"
                     data-testid="choose-one-game-card"
                     onClick={focusGamePicker}
-                    className="group flex min-h-[112px] flex-col justify-between rounded-2xl border border-[#DCE3EC] bg-white/90 p-4 text-left transition-colors hover:border-[#003082] hover:bg-white dark:border-[#243247] dark:bg-[#111B2E]/90 dark:hover:border-[#60A5FA] dark:hover:bg-[#111B2E]"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 text-xs font-semibold text-[#526075] transition-colors hover:text-[#003082] whitespace-nowrap dark:text-[#94A3B8] dark:hover:text-[#93C5FD]"
                   >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-[#526075] dark:text-[#94A3B8]">
-                          {prefs.lang === 'nl'
-                            ? `1 spel · ${GAMES_CATALOG.length - completedTodayCount} van ${GAMES_CATALOG.length} open`
-                            : `1 game · ${GAMES_CATALOG.length - completedTodayCount} of ${GAMES_CATALOG.length} open`}
-                        </span>
-                        <Search
-                          className="h-4 w-4 shrink-0 text-[#64748B] transition-colors group-hover:text-[#003082] dark:text-[#94A3B8] dark:group-hover:text-[#93C5FD]"
-                          aria-hidden="true"
-                        />
-                      </div>
-                      <h2 className="mt-1.5 font-display text-base font-bold tracking-tight text-[#0F1B2D] group-hover:text-[#003082] dark:text-white dark:group-hover:text-[#93C5FD]">
-                        {prefs.lang === 'nl' ? '1 spel uitkiezen' : 'Pick 1 Game'}
-                      </h2>
-                      <p className="mt-0.5 text-xs leading-relaxed text-[#526075] dark:text-[#94A3B8]">
-                        {prefs.lang === 'nl'
-                          ? 'Spring direct naar het overzicht en zoek of filter op categorie.'
-                          : 'Jump straight to all 20 games and search or filter by category.'}
-                      </p>
-                    </div>
-                    <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#003082] whitespace-nowrap dark:text-[#93C5FD]">
-                      <span>{prefs.lang === 'nl' ? 'Zoek een spel' : 'Browse & search'}</span>
-                      <ArrowRight
-                        className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </span>
-                  </button>
-
-                  {/* Choice 3: Play All (Full Gauntlet) */}
-                  <button
-                    type="button"
-                    data-testid="full-gauntlet-card"
-                    title={`${fullEarnedScore.toLocaleString('nl-NL')} / ${fullTotalMaxScore.toLocaleString('nl-NL')} ${ptsUnit}`}
-                    onClick={
-                      completedTodayCount === GAMES_CATALOG.length
-                        ? () => {
-                            setGauntletDate(today);
-                            setSummaryModalMode('full');
-                          }
-                        : startDailyGauntlet
-                    }
-                    className={`group flex min-h-[112px] flex-col justify-between rounded-2xl border p-4 text-left transition-colors ${
-                      completedTodayCount === GAMES_CATALOG.length
-                        ? doneSurfaceClass
-                        : 'border-[#DCE3EC] bg-white/90 hover:border-[#003082] hover:bg-white dark:border-[#243247] dark:bg-[#111B2E]/90 dark:hover:border-[#60A5FA] dark:hover:bg-[#111B2E]'
-                    }`}
-                  >
-                    <div className="w-full">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-mono font-semibold text-[#526075] tabular-nums dark:text-[#94A3B8]">
-                          ~20 min · {completedTodayCount}/{GAMES_CATALOG.length}
-                        </span>
-                        <Trophy
-                          className="h-4 w-4 shrink-0 text-[#D97706] dark:text-[#FFC917]"
-                          aria-hidden="true"
-                        />
-                      </div>
-                      <h2 className="mt-1.5 font-display text-base font-bold tracking-tight text-[#0F1B2D] group-hover:text-[#003082] dark:text-white dark:group-hover:text-[#93C5FD]">
-                        {prefs.lang === 'nl' ? 'Alles (Dagmarathon)' : 'Play All (Gauntlet)'}
-                      </h2>
-                      <p className="mt-0.5 text-xs leading-relaxed text-[#526075] dark:text-[#94A3B8]">
-                        {completedTodayCount === GAMES_CATALOG.length
-                          ? `${fullEarnedScore.toLocaleString('nl-NL')} / ${fullTotalMaxScore.toLocaleString('nl-NL')} ${ptsUnit}`
-                          : prefs.lang === 'nl'
-                            ? 'Speel alle 20 dagelijkse puzzels achter elkaar voor de maximale dagscore.'
-                            : 'Play all 20 daily puzzles back-to-back for the full daily score.'}
-                      </p>
-                      <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-[#E2E8F0] dark:bg-[#1E293B]">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${doneBarFillClass}`}
-                          style={{ width: `${dailyCompletionPct}%` }}
-                        />
-                      </div>
-                    </div>
-                    <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#003082] whitespace-nowrap dark:text-[#93C5FD]">
-                      <span>
-                        {completedTodayCount === GAMES_CATALOG.length
-                          ? prefs.lang === 'nl'
-                            ? 'Bekijk Dagmarathon-uitslag'
-                            : 'View Gauntlet summary'
-                          : completedTodayCount > 0
-                            ? prefs.lang === 'nl'
-                              ? `Ga verder (${GAMES_CATALOG.length - completedTodayCount} over)`
-                              : `Continue (${GAMES_CATALOG.length - completedTodayCount} left)`
-                            : prefs.lang === 'nl'
-                              ? 'Start volledige Dagmarathon'
-                              : 'Start full Gauntlet'}
-                      </span>
-                      <ArrowRight
-                        className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
+                    <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {prefs.lang === 'nl' ? 'Of kies zelf 1 van de 20 spellen' : 'Or pick 1 of 20 games below'}
                     </span>
                   </button>
                 </div>
               </div>
             </section>
 
-            {/* Compact Lower Strip: Quick Favorites + 197 Flags Quiz + World Passport */}
+            {/* Compact Bundled Secondary Modes Bar: Daily Gauntlet · 197 Flags Quiz · World Passport */}
             <section
-              aria-label={prefs.lang === 'nl' ? 'Snelle favorieten en Wereldpaspoort' : 'Quick shortcuts and World Passport'}
+              aria-label={prefs.lang === 'nl' ? 'Meer spelmodi' : 'More modes'}
               data-testid="quick-shortcuts-strip"
               className="mb-9"
             >
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                {topQuickGames.map((gid) => {
-                  const game = GAMES_CATALOG.find((g) => g.id === gid)!;
-                  const Icon = GAME_ICONS[gid];
-                  const prog = todayMap[gid];
-                  const isDone = prog?.status === 'completed';
-                  const normProg =
-                    isDone && prog
-                      ? normalizeStoredGameScore(gid, prog.score, prog.maxScore || game.maxScore)
-                      : null;
-                  const compactMeta =
-                    gid === 'spoordle'
-                      ? isDone && normProg
-                        ? `#${todaySpoordleDayNum} · ${normProg.score.toLocaleString('nl-NL')} ${ptsUnit}`
-                        : `${prefs.lang === 'nl' ? 'Dag' : 'Day'} #${todaySpoordleDayNum}`
-                      : isDone && normProg
-                        ? `${normProg.score.toLocaleString('nl-NL')} / ${normProg.maxScore.toLocaleString('nl-NL')}`
-                        : prefs.lang === 'nl'
-                          ? 'Favoriet'
-                          : 'Favorite';
-
-                  return (
-                    <button
-                      key={gid}
-                      type="button"
-                      data-testid={gid === 'spoordle' ? 'spoordle-focus-card' : `top-game-${gid}`}
-                      onClick={() =>
-                        isDone && gid !== 'spoordle'
-                          ? setReviewCompletedGameId(gid)
-                          : launchDailyGame(gid)
-                      }
-                      className="group flex min-h-[52px] items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white/80 px-3 py-2 text-left transition-colors hover:border-[#003082] hover:bg-white dark:border-[#1E293B] dark:bg-[#111B2E]/75 dark:hover:border-[#60A5FA] dark:hover:bg-[#111B2E]"
-                    >
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {/* Secondary 1: Full Daily Gauntlet (0/20) */}
+                <button
+                  type="button"
+                  data-testid="full-gauntlet-card"
+                  title={`${fullEarnedScore.toLocaleString('nl-NL')} / ${fullTotalMaxScore.toLocaleString('nl-NL')} ${ptsUnit}`}
+                  onClick={
+                    completedTodayCount === GAMES_CATALOG.length
+                      ? () => {
+                          setGauntletDate(today);
+                          setSummaryModalMode('full');
+                        }
+                      : startDailyGauntlet
+                  }
+                  className={`group flex min-h-[54px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                    completedTodayCount === GAMES_CATALOG.length
+                      ? doneSurfaceClass
+                      : 'border-[#E2E8F0] bg-white/80 hover:border-[#003082] hover:bg-white dark:border-[#1E293B] dark:bg-[#111B2E]/75 dark:hover:border-[#60A5FA] dark:hover:bg-[#111B2E]'
+                  }`}
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEF3C7] text-[#B45309] dark:bg-[#2D2006] dark:text-[#FFC917]">
+                    <Trophy className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate font-display text-xs font-bold text-[#0F1B2D] group-hover:text-[#003082] dark:text-[#F1F5F9] dark:group-hover:text-[#93C5FD]">
+                        {prefs.lang === 'nl' ? 'Dagmarathon' : 'Daily Gauntlet'}
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] font-semibold text-[#526075] tabular-nums dark:text-[#94A3B8]">
+                        {completedTodayCount}/{GAMES_CATALOG.length}
+                      </span>
+                    </span>
+                    <span className="mt-1.5 block h-1 w-full overflow-hidden rounded-full bg-[#E2E8F0] dark:bg-[#1E293B]">
                       <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                          isDone ? doneIconClass : getCategoryIconClasses(game.category)
-                        }`}
-                      >
-                        {isDone ? (
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <Icon className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-display text-xs font-bold text-[#0F1B2D] group-hover:text-[#003082] dark:text-[#F1F5F9] dark:group-hover:text-[#93C5FD]">
-                          {getGameName(game, prefs.lang)}
-                        </span>
-                        <span className="block truncate font-mono text-[11px] text-[#64748B] tabular-nums dark:text-[#94A3B8]">
-                          {compactMeta}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
+                        className={`block h-full rounded-full transition-all duration-300 ${doneBarFillClass}`}
+                        style={{ width: `${dailyCompletionPct}%` }}
+                      />
+                    </span>
+                  </span>
+                </button>
 
-                {/* All 197 Flags Quiz Shortcut */}
+                {/* Secondary 2: All 197 Flags Quiz */}
                 <button
                   type="button"
                   data-testid="quick-flags-quiz-btn"
@@ -1898,22 +1837,22 @@ export default function App() {
                     setActiveSession(null);
                     setActiveTypingQuiz({ mode: 'flags', scope: 'World', challenge: null });
                   }}
-                  className="group flex min-h-[52px] items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white/80 px-3 py-2 text-left transition-colors hover:border-[#003082] hover:bg-white dark:border-[#1E293B] dark:bg-[#111B2E]/75 dark:hover:border-[#60A5FA] dark:hover:bg-[#111B2E]"
+                  className="group flex min-h-[54px] items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white/80 px-3.5 py-2.5 text-left transition-colors hover:border-[#003082] hover:bg-white dark:border-[#1E293B] dark:bg-[#111B2E]/75 dark:hover:border-[#60A5FA] dark:hover:bg-[#111B2E]"
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF3FA] text-[#003082] dark:bg-[#1E293B] dark:text-[#FFC917]">
                     <Flag className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-display text-xs font-bold text-[#0F1B2D] group-hover:text-[#003082] dark:text-[#F1F5F9] dark:group-hover:text-[#93C5FD]">
-                      {prefs.lang === 'nl' ? '197 Vlaggen Quiz' : '197 Flags Quiz'}
+                      {prefs.lang === 'nl' ? '197 Vlaggen Quiz' : 'All 197 Flags Quiz'}
                     </span>
                     <span className="block truncate text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                      {prefs.lang === 'nl' ? 'Vrij oefenen' : 'Open practice'}
+                      {prefs.lang === 'nl' ? 'Alle landen typen · vrij oefenen' : 'Type all flags · open practice'}
                     </span>
                   </span>
                 </button>
 
-                {/* World Passport Compact Shortcut */}
+                {/* Secondary 3: World Passport */}
                 <button
                   type="button"
                   data-testid="atlas-passport-card"
@@ -1922,13 +1861,13 @@ export default function App() {
                     setActiveTypingQuiz(null);
                     setShowPassport(true);
                   }}
-                  className="group col-span-2 flex min-h-[52px] items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white/80 px-3 py-2 text-left transition-colors hover:border-[#0D9488] hover:bg-white sm:col-span-2 lg:col-span-1 dark:border-[#1E293B] dark:bg-[#111B2E]/75 dark:hover:border-[#14B8A6] dark:hover:bg-[#111B2E]"
+                  className="group flex min-h-[54px] items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white/80 px-3.5 py-2.5 text-left transition-colors hover:border-[#0D9488] hover:bg-white dark:border-[#1E293B] dark:bg-[#111B2E]/75 dark:hover:border-[#14B8A6] dark:hover:bg-[#111B2E]"
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#0D9488] dark:bg-[#0D2A29] dark:text-[#5EEAD4]">
                     <Globe2 className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-1.5">
+                    <span className="flex items-center justify-between gap-2">
                       <span className="truncate font-display text-xs font-bold text-[#0F1B2D] group-hover:text-[#003082] dark:text-[#F1F5F9] dark:group-hover:text-[#93C5FD]">
                         {prefs.lang === 'nl' ? 'Wereldpaspoort' : 'World Passport'}
                       </span>
@@ -2034,7 +1973,7 @@ export default function App() {
               {/* Single-Row Horizontally Scrollable Category Filter Tabs */}
               <div
                 data-testid="hub-category-filters"
-                className="no-scrollbar -mx-4 mb-5 flex flex-nowrap items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0"
+                className="no-scrollbar -mx-4 mb-2.5 flex flex-nowrap items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0"
                 role="tablist"
                 aria-label={prefs.lang === 'nl' ? 'Filter op categorie' : 'Filter by category'}
               >
@@ -2070,19 +2009,67 @@ export default function App() {
                 })}
               </div>
 
-              {/* Empty Search State */}
+              {/* Compact 3-Level Difficulty Filter Bar */}
+              <div
+                data-testid="hub-difficulty-filters"
+                className="no-scrollbar -mx-4 mb-5 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0"
+                role="group"
+                aria-label={prefs.lang === 'nl' ? 'Filter op niveau' : 'Filter by difficulty'}
+              >
+                <span className="mr-1 shrink-0 text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                  {prefs.lang === 'nl' ? 'Niveau:' : 'Level:'}
+                </span>
+                {GAME_DIFFICULTIES.map((diff) => {
+                  const active = hubDifficulty === diff.id;
+                  const count =
+                    diff.id === 'all'
+                      ? categorySuitePool.length
+                      : categorySuitePool.filter((g) => g.difficulty === diff.id).length;
+                  return (
+                    <button
+                      key={diff.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setHubDifficulty(diff.id)}
+                      className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        active
+                          ? 'border-[#0F1B2D] bg-[#0F1B2D] text-white dark:border-[#E2E8F0] dark:bg-[#E2E8F0] dark:text-[#0F1B2D]'
+                          : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#526075] hover:border-[#003082] hover:text-[#003082] dark:border-[#1E293B] dark:bg-[#0D1627] dark:text-[#94A3B8] dark:hover:border-[#60A5FA] dark:hover:text-white'
+                      }`}
+                    >
+                      <span>{prefs.lang === 'nl' ? diff.labelNl : diff.labelEn}</span>
+                      <span
+                        className={`font-mono text-[10px] tabular-nums ${
+                          active
+                            ? 'text-white/75 dark:text-[#0F1B2D]/70'
+                            : 'text-[#94A3B8] dark:text-[#64748B]'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Empty Search / Filter State */}
               {filteredSuitePool.length === 0 ? (
                 <div className="rounded-2xl border border-[#D4DCE6] bg-white p-8 text-center dark:border-[#243247] dark:bg-[#111B2E]">
                   <p className="font-display text-base font-bold text-[#0F1B2D] dark:text-white">
-                    {prefs.lang === 'nl'
-                      ? `Geen spellen gevonden voor "${hubSearch}"`
-                      : `No games found for "${hubSearch}"`}
+                    {hubSearch
+                      ? prefs.lang === 'nl'
+                        ? `Geen spellen gevonden voor "${hubSearch}"`
+                        : `No games found for "${hubSearch}"`
+                      : prefs.lang === 'nl'
+                        ? 'Geen spellen in deze combinatie van categorie en niveau'
+                        : 'No games match this category and level filter'}
                   </p>
                   <button
                     type="button"
                     onClick={() => {
                       setHubSearch('');
                       setHubCategory('all');
+                      setHubDifficulty('all');
                     }}
                     className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#003082] px-4 text-xs font-semibold text-white hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
                   >
@@ -2111,14 +2098,16 @@ export default function App() {
                             >
                               <Icon className="h-5 w-5" aria-hidden="true" />
                             </div>
-                            <span className="font-mono text-[11px] font-medium text-[#64748B] tabular-nums dark:text-[#94A3B8]">
-                              {getGameFormat(game, prefs.lang)}
-                              {game.supportsHardMode
-                                ? prefs.lang === 'nl'
-                                  ? ' · Moeilijk'
-                                  : ' · Hard'
-                                : ''}
-                            </span>
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              <span className="font-mono text-[11px] font-medium text-[#64748B] tabular-nums dark:text-[#94A3B8]">
+                                {getGameFormat(game, prefs.lang)}
+                              </span>
+                              <span
+                                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${getDifficultyBadgeClasses(game.difficulty)}`}
+                              >
+                                {getDifficultyLabel(game.difficulty, prefs.lang)}
+                              </span>
+                            </div>
                           </div>
 
                           <h3 className="font-display text-lg font-bold text-[#0F1B2D] dark:text-white">
@@ -2308,7 +2297,6 @@ export default function App() {
           onLaunchSpoordle={() => launchDailyGame('spoordle')}
           onOpenStats={() => openStatsTab('overview')}
           onOpenShortcuts={() => setShowShortcutsModal(true)}
-          onToggleLang={(next) => updatePrefs({ lang: next })}
         />
       )}
 
@@ -2588,14 +2576,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={async () => {
-                    const baseText = summaryModalMode === 'mini' ? miniShareText : gauntletShareText;
-                    const link =
-                      summaryModalMode === 'mini'
-                        ? 'https://dailyglobe.nl/kleine-daily'
-                        : 'https://dailyglobe.nl';
+                    const sharePayload = summaryModalMode === 'mini' ? miniShareText : gauntletShareText;
                     await shareTextNatively({
                       title: summaryModalMode === 'mini' ? t.miniDaily : t.dailyGauntlet,
-                      text: `${baseText}\n${link}`,
+                      text: sharePayload,
                     });
                   }}
                   className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#D4DCE6] bg-white px-4 text-sm font-semibold text-[#003082] hover:bg-[#EEF3FA] whitespace-nowrap dark:border-[#334155] dark:bg-[#151F32] dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
@@ -2604,15 +2588,23 @@ export default function App() {
                   <span>{prefs.lang === 'nl' ? 'Deel' : 'Share'}</span>
                 </button>
               )}
+              <a
+                href={buildWhatsAppShareUrl(
+                  summaryModalMode === 'mini' ? miniShareText : gauntletShareText
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="summary-whatsapp-btn"
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#15803D] px-4 text-sm font-semibold text-white hover:bg-[#166534] whitespace-nowrap dark:bg-[#16A34A] dark:hover:bg-[#15803D]"
+              >
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                <span>WhatsApp</span>
+              </a>
               <button
                 type="button"
                 onClick={async () => {
-                  const baseText = summaryModalMode === 'mini' ? miniShareText : gauntletShareText;
-                  const link =
-                    summaryModalMode === 'mini'
-                      ? 'https://dailyglobe.nl/kleine-daily'
-                      : 'https://dailyglobe.nl';
-                  const ok = await copyTextToClipboard(`${baseText}\n${link}`);
+                  const sharePayload = summaryModalMode === 'mini' ? miniShareText : gauntletShareText;
+                  const ok = await copyTextToClipboard(sharePayload);
                   if (ok) {
                     setCopiedGauntlet(true);
                     setTimeout(() => setCopiedGauntlet(false), 2000);
@@ -2736,6 +2728,16 @@ export default function App() {
                   {copiedReview ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   <span>{copiedReview ? t.copied : t.shareResult}</span>
                 </button>
+                <a
+                  href={buildWhatsAppShareUrl(shareBlock)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="review-whatsapp-btn"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#15803D] px-3.5 text-xs font-semibold text-white hover:bg-[#166534] whitespace-nowrap dark:bg-[#16A34A] dark:hover:bg-[#15803D]"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>WhatsApp</span>
+                </a>
                 <button
                   type="button"
                   onClick={() => {
@@ -2806,7 +2808,15 @@ export default function App() {
                       {
                         title: getGameName(reviewGame, prefs.lang),
                         subtitle: today,
-                        badge: reviewProgress.hardMode ? 'HARD MODE' : pct === 100 ? 'PERFECT 100%' : 'DAILY',
+                        badge: reviewProgress.hardMode
+                          ? prefs.lang === 'nl'
+                            ? 'MOEILIJK'
+                            : 'HARD MODE'
+                          : pct === 100
+                            ? 'PERFECT 100%'
+                            : prefs.lang === 'nl'
+                              ? 'DAGELIJKS'
+                              : 'DAILY',
                         score: displayScore,
                         maxScore: maxPts,
                         rows: emojiRows,
@@ -2814,7 +2824,7 @@ export default function App() {
                         streak,
                         accentColor: reviewProgress.hardMode
                           ? '#F97316'
-                          : reviewGame.category === 'rail'
+                          : reviewGame.category === 'netherlands'
                             ? '#FFC917'
                             : '#0D9488',
                         footerUrl: gameUrl,

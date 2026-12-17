@@ -7,6 +7,17 @@ export function getGameShareUrl(gameId: GameId): string {
   return `${PUBLIC_ORIGIN}${getGamePath(gameId)}`;
 }
 
+export function getMiniDailyShareUrl(): string {
+  return `${PUBLIC_ORIGIN}/kleine-daily`;
+}
+
+/**
+ * Builds a 1-click WhatsApp share URL pre-filled with the emoji score card.
+ */
+export function buildWhatsAppShareUrl(shareText: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(shareText.trim())}`;
+}
+
 /**
  * Ensures a share text ends with a direct clickable URL to the game on dailyglobe.nl
  * without duplicating it if already present.

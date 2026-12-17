@@ -15,6 +15,7 @@ import {
   Lightbulb,
   Link2,
   MapPin,
+  MessageCircle,
   RotateCcw,
   Share2,
   TrainFront,
@@ -67,7 +68,14 @@ import {
   updateSpoordleSurvivalBest,
 } from '../../utils/spoordleStorage';
 import { playMiss, playSuccess, playTick } from '../../utils/sound';
-import { copyTextToClipboard } from '../../utils/shareUtils';
+import {
+  buildWhatsAppShareUrl,
+  canNativeShareText,
+  copyTextToClipboard,
+  shareTextNatively,
+} from '../../utils/shareUtils';
+import { GameLandingGuide } from '../GameLandingGuide';
+import { useGameSessionContext } from '../GameSessionContext';
 import { RouteMap } from './spoordle/RouteMap';
 import { SpoordleArchiveView, SpoordleHomeView, SpoordleStatsView } from './spoordle/SpoordleViews';
 import { TimeInput } from './spoordle/TimeInput';
@@ -170,6 +178,7 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
   onMultiplayerSubmit,
 }) => {
   const t = UI_TEXT[lang];
+  const sessionCtx = useGameSessionContext();
   const meta = GAMES_CATALOG.find((g) => g.id === 'spoordle')!;
   const allStations = useMemo(() => getAllStations(SPOORDLE_ROUTES), []);
 
@@ -856,6 +865,13 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
             onViewDayResult={viewCompletedDay}
           />
         )}
+        {!isFriendChallenge && (
+          <GameLandingGuide
+            gameId="spoordle"
+            lang={lang}
+            onSelectGame={sessionCtx?.onSelectGame}
+          />
+        )}
       </div>
     );
   }
@@ -1182,17 +1198,44 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
                     onClick={handleCopy}
                     className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFC917] px-5 py-3 text-sm font-bold text-[#003082] transition-colors hover:bg-[#eab60e]"
                   >
-                    {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                     <span>
                       {copied
                         ? lang === 'nl'
                           ? 'Gekopieerd!'
                           : 'Copied!'
                         : lang === 'nl'
-                          ? 'Deel resultaat'
-                          : 'Share result'}
+                          ? 'Kopieer scorekaart'
+                          : 'Copy score card'}
                     </span>
                   </button>
+
+                  <a
+                    href={buildWhatsAppShareUrl(shareText)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="spoordle-whatsapp-btn"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#166534] dark:bg-[#16A34A] dark:hover:bg-[#15803D]"
+                  >
+                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                    <span className="whitespace-nowrap">WhatsApp</span>
+                  </a>
+
+                  {canNativeShareText() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void shareTextNatively({
+                          title: 'Spoor-dle · dailyglobe.nl',
+                          text: shareText,
+                        });
+                      }}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 py-3 text-sm font-semibold text-[#003082] transition-colors hover:bg-[#EEF3FA] dark:border-[#334155] dark:bg-[#151F32] dark:text-[#93C5FD] dark:hover:bg-[#1E293B]"
+                    >
+                      <Share2 className="h-4 w-4" />
+                      <span>{lang === 'nl' ? 'Deel' : 'Share'}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -1296,6 +1339,14 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
             </div>
           </section>
         </div>
+
+        {!isFriendChallenge && (
+          <GameLandingGuide
+            gameId="spoordle"
+            lang={lang}
+            onSelectGame={sessionCtx?.onSelectGame}
+          />
+        )}
       </div>
     );
   }
@@ -1875,6 +1926,14 @@ export const SpoordleGame: React.FC<SpoordleGameProps> = ({
       )}
 
       {playArena}
+
+      {!isFriendChallenge && (
+        <GameLandingGuide
+          gameId="spoordle"
+          lang={lang}
+          onSelectGame={sessionCtx?.onSelectGame}
+        />
+      )}
     </div>
   );
 };

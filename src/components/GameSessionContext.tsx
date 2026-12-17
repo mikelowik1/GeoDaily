@@ -11,6 +11,8 @@ export interface ActiveGameSessionContextValue {
   streak: number;
   /** True when already inside a Friend Challenge / Playlist runner */
   isFriendChallenge?: boolean;
+  /** Optional handler to navigate directly to another game page */
+  onSelectGame?: (gameId: GameId) => void;
 }
 
 const GameSessionContext = createContext<ActiveGameSessionContextValue | null>(null);

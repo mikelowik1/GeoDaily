@@ -134,6 +134,27 @@ export function saveProfile(profile: PlayerProfile): void {
   localStorage.setItem(KEYS.PROFILE, JSON.stringify(profile));
 }
 
+export function detectBrowserLang(
+  nav: { languages?: readonly string[]; language?: string } | null | undefined =
+    typeof navigator !== 'undefined' ? navigator : null
+): Lang {
+  if (!nav) return 'nl';
+  const candidates: string[] = [];
+  if (Array.isArray(nav.languages) && nav.languages.length > 0) {
+    candidates.push(...nav.languages);
+  }
+  if (typeof nav.language === 'string' && nav.language) {
+    candidates.push(nav.language);
+  }
+  if (candidates.length === 0) return 'nl';
+  for (const raw of candidates) {
+    const code = raw.toLowerCase().trim();
+    if (code.startsWith('nl') || code.startsWith('fy')) return 'nl';
+    if (code.startsWith('en')) return 'en';
+  }
+  return 'en';
+}
+
 export function loadPrefs(): UserPrefs {
   const parsed = safeParse<Partial<UserPrefs>>(localStorage.getItem(KEYS.PREFS), {});
   const systemPrefersDark =
@@ -146,16 +167,8 @@ export function loadPrefs(): UserPrefs {
       : systemPrefersDark
         ? 'dark'
         : 'light';
-  const browserPrefersNl =
-    typeof navigator !== 'undefined' &&
-    typeof navigator.language === 'string' &&
-    navigator.language.toLowerCase().startsWith('nl');
   const resolvedLang: Lang =
-    parsed.lang === 'nl' || parsed.lang === 'en'
-      ? parsed.lang
-      : browserPrefersNl
-        ? 'nl'
-        : 'en';
+    parsed.lang === 'nl' || parsed.lang === 'en' ? parsed.lang : detectBrowserLang();
   return {
     lang: resolvedLang,
     colorblind: Boolean(parsed.colorblind),
@@ -410,7 +423,7 @@ export function computeGlobalStats(
     }
   }
 
-  const categoryBreakdown = (['rail', 'maps', 'countries', 'science'] as GameCategory[]).map(
+  const categoryBreakdown = (['netherlands', 'maps', 'countries', 'science'] as GameCategory[]).map(
     (category) => {
       const c = catMap.get(category);
       return {

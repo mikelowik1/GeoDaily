@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, Check, ChevronLeft, ChevronRight, Flame, Search, X, Zap } from 'lucide-react';
+import { Calendar, Check, ChevronLeft, ChevronRight, Search, X, Zap } from 'lucide-react';
 import {
   GAMES_CATALOG,
   GAME_CATEGORIES,
@@ -7,6 +7,7 @@ import {
   GameId,
   Lang,
   UI_TEXT,
+  getDifficultyLabel,
   getGameFormat,
   getGameName,
 } from '../data/i18n';
@@ -269,10 +270,17 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   {getGameFormat(selectedGameMeta, lang)}
                 </span>
               )}
-              {selectedGameMeta?.supportsHardMode && (
-                <span className="hidden items-center gap-0.5 rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[10px] font-bold text-[#B91C1C] sm:inline-flex dark:bg-[#2A150E] dark:text-[#FDBA74]">
-                  <Flame className="h-3 w-3" aria-hidden="true" />
-                  {lang === 'nl' ? 'Moeilijk' : 'Hard'}
+              {selectedGameMeta && (
+                <span
+                  className={`hidden rounded-md px-2 py-0.5 text-[10px] font-semibold sm:inline-flex ${
+                    selectedGameMeta.difficulty === 'easy'
+                      ? 'bg-[#ECFDF5] text-[#047857] dark:bg-[#0D2A29] dark:text-[#6EE7B7]'
+                      : selectedGameMeta.difficulty === 'challenging'
+                        ? 'bg-[#FEF3C7] text-[#B45309] dark:bg-[#2D2006] dark:text-[#FCD34D]'
+                        : 'bg-[#EEF3FA] text-[#003082] dark:bg-[#162238] dark:text-[#93C5FD]'
+                  }`}
+                >
+                  {getDifficultyLabel(selectedGameMeta.difficulty, lang)}
                 </span>
               )}
             </div>
