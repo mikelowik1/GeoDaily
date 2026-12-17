@@ -181,7 +181,7 @@ export const StationPinpointerGame: React.FC<StationPinpointerGameProps> = ({
         ],
         emojiPreviewRows: spoilerFreeRows,
         shareText: buildEmojiShareCard({
-          gameName: `${lang === 'nl' ? 'NS Station Prikker' : 'NS Station Pinpointer'}${hardMode ? ' 🔥 Hard' : ''}`,
+          gameName: `${lang === 'nl' ? 'NS Station Prikker' : 'NS Station Pinpointer'}${hardMode ? (lang === 'nl' ? ' 🔥 Moeilijk' : ' 🔥 Hard') : ''}`,
           dateLabel: modeLabel,
           score: totalScore,
           maxScore,

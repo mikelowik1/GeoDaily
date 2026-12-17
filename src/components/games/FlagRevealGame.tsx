@@ -176,7 +176,7 @@ export const FlagRevealGame: React.FC<FlagRevealGameProps> = ({
             : `${targetContinentLabel} · ${lang === 'nl' ? target.capitalNl : target.capitalEn}`,
           emojiPreviewRows: [emojiRow],
           shareText: buildEmojiShareCard({
-            gameName: `${lang === 'nl' ? 'Vlag Onthullen' : 'Flag Reveal'}${hardMode ? ' 🔥 Hard' : ''}`,
+            gameName: `${lang === 'nl' ? 'Vlag Onthullen' : 'Flag Reveal'}${hardMode ? (lang === 'nl' ? ' 🔥 Moeilijk' : ' 🔥 Hard') : ''}`,
             dateLabel: modeLabel,
             score: finalScore,
             maxScore: 1000,

@@ -235,7 +235,8 @@ export function renderScoreCardCanvas(opts: VisualScoreCardOptions): HTMLCanvasE
 
   const topBadge = opts.badge?.trim();
   if (topBadge) {
-    const isHard = topBadge.toUpperCase().includes('HARD');
+    const isHard =
+      topBadge.toUpperCase().includes('HARD') || topBadge.toUpperCase().includes('MOEILIJK');
     ctx.fillStyle = isHard ? 'rgba(249,115,22,0.28)' : 'rgba(255,255,255,0.13)';
     drawRoundedRect(ctx, W - 380, 78, 304, 50, 14);
     ctx.fill();

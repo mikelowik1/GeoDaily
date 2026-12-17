@@ -235,7 +235,7 @@ export const SilhouetteGame: React.FC<SilhouetteGameProps> = ({
               : `Capital: ${target.capitalEn} · Continent: ${formatContinent(target.continent, lang)}`,
           emojiPreviewRows: shareRows,
           shareText: buildEmojiShareCard({
-            gameName: `${lang === 'nl' ? 'Omtrek-Raadspel' : 'Silhouette Guesser'}${hardMode ? ' 🔥 Hard' : ''}`,
+            gameName: `${lang === 'nl' ? 'Omtrek-Raadspel' : 'Silhouette Guesser'}${hardMode ? (lang === 'nl' ? ' 🔥 Moeilijk' : ' 🔥 Hard') : ''}`,
             dateLabel: modeLabel,
             score: finalScore,
             maxScore: 1000,

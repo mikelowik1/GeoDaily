@@ -238,7 +238,7 @@ export const NlProvincesGame: React.FC<NlProvincesGameProps> = ({
           ],
           emojiPreviewRows: spoilerFreeRows,
           shareText: buildEmojiShareCard({
-            gameName: `${lang === 'nl' ? 'NL Provincies & Steden' : 'Dutch Provinces & Cities'}${hardMode ? ' 🔥 Hard' : ''}`,
+            gameName: `${lang === 'nl' ? 'NL Provincies & Steden' : 'Dutch Provinces & Cities'}${hardMode ? (lang === 'nl' ? ' 🔥 Moeilijk' : ' 🔥 Hard') : ''}`,
             dateLabel: modeLabel,
             score: totalScore,
             maxScore,

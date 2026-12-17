@@ -200,7 +200,7 @@ export const NlWaterGame: React.FC<NlWaterGameProps> = ({
           ],
           emojiPreviewRows: spoilerFreeRows,
           shareText: buildEmojiShareCard({
-            gameName: `${lang === 'nl' ? 'NL Wateren & Landschap' : 'Dutch Waters & Landscapes'}${hardMode ? ' 🔥 Hard' : ''}`,
+            gameName: `${lang === 'nl' ? 'NL Wateren & Landschap' : 'Dutch Waters & Landscapes'}${hardMode ? (lang === 'nl' ? ' 🔥 Moeilijk' : ' 🔥 Hard') : ''}`,
             dateLabel: modeLabel,
             score: totalScore,
             maxScore,

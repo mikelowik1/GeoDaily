@@ -496,7 +496,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                     : lang === 'nl'
                       ? `${hostName} daagt je uit (1-op-1 duel)`
                       : `${hostName} challenged you (1-on-1 duel)`}
-                  {hardMode ? ' · Hard Mode' : ''}
+                  {hardMode ? (lang === 'nl' ? ' · Moeilijke modus' : ' · Hard Mode') : ''}
                 </p>
                 <h1 className="truncate font-display text-2xl font-extrabold text-[#FFC917] sm:text-3xl">
                   {runTitle}
@@ -658,7 +658,7 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                     ? '1-op-1 Vriendenduel'
                     : '1-on-1 Friend Duel'}{' '}
               · {runTitle}
-              {hardMode ? ' · Hard Mode' : ''}
+              {hardMode ? (lang === 'nl' ? ' · Moeilijke modus' : ' · Hard Mode') : ''}
             </p>
             <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
               <div>
@@ -989,19 +989,27 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
                       {
                         title: runTitle,
                         subtitle: isPlaylist
-                          ? `${lang === 'nl' ? 'Afspeellijst' : 'Playlist'}${hardMode ? ' · Hard' : ''}`
+                          ? `${lang === 'nl' ? 'Afspeellijst' : 'Playlist'}${hardMode ? (lang === 'nl' ? ' · Moeilijk' : ' · Hard') : ''}`
                           : isIncomingGroupChain
                             ? `${lang === 'nl' ? 'Groepsklassement' : 'Group Leaderboard'} (${groupLeaderboard.length})`
                             : lang === 'nl'
                               ? 'Vriendenduel'
                               : 'Friend Duel',
                         badge: hardMode
-                          ? 'HARD MODE'
+                          ? lang === 'nl'
+                            ? 'MOEILIJK'
+                            : 'HARD MODE'
                           : isIncomingGroupChain
-                            ? `#${myRankIndex + 1} OF ${groupLeaderboard.length}`
+                            ? lang === 'nl'
+                              ? `#${myRankIndex + 1} VAN ${groupLeaderboard.length}`
+                              : `#${myRankIndex + 1} OF ${groupLeaderboard.length}`
                             : isIncomingChallenge
-                              ? 'HEAD-TO-HEAD'
-                              : 'CHALLENGE',
+                              ? lang === 'nl'
+                                ? '1-OP-1 DUEL'
+                                : 'HEAD-TO-HEAD'
+                              : lang === 'nl'
+                                ? 'UITDAGING'
+                                : 'CHALLENGE',
                         score: myTotalScore,
                         maxScore: myMaxScore,
                         playerName: effectivePlayerName,
@@ -1197,7 +1205,8 @@ export const StaticFriendChallengeRunner: React.FC<StaticFriendChallengeRunnerPr
             )}
             {hardMode && (
               <span className="inline-flex items-center gap-1 font-bold text-[#B91C1C] dark:text-[#FDBA74]">
-                · <Flame className="h-3.5 w-3.5" aria-hidden="true" /> Hard
+                · <Flame className="h-3.5 w-3.5" aria-hidden="true" />{' '}
+                {lang === 'nl' ? 'Moeilijk' : 'Hard'}
               </span>
             )}
           </div>

@@ -162,11 +162,11 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF1F6] pt-4 text-[11px] text-[#64748B] dark:border-[#1E293B] dark:text-[#64748B]">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF1F6] pt-4 text-[11px] text-[#64748B] dark:border-[#1E293B] dark:text-[#94A3B8]">
           <span>
             {lang === 'nl'
-              ? 'Elke dag om 00:00 nieuwe puzzels · Voortgang wordt lokaal opgeslagen'
-              : 'Fresh daily puzzles at 00:00 · Progress saved locally in your browser'}
+              ? 'Elke dag om 00:00 nieuwe puzzels · Alle voortgang wordt lokaal opgeslagen'
+              : 'Fresh daily puzzles at 00:00 · All progress saved locally'}
           </span>
           <span className="font-mono">dailyglobe.nl</span>
         </div>

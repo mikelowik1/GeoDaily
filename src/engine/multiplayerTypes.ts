@@ -761,7 +761,11 @@ export function buildChallengeInviteMessage(opts: {
   groupCount?: number;
 }): string {
   const locale = opts.lang === 'nl' ? 'nl-NL' : 'en-US';
-  const hardTag = opts.hardMode ? ' (Hard Mode)' : '';
+  const hardTag = opts.hardMode
+    ? opts.lang === 'nl'
+      ? ' (Moeilijke modus)'
+      : ' (Hard Mode)'
+    : '';
 
   if (typeof opts.score === 'number' && typeof opts.maxScore === 'number' && opts.maxScore > 0) {
     const scoreStr = `${opts.score.toLocaleString(locale)}/${opts.maxScore.toLocaleString(locale)}`;

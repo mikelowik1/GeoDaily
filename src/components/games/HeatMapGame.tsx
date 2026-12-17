@@ -222,7 +222,7 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
             : `Capital: ${target.capitalEn} · Continent: ${formatContinent(target.continent, lang)}`,
         emojiPreviewRows: shareRows,
         shareText: buildEmojiShareCard({
-          gameName: `${lang === 'nl' ? 'Warmtekaart' : 'Heat Map'}${hardMode ? ' 🔥 Hard' : ''}`,
+          gameName: `${lang === 'nl' ? 'Warmtekaart' : 'Heat Map'}${hardMode ? (lang === 'nl' ? ' 🔥 Moeilijk' : ' 🔥 Hard') : ''}`,
           dateLabel: modeLabel,
           score,
           maxScore: 1000,
@@ -431,7 +431,7 @@ export const HeatMapGame: React.FC<HeatMapGameProps> = ({
                 ? `${lang === 'nl' ? 'Klik om te raden' : 'Click to guess'}: ${hoveredName}`
                 : hardMode && !done
                   ? lang === 'nl'
-                    ? 'Hard Mode · namen verborgen · klik of typ'
+                    ? 'Moeilijke modus · namen verborgen · klik of typ'
                     : 'Hard Mode · names hidden · click or type'
                   : lang === 'nl'
                     ? 'Scroll om te zoomen · klik een land of typ'

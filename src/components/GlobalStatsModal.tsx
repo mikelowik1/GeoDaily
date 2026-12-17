@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   Award,
   BarChart3,
   Bell,
@@ -7,8 +8,11 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  FileJson,
+  FileText,
   Flame,
   Globe2,
+  HardDrive,
   Lock,
   ShieldCheck,
   Trophy,
@@ -28,8 +32,10 @@ import {
   UserPrefs,
   buildDailyReminderIcs,
   computeGlobalStats,
+  exportProgressJson,
   exportRecoveryCode,
   importRecoveryCode,
+  loadBackupMeta,
 } from '../utils/storage';
 import { getPassportQuickSummary, loadAtlasPassport } from '../utils/passportStorage';
 import {
@@ -43,9 +49,10 @@ interface GlobalStatsModalProps {
   lang: Lang;
   today: string;
   dailyProgress: DailyProgressMap;
-  initialTab?: 'overview' | 'ranks';
+  initialTab?: 'overview' | 'ranks' | 'transfer';
   onClose: () => void;
   onOpenPassport?: () => void;
+  onBackupChanged?: () => void;
   onImported: (data: {
     profile?: PlayerProfile;
     prefs?: UserPrefs;
@@ -82,12 +89,19 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
   initialTab = 'overview',
   onClose,
   onOpenPassport,
+  onBackupChanged,
   onImported,
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'ranks'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'overview' | 'ranks' | 'transfer'>(initialTab);
   const [badgeFilter, setBadgeFilter] = useState<'all' | BadgeCategory>('all');
-
   const [passportVersion, setPassportVersion] = useState(0);
+  const [backupMeta, setBackupMeta] = useState(() => loadBackupMeta());
+  const [generatedCodePreview, setGeneratedCodePreview] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -137,38 +151,60 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
     null
   );
 
+  const notifyBackupUpdated = () => {
+    setBackupMeta(loadBackupMeta());
+    onBackupChanged?.();
+  };
+
   const handleCopyRecovery = async () => {
     const code = exportRecoveryCode();
+    setGeneratedCodePreview(code);
     const ok = await copyTextToClipboard(code);
     if (!ok) {
       setImportInput(code);
     }
+    notifyBackupUpdated();
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2500);
   };
 
-  const handleDownloadBackupJson = () => {
+  const handleDownloadJsonFile = () => {
+    const json = exportProgressJson();
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dailyglobe-voortgang-${today}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notifyBackupUpdated();
+  };
+
+  const handleDownloadTextCode = () => {
     const code = exportRecoveryCode();
     const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `dailyglobe-backup-${today}.txt`;
+    a.download = `dailyglobe-verplaatscode-${today}.txt`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notifyBackupUpdated();
   };
 
-  const handleImport = () => {
-    const res = importRecoveryCode(importInput);
+  const runImportPayload = (rawPayload: string) => {
+    const res = importRecoveryCode(rawPayload);
     if (!res.ok) {
       setImportStatus({
         type: 'err',
         msg:
           lang === 'nl'
-            ? 'Ongeldige herstelcode. Plak een volledige DG1.-code.'
-            : 'Invalid recovery code. Paste a full DG1. backup code.',
+            ? 'Ongeldige code of JSON. Plak een volledige DG1.-code of kies een dailyglobe-exportbestand.'
+            : 'Invalid transfer code or JSON. Paste a full DG1. code or choose a dailyglobe export file.',
       });
       return;
     }
@@ -176,15 +212,52 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
       type: 'ok',
       msg:
         lang === 'nl'
-          ? `Hersteld! ${res.daysImported} dagen samengevoegd.`
-          : `Restored! Merged ${res.daysImported} days of progress.`,
+          ? `Voortgang samengevoegd: ${res.daysImported} dagen, ${res.gamesImported} spellen en ${res.countriesImported} paspoortlanden.`
+          : `Progress merged: ${res.daysImported} days, ${res.gamesImported} games, and ${res.countriesImported} passport countries.`,
     });
     setImportInput('');
+    notifyBackupUpdated();
     onImported({
       profile: res.profile,
       prefs: res.prefs,
       dailyProgress: res.dailyProgress,
     });
+  };
+
+  const handleImport = () => {
+    runImportPayload(importInput);
+  };
+
+  const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2_000_000) {
+      setImportStatus({
+        type: 'err',
+        msg:
+          lang === 'nl'
+            ? 'Bestand is te groot (max. 2 MB).'
+            : 'File is too large (max 2 MB).',
+      });
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      runImportPayload(content);
+    };
+    reader.onerror = () => {
+      setImportStatus({
+        type: 'err',
+        msg:
+          lang === 'nl'
+            ? 'Kon het bestand niet lezen.'
+            : 'Could not read the selected file.',
+      });
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   const handleDownloadReminder = () => {
@@ -200,11 +273,22 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const lastExportLabel = backupMeta.lastExportedAt
+    ? new Date(backupMeta.lastExportedAt).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-US', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : null;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={lang === 'nl' ? 'Statistieken, Rangen & Back-up' : 'Stats, Ranks & Backup'}
+      aria-label={
+        lang === 'nl' ? 'Statistieken, Rangen & Voortgang verplaatsen' : 'Stats, Ranks & Transfer Progress'
+      }
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -217,6 +301,8 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF3FA] text-[#003082] dark:bg-[#1E3A5F] dark:text-[#FFC917]">
               {activeTab === 'ranks' ? (
                 <Award className="h-5 w-5" aria-hidden="true" />
+              ) : activeTab === 'transfer' ? (
+                <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
               ) : (
                 <BarChart3 className="h-5 w-5" aria-hidden="true" />
               )}
@@ -227,8 +313,8 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
               </h2>
               <p className="text-xs text-[#526075] dark:text-[#94A3B8]">
                 {lang === 'nl'
-                  ? `Rang ${progression.rank.level}: ${progression.rank.titleNl} · ${progression.unlockedCount}/${progression.totalBadges} badges`
-                  : `Rank ${progression.rank.level}: ${progression.rank.titleEn} · ${progression.unlockedCount}/${progression.totalBadges} badges`}
+                  ? `Niveau ${progression.rank.level}: ${progression.rank.titleNl} · ${progression.unlockedCount}/${progression.totalBadges} onderscheidingen`
+                  : `Level ${progression.rank.level}: ${progression.rank.titleEn} · ${progression.unlockedCount}/${progression.totalBadges} badges`}
               </p>
             </div>
           </div>
@@ -242,25 +328,25 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
           </button>
         </div>
 
-        {/* Overview | Ranks & Badges Tab Switch */}
-        <div className="mt-4 flex gap-2 border-b border-[#E2E7EE] pb-3 dark:border-[#243248]">
+        {/* Overview | Ranks & Badges | Transfer Progress Tab Switch */}
+        <div className="mt-4 flex flex-wrap gap-2 border-b border-[#E2E7EE] pb-3 dark:border-[#243248]">
           <button
             type="button"
             onClick={() => setActiveTab('overview')}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors ${
               activeTab === 'overview'
                 ? 'bg-[#003082] text-white dark:bg-[#FFC917] dark:text-[#0F1B2D]'
                 : 'border border-[#D4DCE6] bg-white text-[#334155] hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#0D1627] dark:text-[#CBD5E1]'
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{lang === 'nl' ? 'Overzicht & Back-up' : 'Overview & Backup'}</span>
+            <span>{lang === 'nl' ? 'Overzicht' : 'Overview'}</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('ranks')}
             data-testid="stats-ranks-tab"
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors ${
               activeTab === 'ranks'
                 ? 'bg-[#003082] text-white dark:bg-[#FFC917] dark:text-[#0F1B2D]'
                 : 'border border-[#D4DCE6] bg-white text-[#334155] hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#0D1627] dark:text-[#CBD5E1]'
@@ -269,9 +355,22 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
             <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
               {lang === 'nl'
-                ? `Rangen & Badges (${progression.unlockedCount}/${progression.totalBadges})`
+                ? `Rangen & Onderscheidingen (${progression.unlockedCount}/${progression.totalBadges})`
                 : `Ranks & Badges (${progression.unlockedCount}/${progression.totalBadges})`}
             </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('transfer')}
+            data-testid="stats-transfer-tab"
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeTab === 'transfer'
+                ? 'bg-[#003082] text-white dark:bg-[#FFC917] dark:text-[#0F1B2D]'
+                : 'border border-[#D4DCE6] bg-white text-[#334155] hover:bg-[#F1F4F8] dark:border-[#243248] dark:bg-[#0D1627] dark:text-[#CBD5E1]'
+            }`}
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{lang === 'nl' ? 'Verplaats voortgang' : 'Transfer Progress'}</span>
           </button>
         </div>
 
@@ -284,12 +383,18 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
                   <div
                     className="flex h-12 w-12 items-center justify-center rounded-xl font-mono text-lg font-bold text-white shadow-xs"
                     style={{ backgroundColor: progression.rank.accent }}
+                    title={
+                      lang === 'nl'
+                        ? `Niveau ${progression.rank.level}`
+                        : `Level ${progression.rank.level}`
+                    }
                   >
-                    L{progression.rank.level}
+                    {lang === 'nl' ? 'N' : 'L'}
+                    {progression.rank.level}
                   </div>
                   <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
-                      {lang === 'nl' ? 'Huidige Ontdekkersrang' : 'Current Explorer Rank'}
+                    <div className="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">
+                      {lang === 'nl' ? 'Huidige ontdekkersrang' : 'Current Explorer Rank'}
                     </div>
                     <h3 className="font-display text-lg font-bold text-[#0F1B2D] dark:text-white">
                       {lang === 'nl' ? progression.rank.titleNl : progression.rank.titleEn}
@@ -324,7 +429,7 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
                 </div>
                 <p className="mt-2 text-[11px] text-[#526075] dark:text-[#94A3B8]">
                   {lang === 'nl'
-                    ? 'Verdien XP met dagpuzzels (+45), 80%+ scores (+25), reeksen (+60/dag), Paspoort-landen (+15), Hard Mode (+50) en Afspeellijsten (+60).'
+                    ? 'Verdien XP met dagpuzzels (+45), 80%+ scores (+25), reeksen (+60/dag), Paspoort-landen (+15), Moeilijke modus (+50) en afspeellijsten (+60).'
                     : 'Earn XP from daily completions (+45), 80%+ scores (+25), streaks (+60/day), Passport stamps (+15), Hard Mode (+50), and Playlists (+60).'}
                 </p>
               </div>
@@ -400,6 +505,172 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        ) : activeTab === 'transfer' ? (
+          <div className="mt-5 max-h-[66vh] space-y-5 overflow-y-auto pr-1" data-testid="transfer-progress-panel">
+            {/* Local-Only Storage Context */}
+            <div className="rounded-xl border border-[#DCE3EC] bg-[#F8FAFC] p-4 dark:border-[#243248] dark:bg-[#0D1627]">
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EEF3FA] text-[#003082] dark:bg-[#1E3A5F] dark:text-[#93C5FD]">
+                  <HardDrive className="h-4.5 w-4.5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-[#0F1B2D] dark:text-white">
+                    {lang === 'nl'
+                      ? 'Je voortgang staat alleen lokaal in deze browser'
+                      : 'Your progress is stored only in this browser'}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#526075] dark:text-[#94A3B8]">
+                    {lang === 'nl'
+                      ? 'dailyglobe.nl werkt zonder account of server. Gebruik een verplaatscode of JSON-export om je reeks, scores, rangen, onderscheidingen, Wereldpaspoort en duelgeschiedenis veilig over te zetten of te bewaren.'
+                      : 'dailyglobe.nl works without accounts or servers. Use a transfer code or JSON export to move or back up your streak, scores, ranks, badges, World Passport, and rival history.'}
+                  </p>
+                  <p className="mt-2 font-mono text-[11px] font-medium text-[#526075] tabular-nums dark:text-[#94A3B8]">
+                    {lang === 'nl'
+                      ? `Nu opgeslagen: ${stats.totalCompleted} spellen · ${stats.activeDays} dagen · ${passportSummary.discoveredCount}/${passportSummary.totalCountries} landen`
+                      : `Saved here: ${stats.totalCompleted} games · ${stats.activeDays} days · ${passportSummary.discoveredCount}/${passportSummary.totalCountries} countries`}
+                    {lastExportLabel
+                      ? ` · ${lang === 'nl' ? 'Laatste export' : 'Last export'}: ${lastExportLabel}`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Export Options */}
+            <div className="rounded-xl border border-[#E2E7EE] bg-white p-4 dark:border-[#1E293B] dark:bg-[#0D1627]">
+              <h3 className="text-sm font-bold text-[#0F1B2D] dark:text-white">
+                {lang === 'nl' ? '1. Voortgang exporteren' : '1. Export progress'}
+              </h3>
+              <p className="mt-1 text-xs text-[#526075] dark:text-[#94A3B8]">
+                {lang === 'nl'
+                  ? 'Kopieer een compacte verplaatscode om naar jezelf te sturen, of download een JSON- of tekstbestand.'
+                  : 'Copy a compact transfer code to send to your other device, or download a JSON or plain-text backup file.'}
+              </p>
+
+              <div className="mt-3.5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-testid="copy-transfer-code-btn"
+                  onClick={handleCopyRecovery}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#003082] px-4 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
+                >
+                  {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>
+                    {copiedCode
+                      ? lang === 'nl'
+                        ? 'Verplaatscode gekopieerd!'
+                        : 'Transfer code copied!'
+                      : lang === 'nl'
+                        ? 'Kopieer verplaatscode'
+                        : 'Copy Transfer Code'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="download-json-backup-btn"
+                  onClick={handleDownloadJsonFile}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-3.5 text-xs font-semibold text-[#0F1B2D] whitespace-nowrap transition-colors hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#151F32] dark:text-[#E2E8F0] dark:hover:bg-[#1E293B]"
+                >
+                  <FileJson className="h-3.5 w-3.5 text-[#003082] dark:text-[#93C5FD]" aria-hidden="true" />
+                  <span>{lang === 'nl' ? 'Download JSON' : 'Download JSON'}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="download-txt-backup-btn"
+                  onClick={handleDownloadTextCode}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-3.5 text-xs font-semibold text-[#0F1B2D] whitespace-nowrap transition-colors hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#151F32] dark:text-[#E2E8F0] dark:hover:bg-[#1E293B]"
+                >
+                  <FileText className="h-3.5 w-3.5 text-[#526075] dark:text-[#94A3B8]" aria-hidden="true" />
+                  <span>{lang === 'nl' ? 'Download tekstcode (.txt)' : 'Download Text Code (.txt)'}</span>
+                </button>
+              </div>
+
+              {generatedCodePreview && (
+                <div className="mt-3">
+                  <label className="mb-1 block text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                    {lang === 'nl'
+                      ? 'Jouw verplaatscode (klik om te selecteren)'
+                      : 'Your transfer code (click to select)'}
+                  </label>
+                  <textarea
+                    readOnly
+                    rows={2}
+                    value={generatedCodePreview}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="w-full rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] p-2.5 font-mono text-[11px] text-[#334155] focus:border-[#003082] focus:outline-none dark:border-[#334155] dark:bg-[#111B2E] dark:text-[#CBD5E1]"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Import Options */}
+            <div className="rounded-xl border border-[#E2E7EE] bg-white p-4 dark:border-[#1E293B] dark:bg-[#0D1627]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[#0F1B2D] dark:text-white">
+                  {lang === 'nl' ? '2. Voortgang importeren of samenvoegen' : '2. Import or merge progress'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#003082] whitespace-nowrap hover:bg-[#EEF3FA] dark:border-[#334155] dark:bg-[#151F32] dark:text-[#93C5FD]"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{lang === 'nl' ? 'Kies .json / .txt bestand' : 'Choose .json / .txt file'}</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,.txt,application/json,text/plain"
+                  onChange={handleFileImport}
+                  className="hidden"
+                />
+              </div>
+              <p className="mt-1 text-xs text-[#526075] dark:text-[#94A3B8]">
+                {lang === 'nl'
+                  ? 'Plak hier een DG1.-verplaatscode of JSON-export. Je hoogste scores per dag blijven altijd behouden.'
+                  : 'Paste a DG1. transfer code or JSON export below. Your highest scores per day are always kept.'}
+              </p>
+
+              <textarea
+                rows={3}
+                value={importInput}
+                onChange={(e) => setImportInput(e.target.value)}
+                data-testid="transfer-import-input"
+                placeholder={
+                  lang === 'nl'
+                    ? 'Plak hier een DG1.-code of JSON-tekst...'
+                    : 'Paste a DG1. transfer code or JSON export...'
+                }
+                className="mt-3 w-full rounded-lg border border-[#D4DCE6] bg-[#F8FAFC] p-3 font-mono text-xs text-[#0F1B2D] focus:border-[#003082] focus:bg-white focus:outline-none dark:border-[#334155] dark:bg-[#111B2E] dark:text-white"
+              />
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  data-testid="transfer-import-submit"
+                  onClick={handleImport}
+                  disabled={!importInput.trim()}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#003082] px-4 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-[#002366] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{lang === 'nl' ? 'Voortgang samenvoegen' : 'Merge Progress'}</span>
+                </button>
+
+                {importStatus && (
+                  <p
+                    role="status"
+                    className={`text-xs font-semibold ${
+                      importStatus.type === 'ok'
+                        ? 'text-[#047857] dark:text-[#34D399]'
+                        : 'text-[#BE123C] dark:text-[#FDA4AF]'
+                    }`}
+                  >
+                    {importStatus.msg}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         ) : (
@@ -509,8 +780,8 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
                     </p>
                     <p className="text-xs text-[#526075] dark:text-[#94A3B8]">
                       {lang === 'nl'
-                        ? `${passportSummary.discoveredPct}% van alle 197 landen verzameld · wordt meegenomen in je DG1.-herstelcode`
-                        : `${passportSummary.discoveredPct}% of all 197 nations collected · included in your DG1. recovery code`}
+                        ? `${passportSummary.discoveredPct}% van alle 197 landen verzameld · wordt meegenomen bij voortgang verplaatsen`
+                        : `${passportSummary.discoveredPct}% of all 197 nations collected · included when transferring progress`}
                     </p>
                   </div>
                 </div>
@@ -528,14 +799,14 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="rounded-xl border border-[#E2E7EE] p-4 dark:border-[#1E293B]">
                 <div className="mb-2.5 flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#526075] dark:text-[#94A3B8]">
+                  <h3 className="text-xs font-semibold text-[#526075] dark:text-[#94A3B8]">
                     {lang === 'nl' ? 'Laatste 35 dagen' : 'Last 35 Days'}
                   </h3>
                   <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                     {stats.activeDays} {lang === 'nl' ? 'actieve dagen' : 'active days'}
                   </span>
                 </div>
-                <div className="grid grid-cols-7 gap-1.5" aria-label="Activity heatmap">
+                <div className="grid grid-cols-7 gap-1.5" aria-label={lang === 'nl' ? 'Activiteitenoverzicht' : 'Activity heatmap'}>
                   {stats.heatmapDays.map((day) => (
                     <div
                       key={day.date}
@@ -548,7 +819,7 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
 
               <div className="rounded-xl border border-[#E2E7EE] p-4 dark:border-[#1E293B]">
                 <div className="mb-2.5 flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#526075] dark:text-[#94A3B8]">
+                  <h3 className="text-xs font-semibold text-[#526075] dark:text-[#94A3B8]">
                     {lang === 'nl' ? 'Sterkste categorie' : 'Category Accuracy'}
                   </h3>
                   {stats.bestCategory && (
@@ -582,7 +853,7 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
 
             {/* Per-Game Personal Bests */}
             <div className="rounded-xl border border-[#E2E7EE] p-4 dark:border-[#1E293B]">
-              <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[#526075] dark:text-[#94A3B8]">
+              <h3 className="mb-3 text-xs font-semibold text-[#526075] dark:text-[#94A3B8]">
                 {lang === 'nl' ? 'Persoonlijke records per spel' : 'Personal Bests by Game'}
               </h3>
               <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
@@ -607,77 +878,34 @@ export const GlobalStatsModal: React.FC<GlobalStatsModalProps> = ({
               </div>
             </div>
 
-            {/* Static Recovery Code (Device Transfer without Server/Account) */}
-            <div className="rounded-xl border border-[#D4DCE6] bg-[#F8FAFC] p-4 dark:border-[#243248] dark:bg-[#0D1627]">
-              <h3 className="text-sm font-bold text-[#0F1B2D] dark:text-white">
-                {lang === 'nl'
-                  ? 'Apparaat-overdracht & Herstelcode (100% zonder account)'
-                  : 'Device Transfer & Recovery Code (No Account Needed)'}
-              </h3>
-              <p className="mt-1 text-xs text-[#526075] dark:text-[#94A3B8]">
-                {lang === 'nl'
-                  ? 'Kopieer je herstelcode om al je scores, rangen, badges, Wereldpaspoort en reeks over te zetten naar een ander apparaat.'
-                  : 'Copy your portable recovery code to transfer all scores, ranks, badges, World Passport, and streaks to another device.'}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopyRecovery}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#003082] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#002366] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
-                >
-                  {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  <span>
-                    {copiedCode
-                      ? lang === 'nl'
-                        ? 'Herstelcode gekopieerd!'
-                        : 'Recovery code copied!'
-                      : lang === 'nl'
-                        ? 'Kopieer herstelcode'
-                        : 'Copy Recovery Code'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadBackupJson}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D4DCE6] bg-white px-3 text-xs font-semibold text-[#0F1B2D] hover:bg-[#F1F4F8] dark:border-[#334155] dark:bg-[#151F32] dark:text-[#E2E8F0]"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>{lang === 'nl' ? 'Download back-up' : 'Download Backup'}</span>
-                </button>
-              </div>
-
-              <div className="mt-3 flex gap-2">
-                <input
-                  type="text"
-                  value={importInput}
-                  onChange={(e) => setImportInput(e.target.value)}
-                  placeholder={
-                    lang === 'nl' ? 'Plak hier een DG1.-herstelcode...' : 'Paste a DG1. recovery code...'
-                  }
-                  className="h-9 flex-1 rounded-lg border border-[#D4DCE6] bg-white px-3 font-mono text-xs text-[#0F1B2D] focus:border-[#003082] focus:outline-hidden dark:border-[#334155] dark:bg-[#111B2E] dark:text-white"
+            {/* Subtle Local-Only Storage Callout linking to Transfer Tab */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D4DCE6] bg-[#F8FAFC] p-4 dark:border-[#243248] dark:bg-[#0D1627]">
+              <div className="flex items-start gap-2.5">
+                <HardDrive
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#526075] dark:text-[#94A3B8]"
+                  aria-hidden="true"
                 />
-                <button
-                  type="button"
-                  onClick={handleImport}
-                  disabled={!importInput.trim()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#003082] bg-white px-3 text-xs font-semibold text-[#003082] disabled:opacity-40 dark:border-[#38BDF8] dark:bg-[#111B2E] dark:text-[#93C5FD]"
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  <span>{lang === 'nl' ? 'Herstel' : 'Import'}</span>
-                </button>
+                <div>
+                  <p className="text-xs font-bold text-[#0F1B2D] dark:text-white">
+                    {lang === 'nl'
+                      ? 'Voortgang staat alleen in deze browser'
+                      : 'Progress is stored only in this browser'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#526075] dark:text-[#94A3B8]">
+                    {lang === 'nl'
+                      ? 'Maak een verplaatscode of JSON-export om alles naar een ander apparaat mee te nemen.'
+                      : 'Use a transfer code or JSON export to move your progress to another device.'}
+                  </p>
+                </div>
               </div>
-
-              {importStatus && (
-                <p
-                  className={`mt-2 text-xs font-semibold ${
-                    importStatus.type === 'ok'
-                      ? 'text-[#047857] dark:text-[#34D399]'
-                      : 'text-[#BE123C] dark:text-[#FDA4AF]'
-                  }`}
-                >
-                  {importStatus.msg}
-                </p>
-              )}
+              <button
+                type="button"
+                onClick={() => setActiveTab('transfer')}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#003082]/30 bg-white px-3.5 text-xs font-semibold text-[#003082] whitespace-nowrap transition-colors hover:bg-[#EEF3FA] dark:border-[#60A5FA]/40 dark:bg-[#111B2E] dark:text-[#93C5FD]"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'nl' ? 'Verplaats voortgang' : 'Transfer Progress'}</span>
+              </button>
             </div>
           </div>
         )}

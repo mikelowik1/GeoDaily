@@ -193,7 +193,7 @@ export const MapPinpointerGame: React.FC<MapPinpointerGameProps> = ({
           ],
           emojiPreviewRows: shareRows,
           shareText: buildEmojiShareCard({
-            gameName: `${lang === 'nl' ? 'Kaartprikker' : 'Map Pinpointer'}${hardMode ? ' 🔥 Hard' : ''}`,
+            gameName: `${lang === 'nl' ? 'Kaartprikker' : 'Map Pinpointer'}${hardMode ? (lang === 'nl' ? ' 🔥 Moeilijk' : ' 🔥 Hard') : ''}`,
             dateLabel: modeLabel,
             score: totalScore,
             maxScore,

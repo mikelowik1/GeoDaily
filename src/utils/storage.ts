@@ -27,7 +27,18 @@ const KEYS = {
   RECENT_MATCHES: 'atlas_spoor_matches_v1',
   STREAK_FREEZES: 'atlas_spoor_freezes_v1',
   STATIC_LEAGUES: 'dailyglobe_static_leagues_v1',
+  BACKUP_META: 'atlas_spoor_backup_meta_v1',
+  TYPING_BESTS: 'dailyglobe_typing_bests_v1',
 };
+
+const VALID_GAME_IDS = new Set<string>(GAMES_CATALOG.map((g) => g.id));
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export interface BackupMeta {
+  lastExportedAt?: number;
+  lastImportedAt?: number;
+  noticeDismissed?: boolean;
+}
 
 export interface PlayerProfile {
   userId: string;
@@ -135,8 +146,18 @@ export function loadPrefs(): UserPrefs {
       : systemPrefersDark
         ? 'dark'
         : 'light';
+  const browserPrefersNl =
+    typeof navigator !== 'undefined' &&
+    typeof navigator.language === 'string' &&
+    navigator.language.toLowerCase().startsWith('nl');
+  const resolvedLang: Lang =
+    parsed.lang === 'nl' || parsed.lang === 'en'
+      ? parsed.lang
+      : browserPrefersNl
+        ? 'nl'
+        : 'en';
   return {
-    lang: parsed.lang === 'nl' ? 'nl' : 'en',
+    lang: resolvedLang,
     colorblind: Boolean(parsed.colorblind),
     soundEnabled: parsed.soundEnabled ?? true,
     reminderEnabled: Boolean(parsed.reminderEnabled),
@@ -147,6 +168,34 @@ export function loadPrefs(): UserPrefs {
 
 export function savePrefs(prefs: UserPrefs): void {
   localStorage.setItem(KEYS.PREFS, JSON.stringify(prefs));
+}
+
+export function loadBackupMeta(): BackupMeta {
+  if (typeof localStorage === 'undefined') return {};
+  const parsed = safeParse<Partial<BackupMeta>>(localStorage.getItem(KEYS.BACKUP_META), {});
+  return {
+    lastExportedAt:
+      typeof parsed.lastExportedAt === 'number' && Number.isFinite(parsed.lastExportedAt)
+        ? parsed.lastExportedAt
+        : undefined,
+    lastImportedAt:
+      typeof parsed.lastImportedAt === 'number' && Number.isFinite(parsed.lastImportedAt)
+        ? parsed.lastImportedAt
+        : undefined,
+    noticeDismissed: Boolean(parsed.noticeDismissed),
+  };
+}
+
+export function saveBackupMeta(patch: Partial<BackupMeta>): BackupMeta {
+  const next: BackupMeta = { ...loadBackupMeta(), ...patch };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(KEYS.BACKUP_META, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return next;
 }
 
 export function loadDailyProgress(): DailyProgressMap {
@@ -415,9 +464,10 @@ export function computeGlobalStats(
 }
 
 /**
- * 100% Static Recovery Code Export/Import (transfers full progress between devices without a backend!)
+ * 100% Static Progress Transfer Export/Import (transfers full progress between devices via DG1. code or JSON without a backend!)
  */
 export interface RecoveryPayload {
+  format?: 'dailyglobe-progress-v1';
   v: 1;
   exportedAt: number;
   profile: PlayerProfile;
@@ -428,6 +478,7 @@ export interface RecoveryPayload {
   atlasPassport?: AtlasPassportMap;
   milestoneMeta?: MilestoneMeta;
   challengeHistory?: ChallengeHistoryRecord[];
+  typingBests?: Record<string, unknown>;
 }
 
 function toBase64Url(str: string): string {
@@ -445,8 +496,9 @@ function fromBase64Url(token: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function exportRecoveryCode(): string {
-  const payload: RecoveryPayload = {
+export function buildRecoveryPayload(): RecoveryPayload {
+  return {
+    format: 'dailyglobe-progress-v1',
     v: 1,
     exportedAt: Date.now(),
     profile: loadProfile(),
@@ -457,91 +509,234 @@ export function exportRecoveryCode(): string {
     atlasPassport: loadAtlasPassport(),
     milestoneMeta: loadMilestoneMeta(),
     challengeHistory: loadChallengeHistory(),
+    typingBests: safeParse<Record<string, unknown>>(localStorage.getItem(KEYS.TYPING_BESTS), {}),
   };
+}
+
+export function exportRecoveryCode(): string {
+  const payload = buildRecoveryPayload();
+  saveBackupMeta({ lastExportedAt: payload.exportedAt });
   return `DG1.${toBase64Url(JSON.stringify(payload))}`;
+}
+
+export function exportProgressJson(): string {
+  const payload = buildRecoveryPayload();
+  saveBackupMeta({ lastExportedAt: payload.exportedAt });
+  return JSON.stringify(payload, null, 2);
 }
 
 export function importRecoveryCode(rawCode: string): {
   ok: boolean;
   daysImported: number;
+  gamesImported: number;
+  countriesImported: number;
   profile?: PlayerProfile;
   prefs?: UserPrefs;
   dailyProgress?: DailyProgressMap;
   error?: string;
 } {
   const trimmed = rawCode.trim();
-  if (!trimmed) return { ok: false, daysImported: 0, error: 'Empty code' };
+  if (!trimmed) {
+    return { ok: false, daysImported: 0, gamesImported: 0, countriesImported: 0, error: 'Empty code' };
+  }
+  if (trimmed.length > 2_000_000) {
+    return {
+      ok: false,
+      daysImported: 0,
+      gamesImported: 0,
+      countriesImported: 0,
+      error: 'Backup payload too large',
+    };
+  }
   try {
-    const jsonStr = trimmed.startsWith('DG1.')
-      ? fromBase64Url(trimmed.slice(4))
-      : trimmed;
+    const compactIfCode = trimmed.startsWith('DG1.') ? trimmed.replace(/\s+/g, '') : trimmed;
+    const jsonStr = compactIfCode.startsWith('DG1.')
+      ? fromBase64Url(compactIfCode.slice(4))
+      : compactIfCode;
     const parsed = JSON.parse(jsonStr) as Partial<RecoveryPayload>;
-    if (parsed.v !== 1 || !parsed.dailyProgress || typeof parsed.dailyProgress !== 'object') {
-      return { ok: false, daysImported: 0, error: 'Invalid recovery code format' };
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      parsed.v !== 1 ||
+      !parsed.dailyProgress ||
+      typeof parsed.dailyProgress !== 'object' ||
+      Array.isArray(parsed.dailyProgress)
+    ) {
+      return {
+        ok: false,
+        daysImported: 0,
+        gamesImported: 0,
+        countriesImported: 0,
+        error: 'Invalid recovery code format',
+      };
     }
 
-    // Merge daily progress keeping the highest score per date+game
+    // Merge daily progress keeping the highest score per validated date+game
     const currentProgress = loadDailyProgress();
     const merged: DailyProgressMap = { ...currentProgress };
+    let validDaysCount = 0;
+    let validGamesCount = 0;
+
     for (const [date, dayMap] of Object.entries(parsed.dailyProgress)) {
-      if (!dayMap || typeof dayMap !== 'object') continue;
-      merged[date] = { ...(merged[date] ?? {}) };
+      if (
+        FORBIDDEN_KEYS.has(date) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !dayMap ||
+        typeof dayMap !== 'object' ||
+        Array.isArray(dayMap)
+      ) {
+        continue;
+      }
+      let dayHadValid = false;
+      const targetDay: Record<string, DailyGameResult> = { ...(merged[date] ?? {}) };
       for (const [gid, res] of Object.entries(dayMap)) {
-        const existing = merged[date][gid];
-        const nextNorm = normalizeStoredGameScore(
-          gid as GameId,
-          res.score ?? 0,
-          res.maxScore ?? 1000
-        );
+        if (
+          FORBIDDEN_KEYS.has(gid) ||
+          !VALID_GAME_IDS.has(gid) ||
+          !res ||
+          typeof res !== 'object' ||
+          Array.isArray(res)
+        ) {
+          continue;
+        }
+        const safeScore =
+          typeof res.score === 'number' && Number.isFinite(res.score)
+            ? Math.max(0, Math.round(res.score))
+            : 0;
+        const safeMaxScore =
+          typeof res.maxScore === 'number' && Number.isFinite(res.maxScore) && res.maxScore > 0
+            ? Math.round(res.maxScore)
+            : 1000;
+        const sanitizedRes: DailyGameResult = {
+          gameId: gid as GameId,
+          date,
+          status: res.status === 'completed' ? 'completed' : 'in_progress',
+          score: safeScore,
+          maxScore: safeMaxScore,
+          emojiRows: Array.isArray(res.emojiRows)
+            ? res.emojiRows.filter((row): row is string => typeof row === 'string').slice(0, 24)
+            : undefined,
+          completedAt:
+            typeof res.completedAt === 'number' && Number.isFinite(res.completedAt)
+              ? res.completedAt
+              : undefined,
+          hardMode: Boolean(res.hardMode),
+        };
+
+        const existing = targetDay[gid];
+        const nextNorm = normalizeStoredGameScore(gid as GameId, sanitizedRes.score, sanitizedRes.maxScore);
         const existingNorm = existing
-          ? normalizeStoredGameScore(
-              gid as GameId,
-              existing.score ?? 0,
-              existing.maxScore ?? 1000
-            )
+          ? normalizeStoredGameScore(gid as GameId, existing.score ?? 0, existing.maxScore ?? 1000)
           : null;
         if (!existingNorm || nextNorm.score >= existingNorm.score) {
-          merged[date][gid] = res;
+          targetDay[gid] = sanitizedRes;
         }
+        dayHadValid = true;
+        validGamesCount += 1;
+      }
+      if (dayHadValid) {
+        merged[date] = targetDay;
+        validDaysCount += 1;
       }
     }
     localStorage.setItem(KEYS.DAILY_PROGRESS, JSON.stringify(merged));
 
     let nextProfile = loadProfile();
-    if (parsed.profile?.displayName) {
-      nextProfile = { ...nextProfile, ...parsed.profile };
+    if (
+      parsed.profile &&
+      typeof parsed.profile === 'object' &&
+      typeof parsed.profile.displayName === 'string' &&
+      parsed.profile.displayName.trim()
+    ) {
+      nextProfile = {
+        ...nextProfile,
+        displayName: parsed.profile.displayName.trim().slice(0, 32),
+        avatarColor:
+          typeof parsed.profile.avatarColor === 'string' &&
+          /^#[0-9a-fA-F]{6}$/.test(parsed.profile.avatarColor)
+            ? parsed.profile.avatarColor
+            : nextProfile.avatarColor,
+      };
       saveProfile(nextProfile);
     }
 
     let nextPrefs = loadPrefs();
-    if (parsed.prefs) {
-      nextPrefs = { ...nextPrefs, ...parsed.prefs };
+    if (parsed.prefs && typeof parsed.prefs === 'object') {
+      nextPrefs = {
+        ...nextPrefs,
+        lang:
+          parsed.prefs.lang === 'nl' || parsed.prefs.lang === 'en'
+            ? parsed.prefs.lang
+            : nextPrefs.lang,
+        colorblind:
+          typeof parsed.prefs.colorblind === 'boolean'
+            ? parsed.prefs.colorblind
+            : nextPrefs.colorblind,
+        soundEnabled:
+          typeof parsed.prefs.soundEnabled === 'boolean'
+            ? parsed.prefs.soundEnabled
+            : nextPrefs.soundEnabled,
+        reminderEnabled:
+          typeof parsed.prefs.reminderEnabled === 'boolean'
+            ? parsed.prefs.reminderEnabled
+            : nextPrefs.reminderEnabled,
+        theme:
+          parsed.prefs.theme === 'dark' || parsed.prefs.theme === 'light'
+            ? parsed.prefs.theme
+            : nextPrefs.theme,
+        hardMode:
+          typeof parsed.prefs.hardMode === 'boolean' ? parsed.prefs.hardMode : nextPrefs.hardMode,
+      };
       savePrefs(nextPrefs);
     }
 
-    if (parsed.spoordleHistory && typeof parsed.spoordleHistory === 'object') {
+    if (
+      parsed.spoordleHistory &&
+      typeof parsed.spoordleHistory === 'object' &&
+      !Array.isArray(parsed.spoordleHistory)
+    ) {
       const existingSp = safeParse<Record<string, unknown>>(
         localStorage.getItem('spoordle_history_v1'),
         {}
       );
-      localStorage.setItem(
-        'spoordle_history_v1',
-        JSON.stringify({ ...existingSp, ...(parsed.spoordleHistory as Record<string, unknown>) })
-      );
+      const nextSp: Record<string, unknown> = { ...existingSp };
+      for (const [k, v] of Object.entries(parsed.spoordleHistory as Record<string, unknown>)) {
+        if (!FORBIDDEN_KEYS.has(k)) {
+          nextSp[k] = v;
+        }
+      }
+      localStorage.setItem('spoordle_history_v1', JSON.stringify(nextSp));
     }
 
-    if (typeof parsed.spoordleSurvivalBest === 'number') {
+    if (
+      typeof parsed.spoordleSurvivalBest === 'number' &&
+      Number.isFinite(parsed.spoordleSurvivalBest)
+    ) {
       const curBest = Number(localStorage.getItem('spoordle_survival_best_v1') || '0') || 0;
       if (parsed.spoordleSurvivalBest > curBest) {
-        localStorage.setItem('spoordle_survival_best_v1', String(parsed.spoordleSurvivalBest));
+        localStorage.setItem(
+          'spoordle_survival_best_v1',
+          String(Math.round(parsed.spoordleSurvivalBest))
+        );
       }
     }
 
-    if (parsed.atlasPassport && typeof parsed.atlasPassport === 'object') {
+    let countriesImported = 0;
+    if (
+      parsed.atlasPassport &&
+      typeof parsed.atlasPassport === 'object' &&
+      !Array.isArray(parsed.atlasPassport)
+    ) {
+      countriesImported = Object.keys(parsed.atlasPassport).length;
       mergeAtlasPassport(parsed.atlasPassport);
     }
 
-    if (parsed.milestoneMeta && typeof parsed.milestoneMeta === 'object') {
+    if (
+      parsed.milestoneMeta &&
+      typeof parsed.milestoneMeta === 'object' &&
+      !Array.isArray(parsed.milestoneMeta)
+    ) {
       mergeMilestoneMeta(parsed.milestoneMeta);
     }
 
@@ -549,15 +744,51 @@ export function importRecoveryCode(rawCode: string): {
       mergeChallengeHistory(parsed.challengeHistory);
     }
 
+    if (
+      parsed.typingBests &&
+      typeof parsed.typingBests === 'object' &&
+      !Array.isArray(parsed.typingBests)
+    ) {
+      const existingTyping = safeParse<
+        Record<string, { bestFound?: number; total?: number; bestElapsedMs?: number }>
+      >(localStorage.getItem(KEYS.TYPING_BESTS), {});
+      const mergedTyping: Record<string, unknown> = { ...existingTyping };
+      for (const [key, val] of Object.entries(parsed.typingBests)) {
+        if (FORBIDDEN_KEYS.has(key) || !val || typeof val !== 'object' || Array.isArray(val)) {
+          continue;
+        }
+        const inc = val as { bestFound?: number; total?: number; bestElapsedMs?: number };
+        const cur = existingTyping[key];
+        const incFound = typeof inc.bestFound === 'number' ? inc.bestFound : 0;
+        const curFound = typeof cur?.bestFound === 'number' ? cur.bestFound : -1;
+        const incMs = typeof inc.bestElapsedMs === 'number' ? inc.bestElapsedMs : Number.MAX_SAFE_INTEGER;
+        const curMs = typeof cur?.bestElapsedMs === 'number' ? cur.bestElapsedMs : Number.MAX_SAFE_INTEGER;
+        if (!cur || incFound > curFound || (incFound === curFound && incMs < curMs)) {
+          mergedTyping[key] = val;
+        }
+      }
+      localStorage.setItem(KEYS.TYPING_BESTS, JSON.stringify(mergedTyping));
+    }
+
+    saveBackupMeta({ lastImportedAt: Date.now() });
+
     return {
       ok: true,
-      daysImported: Object.keys(parsed.dailyProgress).length,
+      daysImported: validDaysCount,
+      gamesImported: validGamesCount,
+      countriesImported,
       profile: nextProfile,
       prefs: nextPrefs,
       dailyProgress: merged,
     };
   } catch {
-    return { ok: false, daysImported: 0, error: 'Could not decode recovery code' };
+    return {
+      ok: false,
+      daysImported: 0,
+      gamesImported: 0,
+      countriesImported: 0,
+      error: 'Could not decode recovery code',
+    };
   }
 }
 
@@ -568,7 +799,7 @@ export function buildDailyReminderIcs(lang: Lang): string {
       : 'dailyglobe.nl — Daily Geography & Spoor-dle';
   const desc =
     lang === 'nl'
-      ? 'Speel vandaag Spoor-dle of de Kleine Daily 5 op https://dailyglobe.nl/ om je reeks te behouden!'
+      ? 'Speel vandaag Spoor-dle of Mini Daily 5 op https://dailyglobe.nl/ om je reeks te behouden!'
       : 'Play today’s Spoor-dle or Mini Daily 5 on https://dailyglobe.nl/ to keep your streak alive!';
   return [
     'BEGIN:VCALENDAR',

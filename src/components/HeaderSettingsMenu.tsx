@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   Eye,
   Flame,
   Keyboard,
@@ -18,12 +19,14 @@ interface HeaderSettingsMenuProps {
   prefs: UserPrefs;
   onUpdatePrefs: (patch: Partial<UserPrefs>) => void;
   onOpenShortcuts: () => void;
+  onOpenTransfer?: () => void;
 }
 
 export const HeaderSettingsMenu: React.FC<HeaderSettingsMenuProps> = ({
   prefs,
   onUpdatePrefs,
   onOpenShortcuts,
+  onOpenTransfer,
 }) => {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -242,7 +245,7 @@ export const HeaderSettingsMenu: React.FC<HeaderSettingsMenuProps> = ({
                 />
                 <span>
                   <span className="block font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
-                    Hard Mode
+                    {prefs.lang === 'nl' ? 'Moeilijke modus' : 'Hard Mode'}
                   </span>
                   <span className="block text-[10px] text-[#64748B] dark:text-[#94A3B8]">
                     {prefs.lang === 'nl'
@@ -267,6 +270,35 @@ export const HeaderSettingsMenu: React.FC<HeaderSettingsMenuProps> = ({
                     : 'Off'}
               </span>
             </button>
+
+            {onOpenTransfer && (
+              <button
+                type="button"
+                data-testid="settings-transfer-btn"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenTransfer();
+                }}
+                className="flex w-full items-center justify-between rounded-xl border border-[#E2E7EE] bg-[#F8FAFC] px-3 py-2.5 text-left transition-colors hover:border-[#003082] dark:border-[#1E293B] dark:bg-[#0D1627] dark:hover:border-[#60A5FA]"
+              >
+                <span className="flex items-center gap-2">
+                  <ArrowLeftRight
+                    className="h-4 w-4 text-[#003082] dark:text-[#93C5FD]"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <span className="block font-medium text-[#0F1B2D] dark:text-[#F1F5F9]">
+                      {prefs.lang === 'nl' ? 'Verplaats voortgang' : 'Transfer Progress'}
+                    </span>
+                    <span className="block text-[10px] text-[#64748B] dark:text-[#94A3B8]">
+                      {prefs.lang === 'nl'
+                        ? 'Code of JSON-export (alleen in deze browser)'
+                        : 'Code or JSON export (saved only in this browser)'}
+                    </span>
+                  </span>
+                </span>
+              </button>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF1F6] pt-2.5 dark:border-[#1E293B]">
               <button

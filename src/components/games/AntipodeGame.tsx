@@ -200,7 +200,7 @@ export const AntipodeGame: React.FC<AntipodeGameProps> = ({
         ],
         emojiPreviewRows: shareRows,
         shareText: buildEmojiShareCard({
-          gameName: `${lang === 'nl' ? 'Tegenvoeter Jager' : 'Antipode Hunter'}${hardMode ? ' 🔥 Hard' : ''}`,
+          gameName: `${lang === 'nl' ? 'Tegenvoeter Jager' : 'Antipode Hunter'}${hardMode ? (lang === 'nl' ? ' 🔥 Moeilijk' : ' 🔥 Hard') : ''}`,
           dateLabel: modeLabel,
           score: totalScore,
           maxScore,

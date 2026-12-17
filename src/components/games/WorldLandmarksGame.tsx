@@ -211,7 +211,7 @@ export const WorldLandmarksGame: React.FC<WorldLandmarksGameProps> = ({
           ],
           didYouKnow: current ? (lang === 'nl' ? current.factNl : current.factEn) : undefined,
           shareText: buildEmojiShareCard({
-            gameName: `${lang === 'nl' ? 'Wereldwonderen' : 'World Landmarks'}${hardMode ? ' 🔥 Hard' : ''}`,
+            gameName: `${lang === 'nl' ? 'Wereldwonderen' : 'World Landmarks'}${hardMode ? (lang === 'nl' ? ' 🔥 Moeilijk' : ' 🔥 Hard') : ''}`,
             dateLabel: modeLabel,
             score: totalScore,
             maxScore: landmarks.length * 200,

@@ -59,7 +59,7 @@ import {
 } from '../data/countries';
 import { WORLD_QUIZ_COUNTRIES } from '../data/worldQuizData';
 import { FLAG_COUNTRY_ISO2S, FLAG_SPECS } from '../data/flags';
-import { GAMES_CATALOG, GameCategory, formatContinent } from '../data/i18n';
+import { GAMES_CATALOG, GameCategory, UI_TEXT, formatContinent } from '../data/i18n';
 import {
   CURATED_PLAYLIST_PRESETS,
   LIVE_SINGLE_ROUND_GAME_IDS,
@@ -80,7 +80,18 @@ import {
 import { computeRivalSummaries } from '../utils/challengeHistory';
 import { parseRouteFromLocation } from '../utils/router';
 import { EXPLORER_RANKS, evaluateProgression } from './progressionLogic';
-import { computeGlobalStats, DailyProgressMap } from '../utils/storage';
+import {
+  DailyProgressMap,
+  computeGlobalStats,
+  exportProgressJson,
+  exportRecoveryCode,
+  importRecoveryCode,
+  loadBackupMeta,
+  loadDailyProgress,
+  saveDailyResult,
+  savePrefs,
+  saveProfile,
+} from '../utils/storage';
 import {
   buildCountryContextMap,
   getCountryFeatureByNumeric,
@@ -1030,6 +1041,163 @@ test('Unified 1,000-point daily scoring balances all 20 games while preserving S
   assert.equal(formatContinent('Asia', 'en'), 'Asia');
 });
 
+test('Dutch localization eliminates English leakage across game info, ranks, badges, and UI strings', () => {
+  assert.equal(EXPLORER_RANKS[0].titleNl, 'Leerling-cartograaf');
+  assert.equal(UI_TEXT.nl.dailyGauntlet, 'Dagmarathon');
+  assert.equal(UI_TEXT.nl.miniDaily, 'Mini Daily 5');
 
+  // Verify no leftover English "Hard Mode", "Par 6", or literal "nieuwe zaden" in Dutch UI/catalog strings
+  for (const [key, val] of Object.entries(UI_TEXT.nl)) {
+    if (typeof val === 'string') {
+      assert.ok(!/\bHard Mode\b/i.test(val), `Unexpected "Hard Mode" in UI_TEXT.nl.${key}: ${val}`);
+      assert.ok(!/nieuwe zaden/i.test(val), `Unexpected "nieuwe zaden" in UI_TEXT.nl.${key}: ${val}`);
+    }
+  }
+  for (const game of GAMES_CATALOG) {
+    assert.ok(!/\bHard Mode\b/i.test(game.rulesNl), `Unexpected "Hard Mode" in ${game.id}.rulesNl`);
+    assert.ok(!/\bPar\s+\d/i.test(game.formatNl), `Unexpected "Par" in ${game.id}.formatNl: ${game.formatNl}`);
+  }
 
+  // Verify Dutch badge descriptions contain no "Hard Mode" or "Multi-Game" anglicisms
+  const summary = evaluateProgression({
+    dailyProgress: {},
+    stats: computeGlobalStats({}, '2026-12-16'),
+    passport: {},
+    meta: { hardModeClears: 0, hardModeGameIds: [], seenBadgeIds: [], highestSeenRank: 1, playlistsCompleted: 0 },
+    todayStr: '2026-12-16',
+  });
+  for (const badge of summary.badges) {
+    assert.ok(!/\bHard Mode\b/i.test(badge.titleNl), `Unexpected "Hard Mode" in badge.titleNl: ${badge.titleNl}`);
+    assert.ok(!/\bHard Mode\b/i.test(badge.descNl), `Unexpected "Hard Mode" in badge.descNl: ${badge.descNl}`);
+    assert.ok(!/\bMulti-Game\b/i.test(badge.titleNl), `Unexpected "Multi-Game" in badge.titleNl: ${badge.titleNl}`);
+  }
+});
 
+test('Progress transfer supports DG1 codes (with wrapped whitespace) and JSON export/import, merges best scores, and rejects invalid payloads', () => {
+  const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  const createMemoryStorage = (): Storage => {
+    const map = new Map<string, string>();
+    return {
+      get length() {
+        return map.size;
+      },
+      clear() {
+        map.clear();
+      },
+      getItem(k: string) {
+        return map.has(k) ? map.get(k)! : null;
+      },
+      key(i: number) {
+        return Array.from(map.keys())[i] ?? null;
+      },
+      removeItem(k: string) {
+        map.delete(k);
+      },
+      setItem(k: string, v: string) {
+        map.set(k, String(v));
+      },
+    };
+  };
+
+  try {
+    // Device A: save profile, prefs, daily progress, and typing bests
+    const storeA = createMemoryStorage();
+    (globalThis as { localStorage?: Storage }).localStorage = storeA;
+
+    saveProfile({ userId: 'u_device_a', displayName: 'Sanne', avatarColor: '#0D9488' });
+    savePrefs({
+      lang: 'nl',
+      colorblind: false,
+      soundEnabled: true,
+      reminderEnabled: false,
+      theme: 'light',
+      hardMode: true,
+    });
+    saveDailyResult({
+      gameId: 'heatmap',
+      date: '2026-12-15',
+      status: 'completed',
+      score: 920,
+      maxScore: 1000,
+      hardMode: true,
+    });
+    saveDailyResult({
+      gameId: 'spoordle',
+      date: '2026-12-15',
+      status: 'completed',
+      score: 4850,
+      maxScore: 6000,
+    });
+    storeA.setItem(
+      'dailyglobe_typing_bests_v1',
+      JSON.stringify({ 'flags:Europe': { bestFound: 44, total: 46, bestElapsedMs: 112000 } })
+    );
+
+    const dgCode = exportRecoveryCode();
+    const jsonExport = exportProgressJson();
+    assert.ok(dgCode.startsWith('DG1.'));
+    assert.ok(JSON.parse(jsonExport).format === 'dailyglobe-progress-v1');
+    assert.ok(typeof loadBackupMeta().lastExportedAt === 'number');
+
+    // Device B: already has a lower score for heatmap (700) and a higher score for spoordle (5100)
+    const storeB = createMemoryStorage();
+    (globalThis as { localStorage?: Storage }).localStorage = storeB;
+    saveDailyResult({
+      gameId: 'heatmap',
+      date: '2026-12-15',
+      status: 'completed',
+      score: 700,
+      maxScore: 1000,
+    });
+    saveDailyResult({
+      gameId: 'spoordle',
+      date: '2026-12-15',
+      status: 'completed',
+      score: 5100,
+      maxScore: 6000,
+    });
+
+    // Import wrapped DG1 code with line breaks & spaces
+    const wrappedCode = `${dgCode.slice(0, 24)}\n  ${dgCode.slice(24, 60)}\r\n${dgCode.slice(60)}`;
+    const codeResult = importRecoveryCode(wrappedCode);
+    assert.equal(codeResult.ok, true);
+    assert.equal(codeResult.daysImported, 1);
+    assert.equal(codeResult.gamesImported, 2);
+    assert.equal(codeResult.profile?.displayName, 'Sanne');
+    assert.equal(codeResult.prefs?.lang, 'nl');
+    assert.equal(codeResult.prefs?.hardMode, true);
+
+    // Merged progress keeps higher score per game (920 heatmap from A, 5100 spoordle from B)
+    const mergedB = loadDailyProgress();
+    assert.equal(mergedB['2026-12-15'].heatmap.score, 920);
+    assert.equal(mergedB['2026-12-15'].spoordle.score, 5100);
+    const typingB = JSON.parse(storeB.getItem('dailyglobe_typing_bests_v1') || '{}');
+    assert.equal(typingB['flags:Europe'].bestFound, 44);
+    assert.ok(typeof loadBackupMeta().lastImportedAt === 'number');
+
+    // Device C: import raw JSON export directly
+    const storeC = createMemoryStorage();
+    (globalThis as { localStorage?: Storage }).localStorage = storeC;
+    const jsonResult = importRecoveryCode(jsonExport);
+    assert.equal(jsonResult.ok, true);
+    assert.equal(jsonResult.gamesImported, 2);
+    assert.equal(loadDailyProgress()['2026-12-15'].heatmap.score, 920);
+
+    // Invalid & prototype-polluting payloads are rejected or sanitized safely
+    assert.equal(importRecoveryCode('').ok, false);
+    assert.equal(importRecoveryCode('DG1.not-valid-base64!!!').ok, false);
+    assert.equal(importRecoveryCode('{"v":99,"dailyProgress":{}}').ok, false);
+    const protoRes = importRecoveryCode(
+      '{"v":1,"dailyProgress":{"__proto__":{"heatmap":{"score":999}},"2026-12-16":{"not_a_game":{"score":500}}}}'
+    );
+    assert.equal(protoRes.ok, true);
+    assert.equal(protoRes.daysImported, 0);
+    assert.equal(protoRes.gamesImported, 0);
+  } finally {
+    if (prevStorage === undefined) {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    } else {
+      (globalThis as { localStorage?: Storage }).localStorage = prevStorage;
+    }
+  }
+});

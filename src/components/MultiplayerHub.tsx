@@ -297,7 +297,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
   const handleApplyTodayDaily5Preset = () => {
     const today = getTodayDateString();
     const ids = generateMiniDailyGames(today);
-    setPlaylistTitle(lang === 'nl' ? `Kleine Daily 5 · ${today}` : `Mini Daily 5 · ${today}`);
+    setPlaylistTitle(`Mini Daily 5 · ${today}`);
     setPlaylistGames(ids);
     setPlaylistRegion('World');
     setPlaylistHardMode(false);
@@ -643,7 +643,15 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                   }`}
                 >
                   <Flame className="h-4 w-4" aria-hidden="true" />
-                  <span>{staticHardMode ? 'Hard' : lang === 'nl' ? 'Normaal' : 'Normal'}</span>
+                  <span>
+                    {staticHardMode
+                      ? lang === 'nl'
+                        ? 'Moeilijk'
+                        : 'Hard'
+                      : lang === 'nl'
+                        ? 'Normaal'
+                        : 'Normal'}
+                  </span>
                 </button>
               </div>
             </div>
@@ -682,7 +690,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-xl font-bold text-[#0F1B2D] dark:text-[#F1F5F9]">
                 {lang === 'nl'
-                  ? 'Stel je eigen Multi-Game Afspeellijst samen'
+                  ? 'Stel je eigen afspeellijst samen'
                   : 'Build a Shareable Multi-Game Playlist'}
               </h2>
               <span className="text-xs font-medium text-[#047857] dark:text-[#5EEAD4]">
@@ -710,7 +718,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                 >
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[#003082] dark:text-[#FFC917]">
                     <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{lang === 'nl' ? 'Kleine Daily 5' : "Today's Daily 5"}</span>
+                    <span>{lang === 'nl' ? 'Mini Daily 5' : "Today's Daily 5"}</span>
                   </div>
                   <p className="mt-0.5 line-clamp-2 text-[11px] text-[#334155] dark:text-[#CBD5E1]">
                     {lang === 'nl'
@@ -796,9 +804,11 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                   <span>
                     {playlistHardMode
                       ? lang === 'nl'
-                        ? 'Hard Mode: AAN'
+                        ? 'Moeilijk: AAN'
                         : 'Hard Mode: ON'
-                      : 'Hard Mode'}
+                      : lang === 'nl'
+                        ? 'Moeilijke modus'
+                        : 'Hard Mode'}
                   </span>
                 </button>
               </div>
@@ -1125,7 +1135,7 @@ export const MultiplayerHub: React.FC<MultiplayerHubProps> = ({
                             {rec.hardMode && (
                               <>
                                 <span>·</span>
-                                <span>Hard Mode</span>
+                                <span>{lang === 'nl' ? 'Moeilijke modus' : 'Hard Mode'}</span>
                               </>
                             )}
                             <span>·</span>

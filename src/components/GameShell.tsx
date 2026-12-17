@@ -129,7 +129,9 @@ export const GameShell: React.FC<GameShellProps> = ({
       result.maxScore > 0 ? Math.min(100, Math.round((result.score / result.maxScore) * 100)) : 0;
     const modeTag = modeLabel.split('·')[0]?.trim().toUpperCase() || 'DAILY';
     const spoilerFreeBadge = hardMode
-      ? 'HARD MODE'
+      ? lang === 'nl'
+        ? 'MOEILIJK'
+        : 'HARD MODE'
       : pct === 100
         ? 'PERFECT 100%'
         : modeTag;
@@ -279,10 +281,10 @@ export const GameShell: React.FC<GameShellProps> = ({
               title={
                 hardModeLocked
                   ? lang === 'nl'
-                    ? 'Hard Mode kan alleen vóór je eerste zet worden gewisseld'
+                    ? 'Moeilijke modus kan alleen vóór je eerste zet worden gewisseld'
                     : 'Hard Mode can only be toggled before your first move'
                   : lang === 'nl'
-                    ? 'Hard Mode: geen hints, geen hulplijnen of gedraaide omtrek (+25% XP)'
+                    ? 'Moeilijke modus: geen hints, geen hulplijnen of gedraaide omtrek (+25% XP)'
                     : 'Hard Mode: no hints, blind maps, or rotated outlines (+25% XP)'
               }
               aria-pressed={hardMode}
@@ -299,7 +301,9 @@ export const GameShell: React.FC<GameShellProps> = ({
               />
               <span className="whitespace-nowrap">
                 {hardMode
-                  ? 'Hard'
+                  ? lang === 'nl'
+                    ? 'Moeilijk'
+                    : 'Hard'
                   : lang === 'nl'
                     ? 'Normaal'
                     : 'Standard'}
@@ -341,7 +345,7 @@ export const GameShell: React.FC<GameShellProps> = ({
             <div className="space-y-2">
               <p className="text-xs font-medium text-[#526075] dark:text-[#94A3B8]">
                 {getGameName(meta, lang)} · {modeLabel}
-                {hardMode ? ' · Hard Mode' : ''}
+                {hardMode ? (lang === 'nl' ? ' · Moeilijke modus' : ' · Hard Mode') : ''}
               </p>
               <h2 className="font-display text-2xl font-bold text-[#0F1B2D] sm:text-3xl dark:text-[#F1F5F9]">
                 {result.headline}
@@ -561,7 +565,7 @@ export const GameShell: React.FC<GameShellProps> = ({
               </h3>
               <button
                 type="button"
-                aria-label="Close rules"
+                aria-label={lang === 'nl' ? 'Sluit spelregels' : 'Close rules'}
                 onClick={() => setShowRules(false)}
                 className="flex h-11 w-11 items-center justify-center rounded-lg text-[#526075] hover:bg-[#F1F4F8] dark:text-[#94A3B8] dark:hover:bg-[#162238]"
               >
@@ -593,7 +597,7 @@ export const GameShell: React.FC<GameShellProps> = ({
               </h3>
               <button
                 type="button"
-                aria-label="Close stats"
+                aria-label={lang === 'nl' ? 'Sluit statistieken' : 'Close stats'}
                 onClick={() => setShowStats(false)}
                 className="flex h-11 w-11 items-center justify-center rounded-lg text-[#526075] hover:bg-[#F1F4F8] dark:text-[#94A3B8] dark:hover:bg-[#162238]"
               >

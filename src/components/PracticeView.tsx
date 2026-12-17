@@ -417,7 +417,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                     {g.supportsHardMode && (
                       <span className="inline-flex items-center gap-0.5 rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[10px] font-bold text-[#B91C1C] dark:bg-[#2A150E] dark:text-[#FDBA74]">
                         <Flame className="h-3 w-3" aria-hidden="true" />
-                        Hard
+                        {lang === 'nl' ? 'Moeilijk' : 'Hard'}
                       </span>
                     )}
                   </div>

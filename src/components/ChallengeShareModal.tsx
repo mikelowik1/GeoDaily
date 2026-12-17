@@ -249,7 +249,7 @@ export const ChallengeShareModal: React.FC<ChallengeShareModalProps> = ({
           <div className="min-w-0">
             <p className="text-xs font-medium text-white/80">
               {payload.subtitle}
-              {payload.hardMode ? ' · Hard Mode' : ''}
+              {payload.hardMode ? (lang === 'nl' ? ' · Moeilijke modus' : ' · Hard Mode') : ''}
               {payload.groupCount && payload.groupCount >= 2
                 ? ` · ${payload.groupCount} ${lang === 'nl' ? 'spelers' : 'players'}`
                 : ''}

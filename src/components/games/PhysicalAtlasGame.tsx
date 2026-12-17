@@ -218,7 +218,7 @@ export const PhysicalAtlasGame: React.FC<PhysicalAtlasGameProps> = ({
         didYouKnow: current ? (lang === 'nl' ? current.hintNl : current.hintEn) : undefined,
         emojiPreviewRows: shareRows,
         shareText: buildEmojiShareCard({
-          gameName: `${lang === 'nl' ? 'Fysische Atlas' : 'Physical Atlas'}${hardMode ? ' 🔥 Hard' : ''}`,
+          gameName: `${lang === 'nl' ? 'Fysische Atlas' : 'Physical Atlas'}${hardMode ? (lang === 'nl' ? ' 🔥 Moeilijk' : ' 🔥 Hard') : ''}`,
           dateLabel: modeLabel,
           score: totalScore,
           maxScore,
